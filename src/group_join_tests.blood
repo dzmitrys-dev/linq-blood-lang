@@ -1,0 +1,45 @@
+namespace linq
+
+priv fn entry_rows() -> Vec<Entry> {
+    std.slice.to_vec([
+        Entry { id: 1, score: 2 },
+        Entry { id: 2, score: 1 },
+        Entry { id: 3, score: 2 },
+        Entry { id: 4, score: 9 }
+    ])
+}
+
+test "group_by first appearance key order" {
+    let g = from_vec(entry_rows()).group_by { e => e.score }
+    std.test.assert_eq("groups len", g.len(), 3)
+    let keys = std.slice.to_vec(g.keys_view())
+    std.test.assert_eq("key order", keys, sorted_u64([2, 1, 9]))
+    if g.get_view(2u64) is .Some(bucket) {
+        std.test.assert_eq("bucket 2 len", bucket.len(), 2)
+        std.test.assert_eq("bucket 2 first", bucket[0].id, 1)
+        std.test.assert_eq("bucket 2 second", bucket[1].id, 3)
+    } else {
+        assert false
+    }
+    if g.get_view(9u64) is .Some(bucket) {
+        std.test.assert_eq("bucket 9 len", bucket.len(), 1)
+        std.test.assert_eq("bucket 9 id", bucket[0].id, 4)
+    } else {
+        assert false
+    }
+    let empty_g = from_vec(Vec<Entry>.new()).group_by { e => e.score }
+    std.test.assert_eq("empty groups", empty_g.len(), 0)
+    let nan = std.f64.NAN
+    let nan_g: Map<f64, Vec<f64>> = from_vec(std.slice.to_vec([nan, nan, 1.0f64])).group_by { x => x }
+    std.test.assert_eq("nan group len", nan_g.len(), 3)
+}
+
+test "to_lookup duplicates append per group_by contract" {
+    let lookup = from_vec(entry_rows()).to_lookup({ e => e.score }, { move e => e.id })
+    let keys = std.slice.to_vec(lookup.keys_view())
+    std.test.assert_eq("lookup key order", keys, sorted_u64([2, 1, 9]))
+    let bucket = lookup.get(2u64) ?? []
+    std.test.assert_eq("lookup bucket 2", bucket, sorted_u64([1, 3]))
+    let empty_lookup = from_vec(Vec<Entry>.new()).to_lookup({ e => e.score }, { move e => e.id })
+    std.test.assert_eq("lookup empty", empty_lookup.len(), 0)
+}
