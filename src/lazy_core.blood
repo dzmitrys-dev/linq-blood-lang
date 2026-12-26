@@ -1,0 +1,71 @@
+/// Lazy single-pass `std.Iter` pipeline core (namespace `linq.iter`).
+namespace linq.iter
+
+/// Lazy single-pass pipeline over any `I: std.Iter<T>` (C# `IEnumerable<T>`
+/// analogue). `Lazy` implements `std.Iter<T>` itself, so `for x in lazy` and
+/// `Vec.extend(move lazy)` work, and every chain method consumes `move self`
+/// and returns a new `Lazy`. A pipeline is a one-shot cursor: consuming a
+/// terminal or `for` moves the value and exhausts it.
+pub struct Lazy<I, T> {
+    priv inner: I
+}
+
+impl<I: std.Iter<T>, T> std.Iter<T> for Lazy<I, T> {
+    fn next(mut s: Lazy<I, T>) -> Option<T> {
+        std.Iter.next(mut s.inner)
+    }
+}
+
+/// Wrap any `std.Iter<T>` in a `Lazy` pipeline (C# `AsEnumerable` analogue).
+/// Deferred and zero-allocation: nothing is pulled until the pipeline is driven.
+pub fn from<I: std.Iter<T>, T>(move it: I) -> Lazy<I, T> {
+    Lazy { inner: it }
+}
+
+/// Streaming `where` adapter state machine holding a capture-free predicate
+/// pointer; deferred until `next` and zero-allocation.
+pub struct WhereIt<I, T> {
+    priv inner: I,
+    priv keep: fn(T) -> bool
+}
+
+impl<I: std.Iter<T>, T> std.Iter<T> for WhereIt<I, T> {
+    fn next(mut s: WhereIt<I, T>) -> Option<T> {
+        loop {
+            let x = std.Iter.next(mut s.inner)?
+            let f = s.keep
+            if f(x) {
+                break .Some(x)
+            }
+        }
+    }
+}
+
+/// Keep only elements satisfying the capture-free predicate (C# `Where`).
+/// The predicate read-borrows each element (`fn(T) -> bool`); streaming and
+/// zero-allocation, preserving encounter order.
+pub fn Lazy.where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: fn(T) -> bool) -> Lazy<WhereIt<I, T>, T> {
+    Lazy { inner: WhereIt { inner: s.inner, keep: keep } }
+}
+
+/// Streaming `select` adapter state machine holding a consuming capture-free
+/// callback pointer; deferred until `next` and zero-allocation.
+pub struct SelectIt<I, T, U> {
+    priv inner: I,
+    priv f: fn(move T) -> U
+}
+
+impl<I: std.Iter<T>, T, U> std.Iter<U> for SelectIt<I, T, U> {
+    fn next(mut s: SelectIt<I, T, U>) -> Option<U> {
+        let x = std.Iter.next(mut s.inner)?
+        let f = s.f
+        .Some(f(move x))
+    }
+}
+
+/// Project each element with a consuming capture-free callback (C# `Select`).
+/// The callback takes ownership of the element (`fn(move T) -> U`); streaming
+/// and zero-allocation, preserving encounter order.
+pub fn Lazy.select<I: std.Iter<T>, T, U>(move s: Lazy<I, T>, f: fn(move T) -> U) -> Lazy<SelectIt<I, T, U>, U> {
+    Lazy { inner: SelectIt { inner: s.inner, f: f } }
+}

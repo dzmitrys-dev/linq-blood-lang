@@ -1,1 +1,11 @@
-{"lexicon": true, "allow": []}
+{"lexicon": true, "allow": [], "affine": [
+  "linq.iter.Lazy", "linq.iter.WhereIt", "linq.iter.WhereP",
+  "linq.iter.SelectIt", "linq.iter.MapP", "linq.iter.FilterMapIt",
+  "linq.iter.FilterMapP", "linq.iter.SelectManyIt", "linq.iter.TakeIt",
+  "linq.iter.SkipIt", "linq.iter.TakeWhileIt", "linq.iter.TakeWhileP",
+  "linq.iter.SkipWhileIt", "linq.iter.SkipWhileP", "linq.iter.ChainIt",
+  "linq.iter.ZipIt", "linq.iter.IndexIt", "linq.iter.FuseIt",
+  "linq.iter.ChunkIt", "linq.iter.DistinctIt", "linq.iter.ReverseIt",
+  "linq.iter.VecIter", "linq.iter.OptionIter", "linq.iter.OkValuesIt",
+  "linq.iter.ErrValuesIt"
+]}

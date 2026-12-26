@@ -1,0 +1,10 @@
+/// Lazy terminals (namespace `linq.iter`).
+namespace linq.iter
+
+/// Collect the pipeline into an owned `Vec<T>` (C# `ToList`); drains the
+/// one-shot pipeline into a freshly allocated `Vec` in encounter order.
+pub fn Lazy.to_vec<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Vec<T> {
+    let out: Vec<T> = []
+    out.extend(move s)
+    out
+}
