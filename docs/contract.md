@@ -443,11 +443,12 @@ and release builds.
 | `fuse` | deferred, zero-alloc | makes `.None` sticky after the first exhaustion |
 
 **Buffering adapters** allocate and are **not** zero-allocation. Their cost is measured
-separately with `std.perf.heap_allocs()` (the buffering test asserts a positive heap
-allocation delta; no `@budget(max_heap_allocs: 0)` is placed on them), they rely on
-finite inputs (the caller is responsible for supplying a finite source), and the
-streaming alternatives (`take`, `take_while`, `fuse`) remain available for bounded
-work. Their timing splits in two:
+separately with `std.perf.heap_allocs()` without an allocating terminal (deferred
+adapters assert no allocation at call and a positive delta after the first `next`;
+eager-at-call adapters assert a positive delta at call; no `@budget(max_heap_allocs: 0)`
+is placed on them), they rely on finite inputs (the caller is responsible for supplying
+a finite source), and the streaming alternatives (`take`, `take_while`, `fuse`) remain
+available for bounded work. Their timing splits in two:
 
 - **Deferred buffering (drains on first `next`):**
   - `chunk(size)` holds at most one `Vec<T>` chunk buffer (`T: std.Storable`).

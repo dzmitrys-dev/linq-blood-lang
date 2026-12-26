@@ -107,9 +107,68 @@ test "lazy group_by and distinct_by" {
 }
 
 test "lazy buffering allocates" {
-    let before = std.perf.heap_allocs()
-    let out = linq.iter.from(0..100).reverse().to_vec()
-    let after = std.perf.heap_allocs()
-    assert after > before
-    assert out.len() == 100
+    // Deferred reverse: no buffer is allocated at call time; the buffer is
+    // allocated when the first next drains the source. No allocating terminal
+    // is used inside the measured regions.
+    let before_rev = std.perf.heap_allocs()
+    let rev_it = linq.iter.from(0..100).reverse()
+    let at_rev_call = std.perf.heap_allocs()
+    assert at_rev_call == before_rev
+    let rev_sum: u64 = 0
+    let rev_scan = move rev_it
+    while std.Iter.next(mut rev_scan) is .Some(x) {
+        rev_sum += x
+    }
+    let after_rev = std.perf.heap_allocs()
+    assert after_rev > at_rev_call
+    assert rev_sum == 4950
+
+    // Deferred chunk: one chunk buffer allocated on the first next.
+    let before_chunk = std.perf.heap_allocs()
+    let chunk_it = linq.iter.from(0..40).chunk(4)
+    let at_chunk_call = std.perf.heap_allocs()
+    assert at_chunk_call == before_chunk
+    let first_chunk = std.Iter.next(mut chunk_it)
+    let after_chunk = std.perf.heap_allocs()
+    assert after_chunk > at_chunk_call
+    match move first_chunk {
+        .Some(c) => { assert c.len() == 4 }
+        .None => assert false
+    }
+
+    // Deferred distinct: dedup map and output buffer allocated on first next.
+    let before_distinct = std.perf.heap_allocs()
+    let distinct_it = linq.iter.from(0..30).distinct()
+    let at_distinct_call = std.perf.heap_allocs()
+    assert at_distinct_call == before_distinct
+    let first_distinct = std.Iter.next(mut distinct_it)
+    let after_distinct = std.perf.heap_allocs()
+    assert after_distinct > at_distinct_call
+    match move first_distinct {
+        .Some(v) => { assert v == 0 }
+        .None => assert false
+    }
+
+    // Eager-at-call key adapters allocate before any next is requested.
+    let before_order = std.perf.heap_allocs()
+    let ordered = linq.iter.from(0..100).order_by({ x => x })
+    let after_order = std.perf.heap_allocs()
+    assert after_order > before_order
+    let ordered_out = ordered.to_vec()
+    assert ordered_out.len() == 100
+    assert ordered_out[0] == 0
+    assert ordered_out[99] == 99
+
+    let before_group = std.perf.heap_allocs()
+    let grouped = linq.iter.from(0..40).group_by({ x => x % 4 })
+    let after_group = std.perf.heap_allocs()
+    assert after_group > before_group
+    let group_entries = grouped.to_vec()
+    assert group_entries.len() == 4
+
+    let before_dedup = std.perf.heap_allocs()
+    let deduped = linq.iter.from(0..40).distinct_by({ x => x % 4 })
+    let after_dedup = std.perf.heap_allocs()
+    assert after_dedup > before_dedup
+    assert deduped.to_vec() == sorted_u64([0, 1, 2, 3])
 }
