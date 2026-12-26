@@ -154,3 +154,197 @@ impl<I: std.Iter<T>, T: std.Storable> std.Iter<T> for ReverseIt<I, T> {
 pub fn Lazy.reverse<I: std.Iter<T>, T: std.Storable>(move s: Lazy<I, T>) -> Lazy<ReverseIt<I, T>, T> {
     Lazy { inner: ReverseIt { inner: s.inner, out: Vec.new(), loaded: false } }
 }
+
+/// Stable keyed sort helper for the eager-buffered key adapters: sorts
+/// `(element, key)` pairs with `std.Ord.cmp` on the key and keeps the inline
+/// `sort_by` closure in a free helper (out of `impl std.Iter::next`). The
+/// stable sort preserves encounter order for equal keys; `NaN` follows
+/// `std.Ord` and sorts last ascending.
+priv fn sort_keyed_pairs<T, K: std.Ord>(mut xs: Vec<(T, K)>) {
+    xs.sort_by { a, b => std.Ord.cmp(a.1, b.1) }
+}
+
+/// Stable ascending sort by a capture-free key selector (C# `OrderBy`).
+/// Unlike the deferred adapters, this method drains the source and
+/// buffers/allocates immediately at call time (not on first `next`, not
+/// zero-allocation): it collects `(x, key(x))` pairs, stably sorts them by
+/// `K: std.Ord` via `std.Ord.cmp` (ties keep encounter order; `NaN` sorts last
+/// ascending per `std.Ord`) and returns a `Lazy<VecIter<T>, T>` cursor over
+/// the sorted elements. Requires `T: std.Storable` and `K: std.Ord`; callers
+/// must supply finite sources. Multi-key ordering uses a tuple or struct key
+/// selector (`order_by({ p => (p.0, p.1) })`, since tuples implement
+/// `std.Ord`); `then_by` and `order_by_descending` are not part of the lazy
+/// surface.
+pub fn Lazy.order_by<I: std.Iter<T>, T: std.Storable, K: std.Ord>(move s: Lazy<I, T>, key: fn(T) -> K) -> Lazy<VecIter<T>, T> {
+    let keyed: Vec<(T, K)> = []
+    loop {
+        match std.Iter.next(mut s.inner) {
+            .Some(x) => {
+                let k = key(x)
+                keyed.push((x, k))
+            }
+            .None => { break }
+        }
+    }
+    sort_keyed_pairs(mut keyed)
+    let out: Vec<T> = []
+    for pair in move keyed {
+        let (x, _k) = pair
+        out.push(x)
+    }
+    out.reverse()
+    Lazy { inner: VecIter { v: out } }
+}
+
+/// Stable ascending sort by a `linq.MapFn<T, K>` policy key selector (C#
+/// `OrderBy` with captured state expressed as a policy struct). Drains the
+/// source and buffers/allocates immediately at call time (not on first `next`,
+/// not zero-allocation): it collects `(x, linq.MapFn.apply(p, x))` pairs,
+/// stably sorts them by `K: std.Ord` via `std.Ord.cmp` (ties keep encounter
+/// order; `NaN` sorts last ascending per `std.Ord`) and returns a
+/// `Lazy<VecIter<T>, T>` cursor. Requires `T: std.Storable`, `K: std.Ord` and
+/// `P: linq.MapFn<T, K>` (the policy is read-borrowed per element, key owned
+/// via `from {}`); callers must supply finite sources. Multi-key ordering uses
+/// a tuple/struct key type in the policy; `then_by` and `order_by_descending`
+/// are not part of the lazy surface.
+pub fn Lazy.order_by_with<I: std.Iter<T>, P: linq.MapFn<T, K>, T: std.Storable, K: std.Ord>(move s: Lazy<I, T>, move p: P) -> Lazy<VecIter<T>, T> {
+    let keyed: Vec<(T, K)> = []
+    loop {
+        match std.Iter.next(mut s.inner) {
+            .Some(x) => {
+                let k = linq.MapFn.apply(p, x)
+                keyed.push((x, k))
+            }
+            .None => { break }
+        }
+    }
+    sort_keyed_pairs(mut keyed)
+    let out: Vec<T> = []
+    for pair in move keyed {
+        let (x, _k) = pair
+        out.push(x)
+    }
+    out.reverse()
+    Lazy { inner: VecIter { v: out } }
+}
+
+/// Group elements by a capture-free key selector in first-appearance key order
+/// (C# `GroupBy`), yielding `(K, Vec<T>)` entries whose buckets preserve
+/// encounter order. Drains the source and buffers/allocates immediately at
+/// call time (not on first `next`, not zero-allocation): it accumulates into a
+/// `Map<K, Vec<T>>` with `push_entry` and returns a
+/// `Lazy<VecIter<(K, Vec<T>)>, (K, Vec<T>)>` cursor. Requires
+/// `T: std.Storable` and `K: std.Eq + std.Hash + std.Storable`; callers must
+/// supply finite sources. Keys inherit the `std.Map` limitation (`NaN != NaN`
+/// inserts separately; unseeded hashing). Multi-key grouping uses a
+/// tuple/struct key selector (e.g. `group_by({ p => (p.0, p.1) })`).
+pub fn Lazy.group_by<I: std.Iter<T>, T: std.Storable, K: std.Eq + std.Hash + std.Storable>(move s: Lazy<I, T>, key: fn(T) -> K) -> Lazy<VecIter<(K, Vec<T>)>, (K, Vec<T>)> {
+    let out: Map<K, Vec<T>> = Map.new()
+    loop {
+        match std.Iter.next(mut s.inner) {
+            .Some(x) => {
+                let k = key(x)
+                out.push_entry(k, x)
+            }
+            .None => { break }
+        }
+    }
+    let entries = out.into_entries()
+    entries.reverse()
+    Lazy { inner: VecIter { v: entries } }
+}
+
+/// Group elements by a `linq.MapFn<T, K>` policy key selector in
+/// first-appearance key order (C# `GroupBy` with captured state expressed as a
+/// policy struct), yielding `(K, Vec<T>)` entries with encounter-order
+/// buckets. Drains the source and buffers/allocates immediately at call time
+/// (not on first `next`, not zero-allocation): it accumulates into a
+/// `Map<K, Vec<T>>` with `push_entry` and returns a
+/// `Lazy<VecIter<(K, Vec<T>)>, (K, Vec<T>)>` cursor. Requires
+/// `T: std.Storable`, `K: std.Eq + std.Hash + std.Storable` and
+/// `P: linq.MapFn<T, K>` (the policy is read-borrowed per element, key owned
+/// via `from {}`); callers must supply finite sources. Keys inherit the
+/// `std.Map` limitation (`NaN != NaN` inserts separately; unseeded hashing).
+/// Multi-key grouping uses a tuple/struct key type in the policy.
+pub fn Lazy.group_by_with<I: std.Iter<T>, P: linq.MapFn<T, K>, T: std.Storable, K: std.Eq + std.Hash + std.Storable>(move s: Lazy<I, T>, move p: P) -> Lazy<VecIter<(K, Vec<T>)>, (K, Vec<T>)> {
+    let out: Map<K, Vec<T>> = Map.new()
+    loop {
+        match std.Iter.next(mut s.inner) {
+            .Some(x) => {
+                let k = linq.MapFn.apply(p, x)
+                out.push_entry(k, x)
+            }
+            .None => { break }
+        }
+    }
+    let entries = out.into_entries()
+    entries.reverse()
+    Lazy { inner: VecIter { v: entries } }
+}
+
+/// Keep the first occurrence of each element per key in encounter order (C#
+/// `DistinctBy`). Drains the source and buffers/allocates immediately at call
+/// time (not on first `next`, not zero-allocation): it records the first
+/// element for each key in a `Map<K, T>` (key computed first, `contains` then
+/// `insert`, no `T: Clone` bound) and returns a `Lazy<VecIter<T>, T>` cursor in
+/// first-occurrence order. Requires `T: std.Storable` and `K: std.Eq +
+/// std.Hash`; callers must supply finite sources. Inherits the `std.Map`
+/// limitation that `NaN` keys never compare equal (repeated `NaN` keys are
+/// kept separately; unseeded hashing).
+pub fn Lazy.distinct_by<I: std.Iter<T>, T: std.Storable, K: std.Eq + std.Hash>(move s: Lazy<I, T>, key: fn(T) -> K) -> Lazy<VecIter<T>, T> {
+    let seen: Map<K, T> = Map.new()
+    loop {
+        match std.Iter.next(mut s.inner) {
+            .Some(x) => {
+                let k = key(x)
+                if !seen.contains(k) {
+                    seen.insert(k, x)
+                }
+            }
+            .None => { break }
+        }
+    }
+    let entries = seen.into_entries()
+    let out: Vec<T> = []
+    for entry in move entries {
+        let (_k, v) = entry
+        out.push(v)
+    }
+    out.reverse()
+    Lazy { inner: VecIter { v: out } }
+}
+
+/// Keep the first occurrence of each element per key in encounter order using
+/// a `linq.MapFn<T, K>` policy key selector (C# `DistinctBy` with captured
+/// state expressed as a policy struct). Drains the source and
+/// buffers/allocates immediately at call time (not on first `next`, not
+/// zero-allocation): it records the first element for each key in a
+/// `Map<K, T>` (key computed first, `contains` then `insert`, no
+/// `T: Clone` bound) and returns a `Lazy<VecIter<T>, T>` cursor in
+/// first-occurrence order. Requires `T: std.Storable`, `K: std.Eq +
+/// std.Hash` and `P: linq.MapFn<T, K>` (the policy is read-borrowed per
+/// element, key owned via `from {}`); callers must supply finite sources.
+/// Inherits the `std.Map` limitation that `NaN` keys never compare equal
+/// (repeated `NaN` keys are kept separately; unseeded hashing).
+pub fn Lazy.distinct_by_with<I: std.Iter<T>, P: linq.MapFn<T, K>, T: std.Storable, K: std.Eq + std.Hash>(move s: Lazy<I, T>, move p: P) -> Lazy<VecIter<T>, T> {
+    let seen: Map<K, T> = Map.new()
+    loop {
+        match std.Iter.next(mut s.inner) {
+            .Some(x) => {
+                let k: K = linq.MapFn.apply(p, x)
+                if !seen.contains(k) {
+                    seen.insert(k, x)
+                }
+            }
+            .None => { break }
+        }
+    }
+    let entries = seen.into_entries()
+    let out: Vec<T> = []
+    for entry in move entries {
+        let (_k, v) = entry
+        out.push(v)
+    }
+    out.reverse()
+    Lazy { inner: VecIter { v: out } }
+}
