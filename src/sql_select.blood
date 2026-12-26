@@ -86,6 +86,60 @@ pub fn from_as<T: sql.Table>(alias: str) -> SelectQ<T> {
     base_select<T>(fb.finish(), T.cols_as(alias))
 }
 
+priv fn note_err<T>(move q: SelectQ<T>, e: sql.Error) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    if out.err is Option.None {
+        out.err = Option.Some { value: e }
+    }
+    out
+}
+
+/// Start a typed SELECT from a trusted `sql.Query` source (C# `FromQuery`-style derived source
+/// adaptation): renders `FROM <source>` with the default `*` projection, and any caller `select`
+/// replaces `*`. The source must be trusted builder output (`T.table()`, `sql.ident(...)`,
+/// `sql.frag(...)` with fixed SQL, or another built `sql.Query`), never raw user text. An empty
+/// source records deferred `sql.Error.Usage` without losing an existing source error.
+pub fn from_query<T>(move source: sql.Query) -> SelectQ<T> {
+    let out: SelectQ<T> = base_select<T>(source, sql.frag("*"))
+    if out.from.is_empty() {
+        note_err(out, sql.Error.Usage)
+    } else {
+        out
+    }
+}
+
+/// Start a typed SELECT from a common table expression named `name` (C# CTE/derived-table
+/// reference): renders `FROM "name"` with the default `*` projection. The name passes through
+/// `push_ident`, so pkg/sql validates and quotes it at build time with invalid names surfacing a
+/// deferred `sql.Error.Usage`.
+pub fn from_cte<T>(name: str) -> SelectQ<T> {
+    let fb = sql.begin(1u64, 0u64)
+    fb.push_ident(name)
+    base_select<T>(fb.finish(), sql.frag("*"))
+}
+
+/// Start a typed SELECT from a derived-table subquery (C# subquery source): renders
+/// `FROM (<sub>) AS "alias"` with the default `*` projection. The subquery is spliced through
+/// `push_query` from trusted builder output (`sub.to_query()`), so holes rebase; `alias` passes
+/// through `push_ident` and invalid aliases surface deferred `sql.Error.Usage` at build.
+pub fn from_subquery<T, U>(sub: SelectQ<U>, alias: str) -> SelectQ<T> {
+    let fb = sql.begin(4u64, 16u64)
+    fb.lit("(")
+    fb.push_query(sub.to_query())
+    fb.lit(") AS ")
+    fb.push_ident(alias)
+    base_select<T>(fb.finish(), sql.frag("*"))
+}
+
+/// Define a common table expression `WITH <name> AS (<body>)` from a built SELECT subquery
+/// (C# query continuation/CTE analogue); attach it with `SelectQ.with` (call order defines the
+/// `WITH` list order). The name is stored and validated/quoted by `push_ident` at build time
+/// (invalid names surface deferred `sql.Error.Usage`); no recursive CTE or column-list form is
+/// emitted. The body is the dialect-neutral `sub.to_query()` from trusted builder output.
+pub fn cte<U>(name: str, sub: SelectQ<U>) -> Cte {
+    Cte { name: name.clone(), body: sub.to_query() }
+}
+
 /// Project a typed column or expression (C# `Select`); the first explicit call replaces the
 /// default `T.cols()` projection and later calls append to it.
 pub fn SelectQ.select<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> SelectQ<T> {
@@ -192,6 +246,42 @@ pub fn SelectQ.left_join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on
     let out: SelectQ<T> = move q
     out.joins.push(join_query("LEFT JOIN ", table, alias, on))
     out
+}
+
+/// Attach a common table expression definition to the query (C# CTE query composition): emitted as
+/// `WITH <name> AS (<body>)` before the SELECT body in call order (chained `with` calls keep the
+/// definition order). Definitions render before both single and compound queries and combine with
+/// the outer tail; no recursive CTE or column-list form is emitted. Invalid CTE names surface a
+/// deferred `sql.Error.Usage` at build through `push_ident`.
+pub fn SelectQ.with<T>(move q: SelectQ<T>, move cte_def: Cte) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    out.ctes.push(cte_def)
+    out
+}
+
+/// Build an `EXISTS (<sub>)` predicate query (C# `Any` over a correlated subquery) from a built
+/// SELECT subquery; the subquery is spliced through `push_query` from trusted builder output
+/// (`sub.to_query()`, dialect-neutral), so holes rebase and deferred errors propagate. Correlated
+/// references use `col_as(col, "outer_alias")` on the outer table alias.
+pub fn exists<U>(sub: SelectQ<U>) -> sql.Query {
+    let b = sql.begin(4u64, 16u64)
+    b.lit("EXISTS (")
+    b.push_query(sub.to_query())
+    b.lit(")")
+    b.finish()
+}
+
+/// Build an `<col> IN (<sub>)` membership predicate (C# `Contains` over a subquery) from a column
+/// reference and a built SELECT subquery. `col` renders through `ColumnRef` and the subquery is
+/// spliced through `push_query` from trusted builder output (`sub.to_query()`, dialect-neutral),
+/// so holes rebase. Correlated references use `col_as(col, "outer_alias")` by the caller.
+pub fn in_subquery<T, C: ColumnRef<T>, U>(col: C, sub: SelectQ<U>) -> sql.Query {
+    let b = sql.begin(4u64, 24u64)
+    col.write_column(mut b)
+    b.lit(" IN (")
+    b.push_query(sub.to_query())
+    b.lit(")")
+    b.finish()
 }
 
 /// Append a grouping column (`GROUP BY` item; C# `GroupBy` over a query). Chained calls add columns
@@ -400,6 +490,17 @@ priv fn render_full<T>(q: SelectQ<T>, dialect: Option<sql.Dialect>) -> sql.Query
         Option.None => ()
     }
     let b = sql.begin(24u64, 160u64)
+    if q.ctes.len() > 0u64 {
+        b.lit("WITH ")
+        for i in 0u64..q.ctes.len() {
+            if i > 0u64 { b.lit(", ") }
+            b.push_ident(q.ctes[i].name)
+            b.lit(" AS (")
+            b.push_query(q.ctes[i].body)
+            b.lit(")")
+        }
+        b.lit(" ")
+    }
     let body: sql.Query = render_body(q)
     b.push_query(body)
     if q.orders.len() > 0u64 {
