@@ -231,6 +231,84 @@ pub fn Seq.count_where<T>(move s: Seq<T>, keep: T -> bool) -> u64 {
     out
 }
 
+/// First element of the sequence; fails `std.NotFound` when the sequence is empty.
+pub fn Seq.first<T>(move s: Seq<T>) -> T fails { std.NotFound } {
+    for x in move s.items {
+        return x
+    }
+    fail std.NotFound {}
+}
+
+/// First element as `.Some`, or `.None` when the sequence is empty.
+pub fn Seq.first_opt<T>(move s: Seq<T>) -> Option<T> {
+    for x in move s.items {
+        return .Some(x)
+    }
+    .None
+}
+
+/// First element as owned value, or `T.default()` when the sequence is empty;
+/// requires an explicit `T: std.Default` bound as the opt-in default fallback.
+pub fn Seq.first_or_default<T: std.Default>(move s: Seq<T>) -> T {
+    for x in move s.items {
+        return x
+    }
+    T.default()
+}
+
+/// Last element of the sequence; fails `std.NotFound` when the sequence is empty.
+pub fn Seq.last<T>(move s: Seq<T>) -> T fails { std.NotFound } {
+    let out: Option<T> = .None
+    for x in move s.items {
+        out = .Some(x)
+    }
+    out ?? fail std.NotFound {}
+}
+
+/// Last element as `.Some`, or `.None` when the sequence is empty.
+pub fn Seq.last_opt<T>(move s: Seq<T>) -> Option<T> {
+    let out: Option<T> = .None
+    for x in move s.items {
+        out = .Some(x)
+    }
+    out
+}
+
+/// First element satisfying the predicate as `.Some`, or `.None` when none matches
+/// (or the sequence is empty); the predicate read-borrows each element.
+pub fn Seq.find<T>(move s: Seq<T>, keep: T -> bool) -> Option<T> {
+    for x in move s.items {
+        if keep(x) {
+            return .Some(x)
+        }
+    }
+    .None
+}
+
+/// First `.Some` value produced by the consuming callback, skipping `.None` results
+/// in encounter order; returns `.None` when no element produces `Some`.
+pub fn Seq.find_map<T, U>(move s: Seq<T>, f: (move T) -> Option<U>) -> Option<U> {
+    for x in move s.items {
+        if f(x) is .Some(v) {
+            return .Some(v)
+        }
+    }
+    .None
+}
+
+/// 0-based index of the first element satisfying the predicate as `.Some`,
+/// or `.None` when none matches (or the sequence is empty).
+pub fn Seq.position<T>(move s: Seq<T>, keep: T -> bool) -> Option<u64> {
+    let i: u64 = 0
+    for x in move s.items {
+        if keep(x) {
+            return .Some(i)
+        }
+        i += 1
+    }
+    .None
+}
+
 /// Move the internal Vec out of the Seq without copying.
 pub fn Seq.to_vec<T>(move s: Seq<T>) -> Vec<T> {
     s.items
