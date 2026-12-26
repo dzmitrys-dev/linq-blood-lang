@@ -85,12 +85,7 @@ pub fn from_option<T: std.Storable>(move o: Option<T>) -> Lazy<OptionIter<T>, T>
 /// order, and leaves the `str` usable; `std.text.Char` is not hashable in
 /// 0.0.23, so keyed materializers need `std.text.from_scalar` first.
 pub fn from_str(s: str) -> Lazy<VecIter<std.text.Char>, std.text.Char> {
-    let out: Vec<std.text.Char> = []
-    for c in s.chars() {
-        out.push(c)
-    }
-    out.reverse()
-    Lazy { inner: VecIter { v: out } }
+    from_chars(s.chars())
 }
 
 /// Own a concrete copy of a `std.text.Chars` source as a one-shot `Lazy`
