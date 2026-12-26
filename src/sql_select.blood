@@ -598,6 +598,16 @@ priv fn gate_error<T>(q: SelectQ<T>, dialect: sql.Dialect) -> Option<sql.Error> 
     Option<sql.Error>.None
 }
 
+/// True when rendered SQL contains a SQLite-unsupported `INTERSECT ALL` or `EXCEPT ALL`
+/// set operation. `set_op_sql` emits these exact spaced tokens and nested subqueries/CTEs/
+/// compound arms are spliced verbatim, so checking the rendered SQL catches `ALL` set
+/// operations hidden inside `exists`, `in_subquery`, `from_subquery`, CTE bodies or a nested
+/// arm whose `SelectQ` metadata was erased into `sql.Query` fragments.
+priv fn sqlite_set_op_all_in_sql(sql_text: str) -> bool {
+    if sql_text.contains(" INTERSECT ALL ") { return true }
+    sql_text.contains(" EXCEPT ALL ")
+}
+
 priv fn error_query(e: sql.Error, mode: sql.PrepareMode) -> sql.Query {
     let b = sql.begin(0u64, 0u64)
     b.record_error(e)
@@ -717,6 +727,21 @@ pub fn SelectQ.to_query_for<T>(q: SelectQ<T>, dialect: sql.Dialect) -> sql.Query
         Option.None => ()
     }
     let rendered: sql.Query = render_full(q, Option<sql.Dialect>.Some { value: dialect })
+    match dialect {
+        .Sqlite => {
+            let rendered_res: Result<(str, Vec<sql.Val>), sql.Error> = try rendered.build(.Sqlite)
+            match move rendered_res {
+                Result.Ok { value } => {
+                    let (sql_text, _params) = value
+                    if sqlite_set_op_all_in_sql(sql_text) {
+                        return error_query(sql.Error.Usage, q.prepare_mode)
+                    }
+                },
+                Result.Err { .. } => ()
+            }
+        },
+        _ => ()
+    }
     if rendered.param_count() > dialect.caps().max_bind_params {
         return error_query(sql.Error.Usage, q.prepare_mode)
     }
@@ -745,6 +770,14 @@ pub fn SelectQ.build<T>(q: SelectQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Va
     }
     let rendered: sql.Query = render_full(q, Option<sql.Dialect>.Some { value: dialect })
     let (s, params) = rendered.build(dialect)?
+    match dialect {
+        .Sqlite => {
+            if sqlite_set_op_all_in_sql(s) {
+                fail sql.Error.Usage
+            }
+        },
+        _ => ()
+    }
     let caps: sql.DialectCaps = dialect.caps()
     if params.len() > caps.max_bind_params {
         fail sql.Error.Usage

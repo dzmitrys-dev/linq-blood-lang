@@ -734,3 +734,98 @@ test "sql extended compound mutators reject" {
         "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\""
     )
 }
+
+priv fn ext_sqlite_usage_everywhere<T>(q: linq.sql.SelectQ<T>) -> bool {
+    let build_res: Result<(str, Vec<sql.Val>), sql.Error> = try q.build(.Sqlite)
+    let build_usage = match move build_res {
+        .Err(e) => e == sql.Error.Usage,
+        .Ok(_) => false
+    }
+    let sql_res: Result<str, sql.Error> = try q.to_sql(.Sqlite)
+    let sql_usage = match move sql_res {
+        .Err(e) => e == sql.Error.Usage,
+        .Ok(_) => false
+    }
+    let q_sqlite = q.to_query_for(.Sqlite)
+    let qf_res: Result<(str, Vec<sql.Val>), sql.Error> = try q_sqlite.build(.Sqlite)
+    let qf_usage = match move qf_res {
+        .Err(e) => e == sql.Error.Usage,
+        .Ok(_) => false
+    }
+    build_usage && sql_usage && !q_sqlite.is_ok() && qf_usage && q.to_query_for(.Postgres).is_ok()
+}
+
+test "sql extended nested set op all gate" {
+    let other: linq.sql.SelectQ<ExtUser> = linq.sql.from_query<ExtUser>(ExtOrder.table())
+        .select(ExtOrder.c().id)
+    let sub_ia = linq.sql.from<ExtUser>().select(ExtUser.c().id).intersect_all(other)
+    let sub_ea = linq.sql.from<ExtUser>().select(ExtUser.c().id).except_all(other)
+
+    let q_exists = linq.sql.from<ExtUser>()
+        .select(ExtUser.c().id)
+        .where(linq.sql.exists(sub_ia))
+    assert ext_sqlite_usage_everywhere(q_exists)
+    let (e_pg, e_pg_p) = q_exists.build(.Postgres)?
+    std.test.assert_eq(
+        "nested exists set op all pg sql",
+        e_pg,
+        "SELECT \"id\" FROM \"users\" WHERE EXISTS (SELECT \"id\" FROM \"users\" INTERSECT ALL SELECT \"id\" FROM \"orders\")"
+    )
+    std.test.assert_eq("nested exists set op all pg params", e_pg_p.len(), 0u64)
+    let (te_pg, te_pg_p) = q_exists.to_query_for(.Postgres).build(.Postgres)?
+    std.test.assert_eq("nested exists to_query_for pg sql", te_pg, e_pg)
+    std.test.assert_eq("nested exists to_query_for pg params", te_pg_p, e_pg_p)
+
+    let q_in = linq.sql.from<ExtUser>()
+        .select(ExtUser.c().id)
+        .where(linq.sql.in_subquery(ExtUser.c().id, sub_ea))
+    assert ext_sqlite_usage_everywhere(q_in)
+    let (i_pg, _) = q_in.build(.Postgres)?
+    std.test.assert_eq(
+        "nested in_subquery set op all pg sql",
+        i_pg,
+        "SELECT \"id\" FROM \"users\" WHERE \"id\" IN (SELECT \"id\" FROM \"users\" EXCEPT ALL SELECT \"id\" FROM \"orders\")"
+    )
+
+    let q_from_sub = linq.sql.from_subquery<ExtUser, ExtUser>(sub_ia, "s")
+        .select(ExtUser.c().id)
+    assert ext_sqlite_usage_everywhere(q_from_sub)
+    let (fs_pg, _) = q_from_sub.build(.Postgres)?
+    std.test.assert_eq(
+        "nested from_subquery set op all pg sql",
+        fs_pg,
+        "SELECT \"id\" FROM (SELECT \"id\" FROM \"users\" INTERSECT ALL SELECT \"id\" FROM \"orders\") AS \"s\""
+    )
+
+    let q_cte = linq.sql.from_cte<ExtUser>("c")
+        .select(ExtUser.c().id)
+        .with(linq.sql.cte("c", sub_ea))
+    assert ext_sqlite_usage_everywhere(q_cte)
+    let (cte_pg, _) = q_cte.build(.Postgres)?
+    std.test.assert_eq(
+        "nested cte set op all pg sql",
+        cte_pg,
+        "WITH \"c\" AS (SELECT \"id\" FROM \"users\" EXCEPT ALL SELECT \"id\" FROM \"orders\") SELECT \"id\" FROM \"c\""
+    )
+
+    let nested_arm = linq.sql.from<ExtUser>()
+        .select(ExtUser.c().id)
+        .where(linq.sql.exists(sub_ia))
+    let q_setop_nested = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(nested_arm)
+    assert ext_sqlite_usage_everywhere(q_setop_nested)
+    let (sn_pg, _) = q_setop_nested.build(.Postgres)?
+    std.test.assert_eq(
+        "nested set op arm set op all pg sql",
+        sn_pg,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"users\" WHERE EXISTS (SELECT \"id\" FROM \"users\" INTERSECT ALL SELECT \"id\" FROM \"orders\")"
+    )
+
+    let q_prep = q_exists.with_prepare(sql.PrepareMode.Always)
+    let q_prep_sqlite = q_prep.to_query_for(.Sqlite)
+    assert !q_prep_sqlite.is_ok()
+    std.test.assert_eq(
+        "nested set op all sqlite error keeps prepare mode",
+        q_prep_sqlite.prepare_mode(),
+        sql.PrepareMode.Always
+    )
+}
