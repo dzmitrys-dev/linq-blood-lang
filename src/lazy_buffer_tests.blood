@@ -1,0 +1,39 @@
+namespace linq
+
+test "lazy chunk" {
+    let c = linq.iter.from(0..5).chunk(2).to_vec()
+    std.test.assert_eq("chunk len", c.len(), 3)
+    std.test.assert_eq("chunk first", c[0], sorted_u64([0, 1]))
+    std.test.assert_eq("chunk second", c[1], sorted_u64([2, 3]))
+    std.test.assert_eq("chunk trailing", c[2], sorted_u64([4]))
+
+    // chunk(0) yields an empty pipeline without pulling the source.
+    let zero = linq.iter.from(LazyRevive { at: 0 }).chunk(0).to_vec()
+    std.test.assert_eq("chunk 0 empty", zero.len(), 0)
+    std.test.assert_eq("chunk 0 finite", linq.iter.from(0..5).chunk(0).to_vec().len(), 0)
+
+    let ones = linq.iter.from(0..3).chunk(1).to_vec()
+    std.test.assert_eq("chunk 1 len", ones.len(), 3)
+    std.test.assert_eq("chunk 1 first", ones[0], sorted_u64([0]))
+    std.test.assert_eq("chunk 1 last", ones[2], sorted_u64([2]))
+
+    let huge = linq.iter.from(0..4).chunk(std.u64.MAX).to_vec()
+    std.test.assert_eq("chunk MAX len", huge.len(), 1)
+    std.test.assert_eq("chunk MAX all", huge[0], sorted_u64([0, 1, 2, 3]))
+}
+
+test "lazy distinct and reverse" {
+    let d = linq.iter.from_vec(sorted_u64([3, 1, 3, 2, 1])).distinct().to_vec()
+    std.test.assert_eq("distinct first occurrence", d, sorted_u64([3, 1, 2]))
+
+    // std.Map NaN limitation: repeated NaN keys insert separately (documented).
+    let nan_items: Vec<f64> = [std.f64.NAN, std.f64.NAN, 1.0]
+    std.test.assert_eq("distinct nan limitation", linq.iter.from_vec(move nan_items).distinct().to_vec().len(), 3)
+
+    let rev = linq.iter.from(0..4).reverse().to_vec()
+    std.test.assert_eq("reverse range", rev, sorted_u64([3, 2, 1, 0]))
+
+    let words = char_texts(["a", "bb", "c"])
+    let rev_words = linq.iter.from_vec(move words).reverse().to_vec()
+    std.test.assert_eq("reverse str", rev_words, char_texts(["c", "bb", "a"]))
+}
