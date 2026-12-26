@@ -136,3 +136,286 @@ pub fn Lazy.all_where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) ->
     }
     true
 }
+
+/// First element satisfying the predicate as `.Some`, or `.None` when none
+/// matches or the pipeline is empty (C# `First(predicate)` search analogue);
+/// short-circuits at the first match and stops pulling. The predicate
+/// read-borrows each element; inline capturing closures are accepted because
+/// the terminal executes immediately while stored lazy adapter callbacks
+/// remain capture-free `fn` pointers.
+pub fn Lazy.find<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> Option<T> {
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        if keep(x) {
+            return .Some(x)
+        }
+    }
+    .None
+}
+
+/// First `.Some` value produced by the consuming callback, skipping `.None`
+/// results in encounter order (C# `First`/`Select` composition analogue):
+/// short-circuits at the first `.Some` and returns `.None` on empty or when no
+/// element produces a value. Inline closures (including capturing ones) are
+/// accepted because the terminal executes immediately while stored lazy
+/// adapter callbacks remain capture-free `fn` pointers.
+pub fn Lazy.find_map<I: std.Iter<T>, T, U>(move s: Lazy<I, T>, f: (move T) -> Option<U>) -> Option<U> {
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        if f(x) is .Some(v) {
+            return .Some(v)
+        }
+    }
+    .None
+}
+
+/// 0-based `u64` index of the first element satisfying the predicate as
+/// `.Some`, or `.None` when none matches or the pipeline is empty (C# `Select`
+/// with index search analogue); short-circuits at the first match. The
+/// predicate read-borrows each element; inline capturing closures are accepted
+/// because the terminal executes immediately while stored lazy adapter
+/// callbacks remain capture-free `fn` pointers.
+pub fn Lazy.position<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> Option<u64> {
+    let i: u64 = 0
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        if keep(x) {
+            return .Some(i)
+        }
+        i += 1
+    }
+    .None
+}
+
+/// Smallest element by `std.Ord` (C# `Min()`): an empty pipeline returns
+/// `.None` (no `fails` row); folds with `std.num.min` so equal operands keep
+/// the first element and a NaN element loses to an ordered one, matching the
+/// eager contract.
+pub fn Lazy.min<I: std.Iter<T>, T: std.Ord>(move s: Lazy<I, T>) -> Option<T> {
+    let out: Option<T> = .None
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        out = match move out {
+            .Some(best) => .Some(std.num.min(best, x))
+            .None => .Some(x)
+        }
+    }
+    out
+}
+
+/// Largest element by `std.Ord` (C# `Max()`): an empty pipeline returns
+/// `.None` (no `fails` row); folds with `std.num.max` so equal operands keep
+/// the first element and a NaN element loses to an ordered one, matching the
+/// eager contract.
+pub fn Lazy.max<I: std.Iter<T>, T: std.Ord>(move s: Lazy<I, T>) -> Option<T> {
+    let out: Option<T> = .None
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        out = match move out {
+            .Some(best) => .Some(std.num.max(best, x))
+            .None => .Some(x)
+        }
+    }
+    out
+}
+
+/// True when `candidate` is strictly better for lazy `min_by` under `std.Ord`:
+/// unordered (NaN) candidates lose, unordered incumbents are replaced, and
+/// equal ordered keys keep the incumbent (first wins ties). Private duplicate
+/// of the eager `key_better_min` helper because `linq` root priv items are not
+/// visible from `namespace linq.iter`.
+priv fn lazy_key_better_min<K: std.Ord>(candidate: K, incumbent: K) -> bool {
+    if std.Ord.unordered(candidate) {
+        false
+    } else if std.Ord.unordered(incumbent) {
+        true
+    } else {
+        std.Ord.cmp(candidate, incumbent) == .Less
+    }
+}
+
+/// True when `candidate` is strictly better for lazy `max_by` under `std.Ord`:
+/// unordered (NaN) candidates lose, unordered incumbents are replaced, and
+/// equal ordered keys keep the incumbent (first wins ties). Private duplicate
+/// of the eager `key_better_max` helper because `linq` root priv items are not
+/// visible from `namespace linq.iter`.
+priv fn lazy_key_better_max<K: std.Ord>(candidate: K, incumbent: K) -> bool {
+    if std.Ord.unordered(candidate) {
+        false
+    } else if std.Ord.unordered(incumbent) {
+        true
+    } else {
+        std.Ord.cmp(candidate, incumbent) == .Greater
+    }
+}
+
+/// Element with the smallest key from a borrowing key selector (`T -> K`)
+/// (C# `MinBy`): ties keep the first encountered element, unordered NaN keys
+/// lose to ordered keys, an all-unordered input keeps the first element, and
+/// an empty pipeline returns `.None` (no `fails` row). Inline closures
+/// (including capturing ones) are accepted because the terminal executes
+/// immediately while stored lazy adapter callbacks remain capture-free `fn`
+/// pointers.
+pub fn Lazy.min_by<I: std.Iter<T>, T, K: std.Ord>(move s: Lazy<I, T>, key: T -> K) -> Option<T> {
+    let out: Option<T> = .None
+    let best_key: Option<K> = .None
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        let k = key(x)
+        match move best_key {
+            .Some(bk) => {
+                if lazy_key_better_min(k, bk) {
+                    out = .Some(x)
+                    best_key = .Some(k)
+                } else {
+                    best_key = .Some(bk)
+                }
+            }
+            .None => {
+                out = .Some(x)
+                best_key = .Some(k)
+            }
+        }
+    }
+    out
+}
+
+/// Element with the largest key from a borrowing key selector (`T -> K`)
+/// (C# `MaxBy`): ties keep the first encountered element, unordered NaN keys
+/// lose to ordered keys, an all-unordered input keeps the first element, and
+/// an empty pipeline returns `.None` (no `fails` row). Inline closures
+/// (including capturing ones) are accepted because the terminal executes
+/// immediately while stored lazy adapter callbacks remain capture-free `fn`
+/// pointers.
+pub fn Lazy.max_by<I: std.Iter<T>, T, K: std.Ord>(move s: Lazy<I, T>, key: T -> K) -> Option<T> {
+    let out: Option<T> = .None
+    let best_key: Option<K> = .None
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        let k = key(x)
+        match move best_key {
+            .Some(bk) => {
+                if lazy_key_better_max(k, bk) {
+                    out = .Some(x)
+                    best_key = .Some(k)
+                } else {
+                    best_key = .Some(bk)
+                }
+            }
+            .None => {
+                out = .Some(x)
+                best_key = .Some(k)
+            }
+        }
+    }
+    out
+}
+
+/// Sum all elements in encounter order with `linq.Num.checked_add` (C#
+/// `Sum()`): an empty pipeline returns `linq.Num.zero()`; integer overflow
+/// fails `std.Overflow` and stops the traversal; float sums follow IEEE 754
+/// (`NaN`/`Infinity` propagate without failing).
+pub fn Lazy.sum<I: std.Iter<T>, T: linq.Num>(move s: Lazy<I, T>) -> T fails { std.Overflow } {
+    let acc: T = linq.Num.zero()
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        acc = linq.Num.checked_add(acc, x)?
+    }
+    acc
+}
+
+/// Arithmetic average in `f64` (C# `Average()`): accumulates each element via
+/// `linq.Num.to_f64` in `f64` with a `u64` count (so integer `sum` overflow is
+/// never inherited) and divides by the count as `f64`; an empty pipeline
+/// fails `std.NotFound`; float `NaN`/`Infinity` propagate.
+pub fn Lazy.average<I: std.Iter<T>, T: linq.Num>(move s: Lazy<I, T>) -> f64 fails { std.NotFound } {
+    let n: u64 = 0
+    let total: f64 = 0.0
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        total += linq.Num.to_f64(x)
+        n += 1
+    }
+    if n == 0 {
+        fail std.NotFound {}
+    }
+    total / std.u64.to_f64(n)
+}
+
+/// First element (C# `First()`): pulls at most one element, so it
+/// short-circuits; fails `std.NotFound` when the pipeline is empty.
+pub fn Lazy.first<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> T fails { std.NotFound } {
+    let it = move s
+    let out: Option<T> = std.Iter.next(mut it)
+    out ?? fail std.NotFound {}
+}
+
+/// First element as `.Some`, or `.None` when the pipeline is empty (C#
+/// `FirstOrDefault()`): pulls at most one element (short-circuits).
+pub fn Lazy.first_opt<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Option<T> {
+    let it = move s
+    std.Iter.next(mut it)
+}
+
+/// First element, or `T.default()` when the pipeline is empty (C# `First()`
+/// with an explicit fallback): requires the explicit `T: std.Default` bound as
+/// the opt-in default fallback and pulls at most one element (short-circuits).
+pub fn Lazy.first_or_default<I: std.Iter<T>, T: std.Default>(move s: Lazy<I, T>) -> T {
+    let it = move s
+    let out: Option<T> = std.Iter.next(mut it)
+    out ?? T.default()
+}
+
+/// Last element (C# `Last()`): drains the one-shot pipeline and keeps the last
+/// element; fails `std.NotFound` when the pipeline is empty.
+pub fn Lazy.last<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> T fails { std.NotFound } {
+    let out: Option<T> = .None
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        out = .Some(x)
+    }
+    out ?? fail std.NotFound {}
+}
+
+/// Last element as `.Some`, or `.None` when the pipeline is empty (C#
+/// `LastOrDefault()`): drains the one-shot pipeline.
+pub fn Lazy.last_opt<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Option<T> {
+    let out: Option<T> = .None
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        out = .Some(x)
+    }
+    out
+}
+
+/// Element at the 0-based `u64` index (C# `ElementAt`): scans with a `u64`
+/// equality counter (no `Vec` indexing and no subtraction, so empty inputs
+/// and `std.u64.MAX` never trap), short-circuits at the match and fails
+/// `std.NotFound` after exhaustion.
+pub fn Lazy.element_at<I: std.Iter<T>, T>(move s: Lazy<I, T>, index: u64) -> T fails { std.NotFound } {
+    let at: u64 = 0
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        if at == index {
+            return x
+        }
+        at += 1
+    }
+    fail std.NotFound {}
+}
+
+/// Element at the 0-based `u64` index as `.Some`, or `.None` when the pipeline
+/// ends first (C# `ElementAtOrDefault`): scans with a `u64` equality counter
+/// (no `Vec` indexing and no subtraction, so empty inputs and `std.u64.MAX`
+/// never trap) and short-circuits at the match.
+pub fn Lazy.element_at_opt<I: std.Iter<T>, T>(move s: Lazy<I, T>, index: u64) -> Option<T> {
+    let at: u64 = 0
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        if at == index {
+            return .Some(x)
+        }
+        at += 1
+    }
+    .None
+}
