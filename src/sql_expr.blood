@@ -1,6 +1,12 @@
 /// Typed SQL expression and predicate layer (namespace `linq.sql`).
 namespace linq.sql
 
+/// Typed scalar SQL expression or column reference (C# expression/`IQueryable` member handle).
+/// Rendering happens only when a surrounding predicate or builder is built for a dialect.
+pub struct Expr<T> {
+    priv q: sql.Query
+}
+
 /// Comparison operator used by typed predicates (C# comparison operators inside `Where`).
 @derive(Copy, Eq, Show)
 pub enum CompareOp {
@@ -33,6 +39,13 @@ pub trait Operand<T> {
     fn write_cmp(x: Self, op: CompareOp, mut b: sql.QueryBuilder) from {}
 }
 
+/// Marker trait for text-typed columns and operands accepted by `like`, `not_like` and text
+/// functions (C# `string` operands; implemented for `str` and `Option<str>`).
+pub trait TextKind {}
+
+impl TextKind for str {}
+impl TextKind for Option<str> {}
+
 priv fn write_op(op: CompareOp, mut b: sql.QueryBuilder) {
     match op {
         .Eq => b.lit(" = "),
@@ -53,16 +66,99 @@ priv fn prim_cmp<T: sql.ToVal>(x: T, op: CompareOp, mut b: sql.QueryBuilder) {
     b.push_to_val(x)
 }
 
-/// `i64` operands bind as one parameter (tracer subset until the full operand set lands).
+impl Operand<bool> for bool {
+    fn write_expr(x: bool, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
+    fn write_cmp(x: bool, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
+}
+impl Operand<i8> for i8 {
+    fn write_expr(x: i8, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
+    fn write_cmp(x: i8, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
+}
+impl Operand<i16> for i16 {
+    fn write_expr(x: i16, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
+    fn write_cmp(x: i16, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
+}
+impl Operand<i32> for i32 {
+    fn write_expr(x: i32, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
+    fn write_cmp(x: i32, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
+}
 impl Operand<i64> for i64 {
     fn write_expr(x: i64, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
     fn write_cmp(x: i64, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
 }
-
-/// `str` operands bind as one text parameter (tracer subset until the full operand set lands).
+impl Operand<u8> for u8 {
+    fn write_expr(x: u8, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
+    fn write_cmp(x: u8, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
+}
+impl Operand<u16> for u16 {
+    fn write_expr(x: u16, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
+    fn write_cmp(x: u16, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
+}
+impl Operand<u32> for u32 {
+    fn write_expr(x: u32, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
+    fn write_cmp(x: u32, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
+}
+impl Operand<u64> for u64 {
+    fn write_expr(x: u64, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
+    fn write_cmp(x: u64, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
+}
+impl Operand<f32> for f32 {
+    fn write_expr(x: f32, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
+    fn write_cmp(x: f32, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
+}
+impl Operand<f64> for f64 {
+    fn write_expr(x: f64, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
+    fn write_cmp(x: f64, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
+}
 impl Operand<str> for str {
     fn write_expr(x: str, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
     fn write_cmp(x: str, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
+}
+impl Operand<Vec<u8>> for Vec<u8> {
+    fn write_expr(x: Vec<u8>, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
+    fn write_cmp(x: Vec<u8>, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
+}
+impl Operand<sql.Val> for sql.Val {
+    fn write_expr(x: sql.Val, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
+    fn write_cmp(x: sql.Val, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
+}
+
+/// Null-aware comparison operand: `None` maps `Eq`/`Ne` to `IS NULL`/`IS NOT NULL` and rejects
+/// ordering comparisons with deferred `sql.Error.Usage`; `Some` binds through `push_to_val`.
+impl<U: sql.ToVal> Operand<Option<U>> for Option<U> {
+    fn write_expr(x: Option<U>, mut b: sql.QueryBuilder) {
+        match x {
+            Option.None => b.push_val(sql.Val.Null),
+            Option.Some { value } => b.push_to_val(value)
+        }
+    }
+    fn write_cmp(x: Option<U>, op: CompareOp, mut b: sql.QueryBuilder) {
+        match x {
+            Option.None => match op {
+                .Eq => b.lit(" IS NULL"),
+                .Ne => b.lit(" IS NOT NULL"),
+                _ => b.record_error(sql.Error.Usage)
+            },
+            Option.Some { value } => {
+                write_op(op, mut b)
+                b.push_to_val(value)
+            }
+        }
+    }
+}
+
+/// A typed expression is a typed left-hand side (C# expression in a predicate).
+impl<T> ColumnRef<T> for Expr<T> {
+    fn write_column(x: Expr<T>, mut b: sql.QueryBuilder) { b.push_query(x.q) }
+}
+
+/// A typed expression is a typed right-hand side (C# expression operand; rendered SQL text).
+impl<T> Operand<T> for Expr<T> {
+    fn write_expr(x: Expr<T>, mut b: sql.QueryBuilder) { b.push_query(x.q) }
+    fn write_cmp(x: Expr<T>, op: CompareOp, mut b: sql.QueryBuilder) {
+        write_op(op, mut b)
+        b.push_query(x.q)
+    }
 }
 
 /// `sql.Col<T>` is a typed column reference (C# column handle) rendered by pkg/sql quoting.
@@ -70,10 +166,39 @@ impl<T> ColumnRef<T> for sql.Col<T> {
     fn write_column(x: sql.Col<T>, mut b: sql.QueryBuilder) { b.col(x) }
 }
 
+/// A typed column is a column-to-column operand (C# `col1 == col2` comparison without a parameter).
+impl<T> Operand<T> for sql.Col<T> {
+    fn write_expr(x: sql.Col<T>, mut b: sql.QueryBuilder) { b.col(x) }
+    fn write_cmp(x: sql.Col<T>, op: CompareOp, mut b: sql.QueryBuilder) {
+        write_op(op, mut b)
+        b.col(x)
+    }
+}
+
 priv fn column_query<T, C: ColumnRef<T>>(col: C) -> sql.Query {
     let b = sql.begin(1u64, 4u64)
     col.write_column(mut b)
     b.finish()
+}
+
+/// Bound parameter as a typed scalar expression (C# captured value/constant in a query).
+pub fn val<T: sql.ToVal>(x: T) -> Expr<T> {
+    let b = sql.begin(1u64, 0u64)
+    b.push_to_val(x)
+    Expr { q: b.finish() }
+}
+
+/// Bare column reference as a typed scalar expression (C# column member access).
+pub fn col<T>(c: sql.Col<T>) -> Expr<T> {
+    let b = sql.begin(1u64, 0u64)
+    b.col(c)
+    Expr { q: b.finish() }
+}
+
+/// Alias-qualified column reference as a typed scalar expression (`"alias"."name"`; C# column
+/// qualified by a table alias in a join). pkg/sql validates the alias and quotes it at build.
+pub fn col_as<T>(c: sql.Col<T>, alias: str) -> Expr<T> {
+    Expr { q: c.of(alias) }
 }
 
 priv fn compare<T, C: ColumnRef<T>, X: Operand<T>>(col: C, x: X, op: CompareOp) -> sql.Query {
@@ -87,4 +212,133 @@ priv fn compare<T, C: ColumnRef<T>, X: Operand<T>>(col: C, x: X, op: CompareOp) 
 /// `sql.Val` parameter rather than SQL text.
 pub fn eq<T, C: ColumnRef<T>, X: Operand<T>>(col: C, x: X) -> sql.Query {
     compare(col, x, .Eq)
+}
+
+/// Inequality predicate `col <> x` (C# `Where` inequality predicate); values bind as parameters.
+pub fn ne<T, C: ColumnRef<T>, X: Operand<T>>(col: C, x: X) -> sql.Query {
+    compare(col, x, .Ne)
+}
+
+/// Less-than predicate `col < x` (C# `Where` comparison); values bind as parameters.
+pub fn lt<T, C: ColumnRef<T>, X: Operand<T>>(col: C, x: X) -> sql.Query {
+    compare(col, x, .Lt)
+}
+
+/// Less-than-or-equal predicate `col <= x` (C# `Where` comparison); values bind as parameters.
+pub fn le<T, C: ColumnRef<T>, X: Operand<T>>(col: C, x: X) -> sql.Query {
+    compare(col, x, .Le)
+}
+
+/// Greater-than predicate `col > x` (C# `Where` comparison); values bind as parameters.
+pub fn gt<T, C: ColumnRef<T>, X: Operand<T>>(col: C, x: X) -> sql.Query {
+    compare(col, x, .Gt)
+}
+
+/// Greater-than-or-equal predicate `col >= x` (C# `Where` comparison); values bind as parameters.
+pub fn ge<T, C: ColumnRef<T>, X: Operand<T>>(col: C, x: X) -> sql.Query {
+    compare(col, x, .Ge)
+}
+
+/// SQL `LIKE` pattern predicate (C# `string.Contains`/`StartsWith`/`EndsWith` analogue) binding
+/// the pattern as a text parameter; `%`/`_` wildcards and dialect case sensitivity are SQL-level.
+pub fn like<T: TextKind, C: ColumnRef<T>>(col: C, pat: str) -> sql.Query {
+    sql.like(column_query(col), pat)
+}
+
+/// SQL `NOT LIKE` pattern predicate (negated C# pattern match analogue) binding the pattern as a
+/// text parameter.
+pub fn not_like<T: TextKind, C: ColumnRef<T>>(col: C, pat: str) -> sql.Query {
+    let b = sql.begin(2u64, 12u64)
+    col.write_column(mut b)
+    b.lit(" NOT LIKE ")
+    b.push_to_val(pat)
+    b.finish()
+}
+
+/// SQL `IS NULL` predicate (C# null check on a nullable column); emits no parameter.
+pub fn is_null<T, C: ColumnRef<T>>(col: C) -> sql.Query {
+    sql.is_null(column_query(col))
+}
+
+/// SQL `IS NOT NULL` predicate (C# non-null check on a nullable column); emits no parameter.
+pub fn is_not_null<T, C: ColumnRef<T>>(col: C) -> sql.Query {
+    sql.is_not_null(column_query(col))
+}
+
+/// SQL `IN (...)` membership predicate (C# `Contains` over a value list); values bind as
+/// parameters, an empty list renders `1 = 0`, and NULL elements follow standard 3VL.
+pub fn in_list<T: sql.ToVal, C: ColumnRef<T>>(col: C, xs: [T]) -> sql.Query {
+    sql.in_list(column_query(col), xs)
+}
+
+/// SQL `NOT IN (...)` negated membership predicate (C# negated `Contains`); values bind as
+/// parameters, an empty list renders `1 = 1`, and NULL elements follow standard 3VL.
+pub fn not_in_list<T: sql.ToVal, C: ColumnRef<T>>(col: C, xs: [T]) -> sql.Query {
+    sql.not_in_list(column_query(col), xs)
+}
+
+/// SQL `BETWEEN lo AND hi` predicate (C# inclusive range check) binding both bounds as
+/// parameters; a NULL bound is rejected with deferred `sql.Error.Usage` instead of `op NULL`.
+pub fn between<T: sql.ToVal, C: ColumnRef<T>>(col: C, lo: T, hi: T) -> sql.Query {
+    let b = sql.begin(3u64, 12u64)
+    col.write_column(mut b)
+    let rlo = try sql.ToVal.to_val(lo)
+    let rhi = try sql.ToVal.to_val(hi)
+    let vlo = match rlo {
+        Result.Ok { value } => value,
+        Result.Err { error } => { b.record_error(error); return b.finish() }
+    }
+    let vhi = match rhi {
+        Result.Ok { value } => value,
+        Result.Err { error } => { b.record_error(error); return b.finish() }
+    }
+    if vlo.is_null() || vhi.is_null() {
+        b.record_error(sql.Error.Usage)
+        return b.finish()
+    }
+    b.lit(" BETWEEN ")
+    b.push_val(vlo)
+    b.lit(" AND ")
+    b.push_val(vhi)
+    b.finish()
+}
+
+/// Combine two predicates with `AND` (C# `&&` in a `Where` predicate); pkg/sql parenthesizes
+/// both operands and preserves any deferred error.
+pub fn and(move a: sql.Query, move b: sql.Query) -> sql.Query {
+    sql.and_all([a, b])
+}
+
+/// Combine two predicates with `OR` (C# `||` in a `Where` predicate); pkg/sql parenthesizes
+/// both operands and preserves any deferred error.
+pub fn or(move a: sql.Query, move b: sql.Query) -> sql.Query {
+    sql.or_all([a, b])
+}
+
+/// Negate a predicate with `NOT (...)` (C# `!` in a `Where` predicate); an empty query stays
+/// empty and an errored query propagates its deferred error.
+pub fn not(move q: sql.Query) -> sql.Query {
+    if q.is_empty() { return q }
+    let b = sql.begin(0u64, 8u64)
+    b.lit("NOT (")
+    b.push_query(q)
+    b.lit(")")
+    b.finish()
+}
+
+/// Optional filter helper (C# nullable-filter convenience): returns an empty query for
+/// `Option.None` without invoking `f`, or calls `f(value)` for `Option.Some`; capturing inline
+/// closures are allowed because nothing is stored.
+pub fn opt<T>(v: Option<T>, f: T -> sql.Query from { f }) -> sql.Query {
+    match v {
+        Option.None => sql.frag(""),
+        Option.Some { value } => f(value)
+    }
+}
+
+/// Conditional filter helper: returns `pred` when `cond` is true, an empty query when `cond` is
+/// false and `pred` is ok, and preserves an errored `pred` when false so a deferred error is
+/// never silently dropped.
+pub fn where_if(cond: bool, move pred: sql.Query) -> sql.Query {
+    if cond { pred } else if pred.is_ok() { sql.frag("") } else { pred }
 }
