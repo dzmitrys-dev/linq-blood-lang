@@ -81,3 +81,75 @@ pub fn Seq.chunk<T>(move s: Seq<T>, size: u64) -> Seq<Vec<T>> {
     }
     Seq { items: out }
 }
+
+/// Pair elements by position until the shorter sequence ends (C# `Zip`), yielding `(T, U)`
+/// pairs in order; an empty side yields an empty `Seq`, and both sides are moved without a
+/// `Clone` bound. Both inputs are reversed before popping from the front so unequal lengths
+/// pair the leading elements rather than the suffix of the longer side.
+pub fn Seq.zip<T, U>(move s: Seq<T>, move other: Seq<U>) -> Seq<(T, U)> {
+    let left = s.items
+    let right = other.items
+    left.reverse()
+    right.reverse()
+    let out: Vec<(T, U)> = []
+    while left.try_pop() is .Some(a) {
+        if right.try_pop() is .Some(b) {
+            out.push((a, b))
+        } else {
+            break
+        }
+    }
+    Seq { items: out }
+}
+
+/// Return `s` unchanged when non-empty, or a single-element sequence holding `fallback`
+/// when empty (C# `DefaultIfEmpty`); only the explicit fallback exists (no implicit
+/// `default(T)`), and `fallback` moves without a `Clone` bound.
+pub fn Seq.default_if_empty<T>(move s: Seq<T>, move fallback: T) -> Seq<T> {
+    let out: Vec<T> = []
+    if s.items.len() == 0 {
+        out.push(fallback)
+    } else {
+        for x in move s.items {
+            out.push(x)
+        }
+    }
+    Seq { items: out }
+}
+
+/// Concatenate two sequences in order (C# `Concat`), consuming both; elements move without
+/// a `Clone` bound, and an empty side simply contributes nothing.
+pub fn Seq.concat<T>(move s: Seq<T>, move other: Seq<T>) -> Seq<T> {
+    let out: Vec<T> = []
+    for x in move s.items {
+        out.push(x)
+    }
+    for x in move other.items {
+        out.push(x)
+    }
+    Seq { items: out }
+}
+
+/// Append one element after the sequence (C# `Append`), consuming both; order is preserved,
+/// elements move without a `Clone` bound, and an empty sequence yields a single-element
+/// sequence.
+pub fn Seq.append<T>(move s: Seq<T>, move value: T) -> Seq<T> {
+    let out: Vec<T> = []
+    for x in move s.items {
+        out.push(x)
+    }
+    out.push(value)
+    Seq { items: out }
+}
+
+/// Prepend one element before the sequence (C# `Prepend`), consuming both; order is preserved,
+/// elements move without a `Clone` bound, and an empty sequence yields a single-element
+/// sequence.
+pub fn Seq.prepend<T>(move s: Seq<T>, move value: T) -> Seq<T> {
+    let out: Vec<T> = []
+    out.push(value)
+    for x in move s.items {
+        out.push(x)
+    }
+    Seq { items: out }
+}
