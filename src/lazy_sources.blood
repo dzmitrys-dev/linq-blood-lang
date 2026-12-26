@@ -78,3 +78,47 @@ impl<T: std.Storable> std.Iter<T> for OptionIter<T> {
 pub fn from_option<T: std.Storable>(move o: Option<T>) -> Lazy<OptionIter<T>, T> {
     Lazy { inner: OptionIter { o: o, done: false } }
 }
+
+/// Own copied Unicode scalar values from a `str` as a one-shot `Lazy` source
+/// (C# `AsEnumerable` over code points): iterates `s.chars()` scalar-by-scalar
+/// (never byte slicing), owns the copied `std.text.Char` values in scalar
+/// order, and leaves the `str` usable; `std.text.Char` is not hashable in
+/// 0.0.23, so keyed materializers need `std.text.from_scalar` first.
+pub fn from_str(s: str) -> Lazy<VecIter<std.text.Char>, std.text.Char> {
+    let out: Vec<std.text.Char> = []
+    for c in s.chars() {
+        out.push(c)
+    }
+    out.reverse()
+    Lazy { inner: VecIter { v: out } }
+}
+
+/// Own a concrete copy of a `std.text.Chars` source as a one-shot `Lazy`
+/// source: the concrete `for` copies each `std.text.Char` scalar in order.
+/// `Chars` holds a `view str`, so a direct `linq.iter.from(chars)` is only
+/// type-correct for a concrete `for`/`Vec.extend` in 0.0.23 (generic terminals
+/// fail `cannot_mutate_immutable_borrow`); this converter owns the scalars so
+/// the whole pipeline works.
+pub fn from_chars(chars: std.text.Chars) -> Lazy<VecIter<std.text.Char>, std.text.Char> {
+    let out: Vec<std.text.Char> = []
+    for c in chars {
+        out.push(c)
+    }
+    out.reverse()
+    Lazy { inner: VecIter { v: out } }
+}
+
+/// Own copied `(byte_offset, char)` pairs from a `std.text.CharIndices` source
+/// as a one-shot `Lazy` source: the concrete `for` records each scalar's
+/// 0-based UTF-8 byte offset in encounter order. `CharIndices` holds a
+/// `view str`, so a direct `linq.iter.from(char_indices)` is only type-correct
+/// for a concrete `for`/`Vec.extend` (generic terminals fail
+/// `cannot_mutate_immutable_borrow`); this converter owns the pairs.
+pub fn from_char_indices(ci: std.text.CharIndices) -> Lazy<VecIter<(u64, std.text.Char)>, (u64, std.text.Char)> {
+    let out: Vec<(u64, std.text.Char)> = []
+    for p in ci {
+        out.push(p)
+    }
+    out.reverse()
+    Lazy { inner: VecIter { v: out } }
+}
