@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: Typed SQL Builder Core
 status: executing
-stopped_at: Completed 05-03-PLAN.md
-last_updated: "2026-12-26T21:54:06.012Z"
+stopped_at: Completed 05-04-PLAN.md
+last_updated: "2026-12-26T22:00:27.718Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 04 complete, transitioned to Phase 5
-state_head: 6135f46621ed4014515c6662a6a859f25336cddc
+state_head: 9f498505fb70681bdde2339a06b486fb0863f17c
 progress:
   total_phases: 7
   completed_phases: 4
   total_plans: 26
-  completed_plans: 23
+  completed_plans: 24
   percent: 57
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 05 (Typed SQL Builder Core) — READY TO EXECUTE
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 04 complete, transitioned to Phase 5
 Progress: [██████░░░░] 57%
@@ -81,6 +81,7 @@ Progress: [██████░░░░] 57%
 | Phase 05 P01 | 5 min (317 s) | 2 tasks | 4 files |
 | Phase 05 P02 | 4 min (274 s) | 2 tasks | 2 files |
 | Phase 05 P03 | 3 min (225 s) | 2 tasks | 2 files |
+| Phase 05 P04 | 3 min (185 s) | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -225,6 +226,12 @@ Recent decisions affecting current work:
 - [Phase 05]: with_prepare(mode) propagates through to_query/to_query_for/build; build enforces params.len() <= dialect.caps().max_bind_params (SQLite 32,766 / PostgreSQL 32,767) with sql.Error.Usage (D-08, SQL-10)
 - [Phase 05]: TDD RED evidence recorded semantically for both 05-03 tasks: Blood 0.0.24 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02/03/04 and 05-01/05-02 precedent
 - [Phase 05]: Shared requirement IDs SQL-01, SQL-03, SQL-10 (also declared by sibling Phase 5 plans) stayed blocked by the ready-ids gate; none marked complete here
+- [Phase 05]: `join` is the single canonical inner-join method rendering `INNER JOIN <table> AS <alias> ON <on>`; `left_join` renders `LEFT JOIN`; no `inner_join` alias exists (D-05, PKG-03)
+- [Phase 05]: Join aliases pass through push_ident and table/ON fragments are pushed Queries; empty or errored ON records/propagates deferred sql.Error.Usage, and multiple joins preserve call order and parameter order with PostgreSQL $n rebasing (D-05, D-08, SQL-04, SQL-10)
+- [Phase 05]: group_by(col) appends column_query(col) to groups in call order; having(pred) drops only empty ok predicates and preserves errored ones; render_body emits GROUP BY via sql.join_queries(groups, ", ") and HAVING via sql.and_all(havings) after WHERE (D-06, SQL-05)
+- [Phase 05]: Typed aggregate expressions work in projections, HAVING, ORDER BY and over scalar expressions (sum(add(total, 0.0f64))); count() keeps groups/HAVING/WHERE while clearing distinct/order/limit/offset (D-04, D-06, SQL-03, SQL-05, SQL-13)
+- [Phase 05]: TDD RED evidence recorded semantically for both tasks: Blood 0.0.24 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02/03/04 and 05-01..05-03 precedent
+- [Phase 05]: Shared requirement IDs SQL-04, SQL-05, SQL-10 remained blocked by the ready-ids gate because sibling Phase 5 plans declare them without summaries yet; none marked complete here
 
 ### Pending Todos
 
@@ -245,6 +252,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T21:54:05.852Z
-Stopped at: Completed 05-03-PLAN.md
+Last session: 2026-12-26T22:00:27.553Z
+Stopped at: Completed 05-04-PLAN.md
 Resume file: None
