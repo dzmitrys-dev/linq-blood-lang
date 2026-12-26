@@ -545,7 +545,8 @@ pub fn SimpleCaseR.end<T, U>(move c: SimpleCaseR<T, U>) -> Expr<Option<U>> {
 
 /// Start a searched `CASE WHEN cond THEN result ...` expression (C# conditional `?:` chain
 /// analogue) with its first condition query and result operand; add branches with `.when` and
-/// finish with `.else_(result)` or `.end()`.
+/// finish with `.else_(result)` or `.end()`. An empty ok condition records deferred
+/// `sql.Error.Usage`; an errored condition propagates its existing error.
 pub fn case_when<T, R: Operand<T>>(move cond: sql.Query, result: R) -> SearchedCase<T> {
     let branches = Vec.new<(sql.Query, sql.Query)>()
     branches.push((cond, arg_query(result)))
@@ -553,7 +554,8 @@ pub fn case_when<T, R: Operand<T>>(move cond: sql.Query, result: R) -> SearchedC
 }
 
 /// Add a `WHEN cond THEN result` branch to a searched CASE expression; condition is a predicate
-/// query and result renders through `Operand.write_expr` (bound when literal).
+/// query and result renders through `Operand.write_expr` (bound when literal). An empty ok
+/// condition records deferred `sql.Error.Usage`; an errored condition propagates its error.
 pub fn SearchedCase.when<T, R: Operand<T>>(move c: SearchedCase<T>, move cond: sql.Query, result: R) -> SearchedCase<T> {
     let SearchedCase { branches } = move c
     branches.push((cond, arg_query(result)))
@@ -605,6 +607,10 @@ priv fn render_searched_case<T>(
     let b = sql.begin(16u64, 32u64)
     b.lit("CASE")
     for i in 0u64..branches.len() {
+        if branches[i].0.is_empty() {
+            b.record_error(sql.Error.Usage)
+            return Expr { q: b.finish() }
+        }
         b.lit(" WHEN ")
         b.push_query(branches[i].0)
         b.lit(" THEN ")

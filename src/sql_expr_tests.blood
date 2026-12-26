@@ -540,3 +540,48 @@ test "sql case without else" {
     std.test.assert_eq("case simple no else pg sql", s_ne_c_pg, "CASE \"age\" WHEN $1 THEN $2 END")
     std.test.assert_eq("case simple no else pg params", p_ne_c_pg, std.slice.to_vec([sql.Val.Int(18i64), sql.Val.Text("adult")]))
 }
+
+test "sql case empty condition rejects" {
+    let empty_case: linq.sql.Expr<str> = linq.sql.case_when(sql.frag(""), "adult").else_("child")
+    let re_s: Result<(str, Vec<sql.Val>), sql.Error> = try empty_case.build(.Sqlite)
+    match move re_s {
+        .Err(e) => { std.test.assert_eq("case_when empty cond sqlite err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+    let re_pg: Result<(str, Vec<sql.Val>), sql.Error> = try empty_case.build(.Postgres)
+    match move re_pg {
+        .Err(e) => { std.test.assert_eq("case_when empty cond pg err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+    assert !empty_case.to_query().is_ok()
+
+    let empty_when: linq.sql.Expr<str> = linq.sql.case_when(
+        linq.sql.gt(ExprUser.c().age, 18i64),
+        "adult"
+    ).when(sql.frag(""), "child").else_("teen")
+    let rw_s: Result<(str, Vec<sql.Val>), sql.Error> = try empty_when.build(.Sqlite)
+    match move rw_s {
+        .Err(e) => { std.test.assert_eq("searched when empty cond sqlite err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+    assert !empty_when.to_query().is_ok()
+
+    let empty_end: linq.sql.Expr<Option<str>> = linq.sql.case_when(
+        linq.sql.gt(ExprUser.c().age, 18i64),
+        "adult"
+    ).when(sql.frag(""), "child").end()
+    let rw_e: Result<(str, Vec<sql.Val>), sql.Error> = try empty_end.build(.Sqlite)
+    match move rw_e {
+        .Err(e) => { std.test.assert_eq("searched end empty cond sqlite err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+    assert !empty_end.to_query().is_ok()
+
+    let bad_cond: linq.sql.Expr<str> = linq.sql.case_when(sql.ident("bad name"), "adult").else_("child")
+    let rb_s: Result<(str, Vec<sql.Val>), sql.Error> = try bad_cond.build(.Sqlite)
+    match move rb_s {
+        .Err(e) => { std.test.assert_eq("case_when errored cond sqlite err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+    assert !bad_cond.to_query().is_ok()
+}

@@ -840,3 +840,62 @@ test "sql aggregate count helper keeps groups" {
     )
     std.test.assert_eq("count keeps where pg params", pw_pg, std.slice.to_vec([sql.Val.Real(10.0)]))
 }
+
+test "sql empty raw query fragments reject" {
+    let qproj = linq.sql.from<SelUser>().select_query(sql.frag(""))
+    assert !qproj.to_query().is_ok()
+    let rp_s: Result<(str, Vec<sql.Val>), sql.Error> = try qproj.build(.Sqlite)
+    match move rp_s {
+        .Err(e) => { std.test.assert_eq("select_query empty sqlite err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+    let rp_pg: Result<(str, Vec<sql.Val>), sql.Error> = try qproj.build(.Postgres)
+    match move rp_pg {
+        .Err(e) => { std.test.assert_eq("select_query empty pg err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+
+    let qproj_next = linq.sql.from<SelUser>()
+        .select(SelUser.c().id)
+        .select_query(sql.frag(""))
+    assert !qproj_next.to_query().is_ok()
+    let rpn_s: Result<(str, Vec<sql.Val>), sql.Error> = try qproj_next.build(.Sqlite)
+    match move rpn_s {
+        .Err(e) => { std.test.assert_eq("select_query later empty sqlite err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+
+    let valid_on = linq.sql.eq(
+        linq.sql.col_as(SelOrder.c().user_id, "o"),
+        linq.sql.col_as(SelUser.c().id, "u")
+    )
+    let qjoin = linq.sql.from_as<SelUser>("u").join(sql.frag(""), "o", valid_on)
+    assert !qjoin.to_query().is_ok()
+    let rj_s: Result<(str, Vec<sql.Val>), sql.Error> = try qjoin.build(.Sqlite)
+    match move rj_s {
+        .Err(e) => { std.test.assert_eq("join empty table sqlite err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+    let rj_pg: Result<(str, Vec<sql.Val>), sql.Error> = try qjoin.build(.Postgres)
+    match move rj_pg {
+        .Err(e) => { std.test.assert_eq("join empty table pg err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+
+    let qleft = linq.sql.from_as<SelUser>("u").left_join(sql.frag(""), "o", valid_on)
+    assert !qleft.to_query().is_ok()
+    let rl_s: Result<(str, Vec<sql.Val>), sql.Error> = try qleft.build(.Sqlite)
+    match move rl_s {
+        .Err(e) => { std.test.assert_eq("left_join empty table sqlite err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+
+    let qjoin_err_on = linq.sql.from_as<SelUser>("u")
+        .join(sql.frag(""), "o", sql.ident("bad name"))
+    assert !qjoin_err_on.to_query().is_ok()
+    let rj_eo: Result<(str, Vec<sql.Val>), sql.Error> = try qjoin_err_on.build(.Sqlite)
+    match move rj_eo {
+        .Err(e) => { std.test.assert_eq("join empty table errored on err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+}

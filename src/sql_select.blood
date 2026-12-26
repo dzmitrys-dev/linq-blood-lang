@@ -181,11 +181,15 @@ pub fn SelectQ.select_as<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C, alia
 /// Add a pre-built raw projection `sql.Query` (explicit raw-query escape hatch, e.g.
 /// `T.cols_as(alias)`); the first explicit projection replaces the default `T.cols()` and later
 /// calls append. Callers pass trusted SQL such as `T.cols_as(alias)` or validated `sql.ident`
-/// because the query text is spliced verbatim into the SELECT list.
+/// because the query text is spliced verbatim into the SELECT list. An empty projection records
+/// deferred `sql.Error.Usage` and is not added.
 pub fn SelectQ.select_query<T>(move q: SelectQ<T>, move proj: sql.Query) -> SelectQ<T> {
     let out: SelectQ<T> = reject_if_compound(move q)
     if out.first_arm is Option.Some { .. } {
         return out
+    }
+    if proj.is_empty() {
+        return note_err(out, sql.Error.Usage)
     }
     out.projs.push(proj)
     out
@@ -236,10 +240,19 @@ pub fn SelectQ.where_if<T>(move q: SelectQ<T>, cond: bool, move pred: sql.Query)
 /// Build one rendered join clause (`<keyword><table> AS <alias> ON <predicate>`): the join
 /// keyword (`"INNER JOIN "` / `"LEFT JOIN "`) is a fixed literal, `table` is a trusted/validated
 /// `sql.Query`, `alias` passes through `push_ident` (validated and quoted at build), and `on` is
-/// pushed as a Query predicate. An empty or errored `on` records deferred `sql.Error.Usage` (errored
-/// predicates still propagate through `push_query` when non-empty).
+/// pushed as a Query predicate. An empty `table` records deferred `sql.Error.Usage` without
+/// emitting `AS`/`ON`; an empty or errored `on` records deferred `sql.Error.Usage` (errored
+/// `table`/`on` queries still propagate their existing first error through `push_query`).
 priv fn join_query(keyword: str, table: sql.Query, alias: str, on: sql.Query) -> sql.Query {
     let b = sql.begin(8u64, 32u64)
+    if table.is_empty() {
+        if !on.is_ok() {
+            b.push_query(on)
+        } else {
+            b.record_error(sql.Error.Usage)
+        }
+        return b.finish()
+    }
     b.lit(keyword)
     b.push_query(table)
     b.lit(" AS ")
@@ -258,7 +271,8 @@ priv fn join_query(keyword: str, table: sql.Query, alias: str, on: sql.Query) ->
 /// from `T.table()` or validated `sql.ident`; `alias` passes through `push_ident` (validated and
 /// quoted with deferred `sql.Error.Usage` on invalid names); the ON predicate is a typed
 /// `sql.Query` (use `col_as` alias-qualified columns) whose operands bind as parameters. Joins
-/// render in call order; an empty or errored ON records deferred `sql.Error.Usage`.
+/// render in call order; an empty `table`, empty ON, or errored query records/preserves deferred
+/// `sql.Error.Usage`.
 pub fn SelectQ.join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on: sql.Query) -> SelectQ<T> {
     let out: SelectQ<T> = reject_if_compound(move q)
     if out.first_arm is Option.Some { .. } {
@@ -272,7 +286,8 @@ pub fn SelectQ.join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on: sql
 /// handles come from `T.table()` or validated `sql.ident`; `alias` passes through `push_ident`
 /// (validated and quoted with deferred `sql.Error.Usage` on invalid names); the ON predicate is a
 /// typed `sql.Query` (use `col_as` alias-qualified columns) whose operands bind as parameters.
-/// Joins render in call order; an empty or errored ON records deferred `sql.Error.Usage`.
+/// Joins render in call order; an empty `table`, empty ON, or errored query records/preserves
+/// deferred `sql.Error.Usage`.
 pub fn SelectQ.left_join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on: sql.Query) -> SelectQ<T> {
     let out: SelectQ<T> = reject_if_compound(move q)
     if out.first_arm is Option.Some { .. } {
