@@ -994,3 +994,119 @@ test "query ordered terminals and NaN" {
     std.test.assert_eq("query nan ordered descending ids", desc_nan_ids, std.slice.to_vec([2u64, 4, 1, 5, 3]))
     std.test.assert_eq("query nan ordered descending parity", desc_nan_ids, eager_desc_nan_ids)
 }
+
+test "query non-copy str join and grouping" {
+    let joined = linq.query.from_vec(char_texts(["aa", "b", "cc"]))
+        .join(
+            linq.query.from_vec(char_texts(["xx", "yy", "z"])),
+            { s => s.len() },
+            { s => s.len() },
+            { move o, move i => (o, i) },
+        )
+        .to_vec()
+    let eager_joined = linq.from_vec(char_texts(["aa", "b", "cc"]))
+        .join(
+            linq.from_vec(char_texts(["xx", "yy", "z"])),
+            { s => s.len() },
+            { s => s.len() },
+            { move o, move i => (o, i) },
+        )
+        .to_vec()
+    let want_joined: Vec<(str, str)> = std.slice.to_vec([
+        ("aa", "xx"),
+        ("aa", "yy"),
+        ("b", "z"),
+        ("cc", "xx"),
+        ("cc", "yy")
+    ])
+    std.test.assert_eq("query str join parity", joined, eager_joined)
+    std.test.assert_eq("query str join values", joined, want_joined)
+
+    let gj = linq.query.from_vec(char_texts(["aa", "b", "cc"]))
+        .group_join(
+            linq.query.from_vec(char_texts(["xx", "yy", "z"])),
+            { s => s.len() },
+            { s => s.len() },
+            { move o, move b => (o, b.len()) },
+        )
+        .to_vec()
+    let eager_gj = linq.from_vec(char_texts(["aa", "b", "cc"]))
+        .group_join(
+            linq.from_vec(char_texts(["xx", "yy", "z"])),
+            { s => s.len() },
+            { s => s.len() },
+            { move o, move b => (o, b.len()) },
+        )
+        .to_vec()
+    let want_gj: Vec<(str, u64)> = std.slice.to_vec([("aa", 2u64), ("b", 1u64), ("cc", 2u64)])
+    std.test.assert_eq("query str group_join parity", gj, eager_gj)
+    std.test.assert_eq("query str group_join buckets", gj, want_gj)
+
+    let groups = linq.query.from_vec(char_texts(["aa", "b", "cc", "dd", "e"])).group_by({ s => s.len() })
+    let eager_groups = linq.from_vec(char_texts(["aa", "b", "cc", "dd", "e"])).group_by({ s => s.len() })
+    std.test.assert_eq("query str group_by keys", std.slice.to_vec(groups.keys_view()), std.slice.to_vec([2u64, 1]))
+    std.test.assert_eq("query str group_by eager keys", std.slice.to_vec(groups.keys_view()), std.slice.to_vec(eager_groups.keys_view()))
+    match groups.get_cloned(2u64) {
+        .Some(bucket) => { std.test.assert_eq("query str group_by bucket2", bucket, char_texts(["aa", "cc", "dd"])) }
+        .None => assert false
+    }
+    match groups.get_cloned(1u64) {
+        .Some(bucket) => { std.test.assert_eq("query str group_by bucket1", bucket, char_texts(["b", "e"])) }
+        .None => assert false
+    }
+
+    let gbi = linq.query.from_vec(char_texts(["aa", "b", "cc"]))
+        .group_by_into({ s => s.len() }, { move g =>
+            g.select({ move e => (e.0, e.1.len()) })
+        })
+        .to_vec()
+    let eager_gbi_entries = linq.from_vec(char_texts(["aa", "b", "cc"])).group_by({ s => s.len() }).into_entries()
+    let eager_gbi: Vec<(u64, u64)> = []
+    for entry in move eager_gbi_entries {
+        let (k, b) = entry
+        eager_gbi.push((k, b.len()))
+    }
+    std.test.assert_eq("query str group_by_into parity", gbi, eager_gbi)
+    std.test.assert_eq("query str group_by_into counts", gbi, std.slice.to_vec([(2u64, 2u64), (1u64, 1u64)]))
+}
+
+test "query non-copy str set order and ordered clauses" {
+    let distinct = linq.query.from_vec(char_texts(["aa", "b", "aa", "c", "b"])).distinct().to_vec()
+    let eager_distinct = linq.from_vec(char_texts(["aa", "b", "aa", "c", "b"])).distinct().to_vec()
+    std.test.assert_eq("query str distinct parity", distinct, eager_distinct)
+    std.test.assert_eq("query str distinct values", distinct, char_texts(["aa", "b", "c"]))
+
+    let distinct_by = linq.query.from_vec(char_texts(["aa", "b", "cc", "d", "e"]))
+        .distinct_by({ s => s.len() })
+        .to_vec()
+    let eager_distinct_by = linq.from_vec(char_texts(["aa", "b", "cc", "d", "e"]))
+        .distinct_by({ s => s.len() })
+        .to_vec()
+    std.test.assert_eq("query str distinct_by parity", distinct_by, eager_distinct_by)
+    std.test.assert_eq("query str distinct_by values", distinct_by, char_texts(["aa", "b"]))
+
+    let ordered = linq.query.from_vec(char_texts(["bb", "a", "cc", "b"]))
+        .order_by({ s => s.len() })
+        .then_by({ s => s.clone() })
+        .to_vec()
+    let eager_ordered = linq.from_vec(char_texts(["bb", "a", "cc", "b"]))
+        .order_by({ s => s.len() })
+        .then_by({ s => s.clone() })
+        .to_vec()
+    std.test.assert_eq("query str order parity", ordered, eager_ordered)
+    std.test.assert_eq("query str order values", ordered, char_texts(["a", "b", "bb", "cc"]))
+
+    let ordered_let = linq.query.from_vec(char_texts(["bb", "a", "cc"]))
+        .order_by({ s => s.len() })
+        .then_by({ s => s.clone() })
+        .let_({ s => s.len() })
+        .select({ move p => p.1 })
+        .to_vec()
+    let eager_ordered_let = linq.from_vec(char_texts(["bb", "a", "cc"]))
+        .order_by({ s => s.len() })
+        .then_by({ s => s.clone() })
+        .select({ move s => s.len() })
+        .to_vec()
+    std.test.assert_eq("query str ordered let parity", ordered_let, eager_ordered_let)
+    std.test.assert_eq("query str ordered let values", ordered_let, std.slice.to_vec([1u64, 2, 2]))
+}
