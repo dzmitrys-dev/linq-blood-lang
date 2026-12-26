@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Lazy `std.Iter` Core
 status: executing
-stopped_at: Completed 03-03-PLAN.md
-last_updated: "2026-12-26T18:22:27.783Z"
+stopped_at: Completed 03-04-PLAN.md
+last_updated: "2026-12-26T18:29:39.065Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 02 complete, transitioned to Phase 3
-state_head: ba51498dc94b50eb296662bff0cd831f0e8e06af
+state_head: 34ce90651735c6f60721b852ca09e03926633f54
 progress:
   total_phases: 7
   completed_phases: 2
   total_plans: 17
-  completed_plans: 14
+  completed_plans: 15
   percent: 29
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 03 (Lazy `std.Iter` Core) — READY TO EXECUTE
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 02 complete, transitioned to Phase 3
 Progress: [███░░░░░░░] 29%
@@ -70,6 +70,7 @@ Progress: [███░░░░░░░] 29%
 | Phase 03 P01 | 3 min (173 s) | 3 tasks | 5 files |
 | Phase 03 P02 | 2 min (125 s) | 2 tasks | 5 files |
 | Phase 03 P03 | 2 min (123 s) | 2 tasks | 2 files |
+| Phase 03 P04 | 4 min (252 s) | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -153,6 +154,15 @@ Recent decisions affecting current work:
 - [Phase 03]: TDD RED evidence recorded semantically for both 03-03 tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02 and 03-01/03-02 precedent
 - [Phase 03]: Shared requirement LAZY-08 (also declared by 03-06) stayed blocked by ready-ids gate; none marked complete yet, settling on 03-06
 - [Phase 03]: Phase 3 plan 03-03 gate green: blood check ok, blood test and blood test --release 87 passed failed=0, blood lint 0 findings, blood pkg lock --offline 9 verified dependencies, package.blood/package.lock/blood-lint.json unchanged, no main()
+- [Phase 03]: Lazy terminals consume move s via while std.Iter.next loops and accept inline closures including capturing ones; stored adapter callbacks remain capture-free fn pointers (D-02, D-05)
+- [Phase 03]: aggregate and each carry the implicit fails E row and propagate the first failure via ? stopping traversal; to_map fails linq.Error.DuplicateKey before the value selector (D-14 parity) and to_set dedups via Set.new()+insert with no T: std.Clone bound (LAZY-06, D-05)
+- [Phase 03]: any pulls at most one element; any_where and all_where short-circuit at the deciding element (3 predicate calls in tests) and all_where is vacuously true on empty (D-05)
+- [Phase 03]: element_at and element_at_opt scan with a u64 equality counter without Vec indexing or subtraction so std.u64.MAX and empty never trap; sum folds with linq.Num.checked_add (std.Overflow) and average accumulates f64 with a u64 count failing std.NotFound on empty (LAZY-07, T-03-14)
+- [Phase 03]: min/max reuse std.num.min/max; min_by/max_by duplicate private lazy_key_better_min/max helpers (std.Ord.unordered + cmp) for first-wins ties and NaN-loses parity because linq root priv helpers are invisible from namespace linq.iter (A13, T-03-17)
+- [Phase 03]: collect_result returns Result<Vec<T>, E> short-circuiting at the first .Err via ? with .Ok(empty) on empty and no Clone bound; ok_values/err_values stream Ok/Err payloads zero-allocation without callbacks (LAZY-10, D-09)
+- [Phase 03]: Phase 3 plan 03-04 gate green: blood check ok, blood test and blood test --release 95 passed failed=0, blood lint 0 findings, blood pkg lock --offline 9 verified dependencies, package.blood/package.lock/blood-lint.json unchanged, no main()
+- [Phase 03]: TDD RED evidence recorded semantically for all three 03-04 tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02 and 03-01..03-03 precedent
+- [Phase 03]: Shared requirements LAZY-06/07/10 (also declared by 03-06) stayed blocked by ready-ids gate; none marked complete yet, settling on 03-06
 
 ### Pending Todos
 
@@ -173,6 +183,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T18:22:27.681Z
-Stopped at: Completed 03-03-PLAN.md
+Last session: 2026-12-26T18:29:38.970Z
+Stopped at: Completed 03-04-PLAN.md
 Resume file: None
