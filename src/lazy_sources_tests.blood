@@ -28,3 +28,56 @@ test "lazy converters vec slice map set option" {
     std.test.assert_eq("from_option some", linq.iter.from_option(Option<u64>.Some(9)).to_vec(), sorted_u64([9]))
     std.test.assert_eq("from_option none", linq.iter.from_option(Option<u64>.None).to_vec().len(), 0)
 }
+
+/// Custom source counting down from its current value to 1.
+@derive(Copy, Show)
+pub struct LazyCountdown {
+    pub cur: u64
+}
+
+impl std.Iter<u64> for LazyCountdown {
+    fn next(mut s: LazyCountdown) -> Option<u64> {
+        if s.cur == 0 {
+            return .None
+        }
+        let v = s.cur
+        s.cur -= 1
+        .Some(v)
+    }
+}
+
+test "lazy sources std iterators and text" {
+    std.test.assert_eq("from range", linq.iter.from(0..4).to_vec(), sorted_u64([0, 1, 2, 3]))
+    std.test.assert_eq("from inclusive range", linq.iter.from(0..=3).to_vec(), sorted_u64([0, 1, 2, 3]))
+    std.test.assert_eq("from custom iter", linq.iter.from(LazyCountdown { cur: 3 }).to_vec(), sorted_u64([3, 2, 1]))
+
+    // Direct from("...".chars()) is only type-correct with a concrete `for`:
+    // generic terminals over Lazy<Chars, Char> hit the 0.0.23 view-holder limit.
+    let seen: Vec<str> = []
+    for c in linq.iter.from("ab".chars()) {
+        seen.push(std.text.from_scalar(c))
+    }
+    std.test.assert_eq("concrete for chars", seen, char_texts(["a", "b"]))
+
+    std.test.assert_eq("from_chars", linq.iter.from_chars("ab".chars()).to_vec().len(), 2)
+    let ci = linq.iter.from_char_indices("ab".char_indices()).to_vec()
+    std.test.assert_eq("from_char_indices len", ci.len(), 2)
+    std.test.assert_eq("from_char_indices off0", ci[0].0, 0)
+    std.test.assert_eq("from_char_indices off1", ci[1].0, 1)
+
+    let text = "a😀б"
+    std.test.assert_eq("from_str scalar count", linq.iter.from_str(text).to_vec().len(), 3)
+    let roundtrip = linq.iter.from_str(text).select({ move c => std.text.from_scalar(c) }).to_vec()
+    std.test.assert_eq("from_str roundtrip", roundtrip, char_texts(["a", "😀", "б"]))
+    std.test.assert_eq("str stays usable", text.len(), 7)
+
+    let rows: Vec<Vec<u64>> = []
+    rows.push(sorted_u64([1, 2]))
+    let empty_row: Vec<u64> = []
+    rows.push(move empty_row)
+    rows.push(sorted_u64([3]))
+    let flat = linq.iter.from_vec(move rows)
+        .select_many({ move row => linq.iter.from_vec(move row) })
+        .to_vec()
+    std.test.assert_eq("select_many from_vec", flat, sorted_u64([1, 2, 3]))
+}
