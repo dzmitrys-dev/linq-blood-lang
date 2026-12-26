@@ -4,7 +4,6 @@ Package {
     version: "0.1.0"
     src: "src"
     toolchain: "0.0.24"
-    caps: [.Clock, .Fs, .Stdio, .Net, .Random]
     deps: [
         Dep { name: "sql", source: .Blood, caps: [.Clock] }
     ]

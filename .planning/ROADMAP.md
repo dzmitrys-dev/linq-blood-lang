@@ -149,7 +149,13 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Both dialects are supported at runtime: SQLite roundtrips (insert→select→update→delete) run in `sql.sqlite.Memory`, while PostgreSQL works as a supported backend with golden SQL and live integration when a server/CI is available.
   4. SQL tests cover `sql.Recorder(dialect)` assertions for SQL text/params, golden SQL for `.Sqlite` and `.Postgres`, roundtrip integration in `sql.sqlite.Memory`, and dialect capability behavior; `sql.Row` decode, `sql.Patch`, `sql.Tx` interop, and boundaries with `sql.migrate`/`@derive(sql.Table)` are documented.
   5. All four API forms are importable from one package in modules `linq`, `linq.iter`, `linq.query`, and `linq.sql`.
-**Plans**: TBD
+**Plans**: 6 plans
+- [ ] `06-01-PLAN.md` — Tracer: `InsertQ<T>` single-row/default/returning, golden SQLite/PostgreSQL build and SQLite Memory returning; multi-row `set_many`, error edges and bind-limit gate
+- [ ] `06-02-PLAN.md` — Upsert `on_conflict` (`do_nothing`/`do_update`, `has_on_conflict` gate, SQLite roundtrip) and `DeleteQ<T>` with mandatory WHERE guard, typed predicates, returning and dialect gates
+- [ ] `06-03-PLAN.md` — `UpdateQ<T>` over `sql.Update`: typed set/null/default/if_some, WHERE guards, returning, patch interop (`FieldPatch`/`@derive(sql.Patch)`), `to_query` re-encoding and bind-limit
+- [ ] `06-04-PLAN.md` — `SelectQ` execution helpers (`query_as`/`query_one`/`query_opt`/`scalar`/`scalar_opt`), Row decode matrix, deferred errors and transaction interop (`tx`/`tx_write`/`tx_with`/`InTx`)
+- [ ] `06-05-PLAN.md` — SQLite Memory roundtrip/transactions/migrations/CRUD boundary, `sql.Recorder` call-sequence/patch/injection/`sql.pg`/DialectCaps tests and all-four-forms consumer test
+- [ ] `06-06-PLAN.md` — Form S write/execution/transaction docs (`docs/sql-builder.md`, contract, operators), README Phase 6 with Dep/Grant + adapter manifest, full gate and fresh Git consumer smoke
 
 ### Phase 7: Quality Gates, Docs & Publish Readiness
 **Goal**: `linq` is documented, benchmarked, verified, and publish-ready as the standard Blood LINQ library: C# mapping docs, per-operator docs, examples, test/lint gates, allocation benchmarks, and release packaging.
