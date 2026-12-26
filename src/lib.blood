@@ -116,22 +116,26 @@ pub fn Seq.from_range_inclusive(move r: std.InclusiveRange) -> Seq<u64> {
     from_range_inclusive(move r)
 }
 
-/// Keep only elements satisfying the predicate, preserving order.
-pub fn Seq.where<T>(move s: Seq<T>, keep: T -> bool) -> Seq<T> {
+/// Keep only elements satisfying the predicate, preserving order; the callback may
+/// fail (`fails E`) and the first failure propagates via `?`. An infallible
+/// predicate still unifies with no failure row on the caller.
+pub fn Seq.where<T>(move s: Seq<T>, keep: T -> bool fails E) -> Seq<T> fails E {
     let out: Vec<T> = []
     for x in move s.items {
-        if keep(x) {
+        if keep(x)? {
             out.push(x)
         }
     }
     Seq { items: out }
 }
 
-/// Project each element with a consuming callback, preserving order.
-pub fn Seq.select<T, U>(move s: Seq<T>, f: (move T) -> U) -> Seq<U> {
+/// Project each element with a consuming callback, preserving order; the callback
+/// may fail (`fails E`) and the first failure propagates via `?`. An infallible
+/// callback still unifies with no failure row on the caller.
+pub fn Seq.select<T, U>(move s: Seq<T>, f: (move T) -> U fails E) -> Seq<U> fails E {
     let out: Vec<U> = []
     for x in move s.items {
-        out.push(f(x))
+        out.push(f(x)?)
     }
     Seq { items: out }
 }
@@ -419,11 +423,13 @@ pub fn Seq.max_by<T, K: std.Ord>(move s: Seq<T>, key: T -> K) -> Option<T> {
 
 /// Left fold in encounter order applying `f: (move A, move T) -> A` to the
 /// accumulator and each element starting from `init`; an empty sequence returns
-/// `init`. Arithmetic and overflow inside `f` are the callback's responsibility.
-pub fn Seq.aggregate<T, A>(move s: Seq<T>, move init: A, f: (move A, move T) -> A) -> A {
+/// `init`. Arithmetic and overflow inside `f` are the callback's responsibility;
+/// the callback may fail (`fails E`) and the first failure propagates via `?`.
+/// An infallible callback still unifies with no failure row on the caller.
+pub fn Seq.aggregate<T, A>(move s: Seq<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
     let acc = move init
     for x in move s.items {
-        acc = f(acc, x)
+        acc = f(acc, x)?
     }
     acc
 }
@@ -476,9 +482,11 @@ pub fn Seq.to_lookup<T, K: std.Eq + std.Hash, V>(move s: Seq<T>, key: T -> K, va
 }
 
 /// Visit every element in encounter order with a consuming callback
-/// (`(move T) -> ()`); an empty sequence performs zero calls.
-pub fn Seq.each<T>(move s: Seq<T>, f: (move T) -> ()) {
+/// (`(move T) -> ()`); an empty sequence performs zero calls. The callback may
+/// fail (`fails E`) and the first failure stops the visit and propagates via `?`;
+/// an infallible callback still unifies with no failure row on the caller.
+pub fn Seq.each<T>(move s: Seq<T>, f: (move T) -> () fails E) fails E {
     for x in move s.items {
-        f(x)
+        f(x)?
     }
 }
