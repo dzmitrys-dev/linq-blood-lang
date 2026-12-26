@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Lazy `std.Iter` Core
 status: executing
-stopped_at: Completed 03-04-PLAN.md
-last_updated: "2026-12-26T18:29:39.065Z"
+stopped_at: Completed 03-05-PLAN.md
+last_updated: "2026-12-26T18:36:10.919Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 02 complete, transitioned to Phase 3
-state_head: 34ce90651735c6f60721b852ca09e03926633f54
+state_head: 6d754b1d57e851b7225a7450a05d4376cd074f34
 progress:
   total_phases: 7
   completed_phases: 2
   total_plans: 17
-  completed_plans: 15
+  completed_plans: 16
   percent: 29
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 03 (Lazy `std.Iter` Core) — READY TO EXECUTE
-Plan: 5 of 6
+Plan: 6 of 6
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 02 complete, transitioned to Phase 3
 Progress: [███░░░░░░░] 29%
@@ -71,6 +71,7 @@ Progress: [███░░░░░░░] 29%
 | Phase 03 P02 | 2 min (125 s) | 2 tasks | 5 files |
 | Phase 03 P03 | 2 min (123 s) | 2 tasks | 2 files |
 | Phase 03 P04 | 4 min (252 s) | 3 tasks | 4 files |
+| Phase 03 P05 | 3 min (192 s) | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -163,6 +164,11 @@ Recent decisions affecting current work:
 - [Phase 03]: Phase 3 plan 03-04 gate green: blood check ok, blood test and blood test --release 95 passed failed=0, blood lint 0 findings, blood pkg lock --offline 9 verified dependencies, package.blood/package.lock/blood-lint.json unchanged, no main()
 - [Phase 03]: TDD RED evidence recorded semantically for all three 03-04 tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02 and 03-01..03-03 precedent
 - [Phase 03]: Shared requirements LAZY-06/07/10 (also declared by 03-06) stayed blocked by ready-ids gate; none marked complete yet, settling on 03-06
+- [Phase 03]: Buffering layer src/lazy_buffer.blood: chunk/distinct/reverse drain on first next (T: Storable; distinct Eq+Hash, no Clone), while order_by/group_by/distinct_by (+ _with) drain and buffer eagerly at call time returning Lazy<VecIter<...>, ...> cursors (D-04, Pattern 5)
+- [Phase 03]: chunk holds one chunk buffer with std.mem.take, chunk(0) returns None without pulling (tested over LazyRevive), trailing partial chunk kept, chunk(1) singletons and chunk(u64.MAX) one chunk; distinct uses zero-clone Map<T, ()> first-occurrence order with inherited NaN limitation (len 3 asserted); reverse stores encounter order and try_pop yields reversed once (non-Copy str tested)
+- [Phase 03]: order_by/order_by_with sort stably via free helper sort_keyed_pairs (Vec.sort_by + std.Ord.cmp, ties keep order, NaN last ascending, tuple/struct key for multi-key, no then_by/order_by_descending); group_by/group_by_with use Map.push_entry first-appearance keys with encounter-order buckets; distinct_by/distinct_by_with keep first occurrence per key via Map<K, T> contains/insert without T: Clone
+- [Phase 03]: Buffering is measured not claimed zero-allocation: no @budget on adapters or src/lazy_buffer_tests.blood; std.perf.heap_allocs() delta > 0 asserted for reverse over 0..100; adapters stay affine (no @derive(Copy)) and existing 03-01 blood-lint.json affine list covers ChunkIt/DistinctIt/ReverseIt/VecIter
+- [Phase 03]: TDD RED evidence recorded semantically for both 03-05 tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02 and 03-01..03-04 precedent
 
 ### Pending Todos
 
@@ -183,6 +189,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T18:29:38.970Z
-Stopped at: Completed 03-04-PLAN.md
+Last session: 2026-12-26T18:36:10.776Z
+Stopped at: Completed 03-05-PLAN.md
 Resume file: None
