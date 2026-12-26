@@ -105,7 +105,10 @@ Decimal phases appear between their surrounding integers in numeric order.
   2. The clause set `join`, `group_join`, `group_by` + `group_by_into`/`into`, `order_by`/`order_by_descending`/`then_by`/`then_by_descending`, `let_`/`with`, `distinct`/`distinct_by`, and `into` composes and produces the expected results.
   3. Terminals `to_vec`, `count`, `any`, `all`, `first`, `each`, and `aggregate` work, and parity tests show identical results to equivalent `Seq<T>` pipelines.
   4. Documentation states that the DSL evaluates eagerly/immediately over `Seq<T>` (no deferred in-memory plan) and delegates to the shared operators without duplicating implementation.
-**Plans**: TBD
+**Plans**: 3 plans
+- [ ] `04-01-PLAN.md` — Tracer `Query<T>` + `linq.query.from`/`from_*` entries, `where`/`select`/`select_many`, Query terminals, fallible propagation and consumer namespace tests
+- [ ] `04-02-PLAN.md` — `join`/`group_join`/`distinct`/`distinct_by`/`let_`, `group_by`/`group_by_into`/`into`, `OrderedQuery<T>` ordering + full ordered delegates
+- [ ] `04-03-PLAN.md` — Form Q docs sync (`docs/contract.md`, `docs/operators.md`, `README.md`) and full Phase 4 gate (dev + release)
 
 ### Phase 5: Typed SQL Builder Core
 **Goal**: Developers can model typed tables/columns and build complete SELECT queries — predicates, joins, grouping/aggregates, subqueries, CTEs, set operations, scalar expressions — rendering safe dialect-aware SQL with bound parameters, entirely without a database.
