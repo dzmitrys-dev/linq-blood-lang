@@ -43,3 +43,107 @@ test "to_lookup duplicates append per group_by contract" {
     let empty_lookup = from_vec(Vec<Entry>.new()).to_lookup({ e => e.score }, { move e => e.id })
     std.test.assert_eq("lookup empty", empty_lookup.len(), 0)
 }
+
+priv fn inner_rows() -> Vec<Entry> {
+    std.slice.to_vec([
+        Entry { id: 10, score: 2 },
+        Entry { id: 11, score: 1 },
+        Entry { id: 12, score: 2 }
+    ])
+}
+
+@derive(Copy, Eq, Show)
+priv struct OptKeyRow {
+    pub id: u64,
+    pub k: Option<u64>
+}
+
+test "join preserves outer then inner order" {
+    let joined = from_vec(entry_rows()).join(
+        from_vec(inner_rows()),
+        { e => e.score },
+        { e => e.score },
+        { move o, move i => (o.id, i.id) }
+    ).to_vec()
+    std.test.assert_eq("join len", joined.len(), 5)
+    std.test.assert_eq("join 0", joined[0], (1u64, 10u64))
+    std.test.assert_eq("join 1", joined[1], (1u64, 12u64))
+    std.test.assert_eq("join 2", joined[2], (2u64, 11u64))
+    std.test.assert_eq("join 3", joined[3], (3u64, 10u64))
+    std.test.assert_eq("join 4", joined[4], (3u64, 12u64))
+    let empty_outer = from_vec(Vec<Entry>.new()).join(
+        from_vec(inner_rows()),
+        { e => e.score },
+        { e => e.score },
+        { move o, move i => (o.id, i.id) }
+    ).count()
+    std.test.assert_eq("join empty outer", empty_outer, 0)
+    let empty_inner = from_vec(entry_rows()).join(
+        from_vec(Vec<Entry>.new()),
+        { e => e.score },
+        { e => e.score },
+        { move o, move i => (o.id, i.id) }
+    ).count()
+    std.test.assert_eq("join empty inner", empty_inner, 0)
+    let opt_outer = std.slice.to_vec([
+        OptKeyRow { id: 1, k: .None },
+        OptKeyRow { id: 2, k: .Some(5u64) }
+    ])
+    let opt_inner = std.slice.to_vec([
+        OptKeyRow { id: 10, k: .None },
+        OptKeyRow { id: 11, k: .Some(5u64) }
+    ])
+    let opt_joined = from_vec(opt_outer).join(
+        from_vec(opt_inner),
+        { r => r.k },
+        { r => r.k },
+        { move o, move i => (o.id, i.id) }
+    ).to_vec()
+    std.test.assert_eq("join option keys len", opt_joined.len(), 2)
+    std.test.assert_eq("join option none matches none", opt_joined[0], (1u64, 10u64))
+    std.test.assert_eq("join option some matches some", opt_joined[1], (2u64, 11u64))
+}
+
+test "group_join empty bucket and inner order" {
+    let rows = from_vec(entry_rows()).group_join(
+        from_vec(inner_rows()),
+        { e => e.score },
+        { e => e.score },
+        { move o, move bucket => (o.id, bucket.len()) }
+    ).to_vec()
+    std.test.assert_eq("group_join len", rows.len(), 4)
+    std.test.assert_eq("group_join 0", rows[0], (1u64, 2u64))
+    std.test.assert_eq("group_join 1", rows[1], (2u64, 1u64))
+    std.test.assert_eq("group_join 2", rows[2], (3u64, 2u64))
+    std.test.assert_eq("group_join 3 empty bucket", rows[3], (4u64, 0u64))
+    let firsts = from_vec(entry_rows()).group_join(
+        from_vec(inner_rows()),
+        { e => e.score },
+        { e => e.score },
+        { move o, move bucket =>
+            if bucket.len() > 0 {
+                (o.id, bucket[0].id)
+            } else {
+                (o.id, 0u64)
+            }
+        }
+    ).to_vec()
+    std.test.assert_eq("group_join first inner 0", firsts[0], (1u64, 10u64))
+    std.test.assert_eq("group_join first inner 1", firsts[1], (2u64, 11u64))
+    std.test.assert_eq("group_join first inner 2", firsts[2], (3u64, 10u64))
+    std.test.assert_eq("group_join first inner empty", firsts[3], (4u64, 0u64))
+    let seconds = from_vec(entry_rows()).group_join(
+        from_vec(inner_rows()),
+        { e => e.score },
+        { e => e.score },
+        { move o, move bucket =>
+            if bucket.len() > 1 {
+                (o.id, bucket[1].id)
+            } else {
+                (o.id, 0u64)
+            }
+        }
+    ).to_vec()
+    std.test.assert_eq("group_join second inner 0", seconds[0], (1u64, 12u64))
+    std.test.assert_eq("group_join second inner 2", seconds[2], (3u64, 12u64))
+}
