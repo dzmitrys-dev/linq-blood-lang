@@ -1,0 +1,185 @@
+namespace linq
+
+/// Table fixture for INSERT golden and SQLite Memory returning tests (table `wusers`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "wusers")
+pub struct WUser {
+    pub id: i64,
+    @sql.Table(unique: true) pub email: str,
+    pub bio: Option<str>,
+    pub age: i64
+}
+
+/// Table fixture with SQL column defaults (table `wdefaults`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "wdefaults")
+pub struct WDefault {
+    @sql.Table(default_expr: "1") pub id: i64,
+    @sql.Table(default_expr: "'d'") pub label: str
+}
+
+/// Table fixture for numeric boundary inserts (table `wcounts`).
+@derive(sql.Table, Copy, Eq, Show)
+@sql.Table(name: "wcounts")
+pub struct WCount {
+    pub id: i64,
+    pub n: u64
+}
+
+/// Row fixture projecting a single `id` column.
+@derive(Copy, sql.Row)
+pub struct WIdRow {
+    pub id: i64
+}
+
+test "sql write insert golden" {
+    let q1 = linq.sql.insert<WUser>()
+        .set(WUser.c().id, 1i64)
+        .set(WUser.c().email, "a")
+    let (s1, p1) = q1.build(.Sqlite)?
+    std.test.assert_eq("insert single sqlite sql", s1, "INSERT INTO \"wusers\" (\"id\", \"email\") VALUES (?, ?)")
+    std.test.assert_eq(
+        "insert single sqlite params",
+        p1,
+        std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Text("a")])
+    )
+    let (s1p, p1p) = q1.build(.Postgres)?
+    std.test.assert_eq("insert single pg sql", s1p, "INSERT INTO \"wusers\" (\"id\", \"email\") VALUES ($1, $2)")
+    std.test.assert_eq(
+        "insert single pg params",
+        p1p,
+        std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Text("a")])
+    )
+    std.test.assert_eq("insert to_sql parity", q1.to_sql(.Sqlite)?, s1)
+    let tq1 = q1.to_query()
+    let (tq1s, tq1p) = tq1.build(.Sqlite)?
+    std.test.assert_eq("insert to_query sqlite sql parity", tq1s, s1)
+    std.test.assert_eq("insert to_query sqlite params parity", tq1p, p1)
+    let (tq1pgs, tq1pgp) = tq1.build(.Postgres)?
+    std.test.assert_eq("insert to_query pg sql parity", tq1pgs, s1p)
+    std.test.assert_eq("insert to_query pg params parity", tq1pgp, p1p)
+
+    let q_opt = linq.sql.insert<WUser>()
+        .set(WUser.c().id, 9i64)
+        .set(WUser.c().email, "n@example.com")
+        .set(WUser.c().bio, Option<str>.None)
+        .set(WUser.c().age, 1i64)
+    let (s_opt, p_opt) = q_opt.build(.Sqlite)?
+    std.test.assert_eq(
+        "insert option null sqlite sql",
+        s_opt,
+        "INSERT INTO \"wusers\" (\"id\", \"email\", \"bio\", \"age\") VALUES (?, ?, ?, ?)"
+    )
+    std.test.assert_eq(
+        "insert option null sqlite params",
+        p_opt,
+        std.slice.to_vec([sql.Val.Int(9i64), sql.Val.Text("n@example.com"), sql.Val.Null, sql.Val.Int(1i64)])
+    )
+
+    let q_def = linq.sql.insert<WDefault>().default_values()
+    let (s_def, p_def) = q_def.build(.Sqlite)?
+    std.test.assert_eq("insert default values sqlite sql", s_def, "INSERT INTO \"wdefaults\" DEFAULT VALUES")
+    std.test.assert_eq("insert default values params", p_def.len(), 0u64)
+    let (s_def_pg, p_def_pg) = q_def.build(.Postgres)?
+    std.test.assert_eq("insert default values pg sql", s_def_pg, "INSERT INTO \"wdefaults\" DEFAULT VALUES")
+    std.test.assert_eq("insert default values pg params", p_def_pg.len(), 0u64)
+
+    let q_def_r = linq.sql.insert<WDefault>().default_values().returning_star()
+    let (s_def_r, _p_def_r) = q_def_r.build(.Sqlite)?
+    std.test.assert_eq(
+        "insert default returning star sqlite sql",
+        s_def_r,
+        "INSERT INTO \"wdefaults\" DEFAULT VALUES RETURNING *"
+    )
+    let (s_def_r_pg, _p_def_r_pg) = q_def_r.build(.Postgres)?
+    std.test.assert_eq(
+        "insert default returning star pg sql",
+        s_def_r_pg,
+        "INSERT INTO \"wdefaults\" DEFAULT VALUES RETURNING *"
+    )
+    let r_def_r_mysql: Result<(str, Vec<sql.Val>), sql.Error> = try q_def_r.build(.Mysql)
+    match move r_def_r_mysql {
+        Result.Err { error } => std.test.assert_eq("insert default returning mysql err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_star = linq.sql.insert<WUser>()
+        .set(WUser.c().id, 1i64)
+        .set(WUser.c().email, "a")
+        .returning_star()
+    let (s_star, _p_star) = q_star.build(.Sqlite)?
+    std.test.assert_eq(
+        "insert returning star sqlite sql",
+        s_star,
+        "INSERT INTO \"wusers\" (\"id\", \"email\") VALUES (?, ?) RETURNING *"
+    )
+}
+
+test "sql write tracer sqlite insert returning" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(WUser.create_table_sql(.Sqlite))?
+        sql.exec_script(WDefault.create_table_sql(.Sqlite))?
+
+        let created: WUser = linq.sql.insert<WUser>()
+            .set(WUser.c().id, 1i64)
+            .set(WUser.c().email, "alice@example.com")
+            .set(WUser.c().bio, Option<str>.Some("bio"))
+            .set(WUser.c().age, 30i64)
+            .returning_one()?
+        std.test.assert_eq("tracer insert created id", created.id, 1i64)
+        std.test.assert_eq("tracer insert created email", created.email, "alice@example.com")
+        std.test.assert_eq("tracer insert created bio", created.bio, Option<str>.Some("bio"))
+        std.test.assert_eq("tracer insert created age", created.age, 30i64)
+
+        let def: WDefault = linq.sql.insert<WDefault>().default_values().returning_one()?
+        std.test.assert_eq("tracer insert default id", def.id, 1i64)
+        std.test.assert_eq("tracer insert default label", def.label, "d")
+
+        let star: WIdRow = linq.sql.insert<WUser>()
+            .set(WUser.c().id, 3i64)
+            .set(WUser.c().email, "carol@example.com")
+            .set(WUser.c().bio, Option<str>.None)
+            .set(WUser.c().age, 25i64)
+            .returning_star()
+            .returning_one()?
+        std.test.assert_eq("tracer insert star subset id", star.id, 3i64)
+
+        let no_params: [sql.Val] = []
+        let rows_before: i64 = sql.scalar<i64>("SELECT COUNT(*) FROM \"wusers\"", no_params)?
+        std.test.assert_eq("tracer insert raw count", rows_before, 2i64)
+
+        let changed: i64 = linq.sql.insert<WUser>()
+            .set(WUser.c().id, 4i64)
+            .set(WUser.c().email, "dave@example.com")
+            .set(WUser.c().bio, Option<str>.None)
+            .set(WUser.c().age, 44i64)
+            .exec()?
+        std.test.assert_eq("tracer insert exec changed", changed, 1i64)
+    }
+}
+
+test "sql write insert prepare mode" {
+    let qp = linq.sql.insert<WUser>()
+        .set(WUser.c().id, 1i64)
+        .with_prepare(sql.PrepareMode.Always)
+    std.test.assert_eq(
+        "insert prepare mode to_query_for",
+        qp.to_query_for(.Sqlite).prepare_mode(),
+        sql.PrepareMode.Always
+    )
+    std.test.assert_eq(
+        "insert prepare mode to_query",
+        qp.to_query().prepare_mode(),
+        sql.PrepareMode.Always
+    )
+
+    let qbad = linq.sql.insert<WUser>().with_prepare(sql.PrepareMode.Never)
+    assert !qbad.to_query_for(.Sqlite).is_ok()
+    std.test.assert_eq(
+        "insert errored prepare mode",
+        qbad.to_query_for(.Sqlite).prepare_mode(),
+        sql.PrepareMode.Never
+    )
+    let r_bad: Result<(str, Vec<sql.Val>), sql.Error> = try qbad.build(.Sqlite)
+    assert r_bad.is_err()
+}
