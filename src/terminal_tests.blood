@@ -1,0 +1,32 @@
+namespace linq
+
+test "any any_where all_where short circuit" {
+    assert !from_vec(sorted_u64([])).any()
+    assert from_vec(sorted_u64([1])).any()
+    assert !from_vec(sorted_u64([])).any_where { x => x > 0 }
+    assert from_vec(sorted_u64([1, 2])).any_where { x => x == 2 }
+    assert from_vec(sorted_u64([])).all_where { x => x > 0 }
+    assert from_vec(sorted_u64([1, 2])).all_where { x => x > 0 }
+    assert !from_vec(sorted_u64([1, 2])).all_where { x => x > 1 }
+    let calls: u64 = 0
+    let found = from_vec(sorted_u64([2, 1, 1])).any_where { x =>
+        calls += 1
+        x == 2
+    }
+    assert found
+    std.test.assert_eq("any short", calls, 1)
+    let calls2: u64 = 0
+    let ok = from_vec(sorted_u64([1, 0, 1])).all_where { x =>
+        calls2 += 1
+        x == 1
+    }
+    assert !ok
+    std.test.assert_eq("all short", calls2, 2)
+}
+
+test "count and count_where" {
+    std.test.assert_eq("count", from_vec(sorted_u64([1, 2, 3])).count(), 3)
+    std.test.assert_eq("count empty", from_vec(sorted_u64([])).count(), 0)
+    std.test.assert_eq("count_where", from_vec(sorted_u64([1, 2, 3])).count_where { x => x > 1 }, 2)
+    std.test.assert_eq("count_where empty", from_vec(sorted_u64([])).count_where { x => x > 1 }, 0)
+}
