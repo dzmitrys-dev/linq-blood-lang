@@ -16,3 +16,61 @@ pub fn Seq.group_by<T, K: std.Eq + std.Hash>(move s: Seq<T>, key: T -> K) -> Map
     }
     out
 }
+
+/// Inner join by key (C# `Join`): builds a `Map<K, Vec<I>>` index over `inner` in
+/// encounter order, then emits one result per match while iterating `s`. Outer order
+/// is primary and inner match order is secondary, duplicate keys yield cartesian
+/// matches, and `Option` keys compare with `std.Eq` (`None == None`; SQL NULL differs).
+/// Requires `T: std.Clone` (outer cloned per match) and `I: std.Clone` (bucket cloned
+/// per outer, fetched with `get_cloned`); an empty outer or empty inner yields an
+/// empty `Seq`. The key selectors `T -> K` / `I -> K` read-borrow, while
+/// `result: (move T, move I) -> R` consumes both matched elements.
+pub fn Seq.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>(
+    move s: Seq<T>,
+    move inner: Seq<I>,
+    outer_key: T -> K,
+    inner_key: I -> K,
+    result: (move T, move I) -> R,
+) -> Seq<R> {
+    let index: Map<K, Vec<I>> = Map.new()
+    for y in move inner.items {
+        let k = inner_key(y)
+        index.push_entry(k, y)
+    }
+    let out: Vec<R> = []
+    for x in move s.items {
+        let k = outer_key(x)
+        let bucket: Vec<I> = index.get_cloned(k) ?? Vec.new()
+        for y in move bucket {
+            out.push(result(x.clone(), y))
+        }
+    }
+    Seq { items: out }
+}
+
+/// Group join by key (C# `GroupJoin`): builds the same encounter-order inner index
+/// and emits exactly one result per outer element in outer order, handing `result`
+/// an owned `Vec<I>` of matches in inner order (empty when the key has no match).
+/// Requires only `I: std.Clone` (bucket cloned per outer; no `T: Clone`); an empty
+/// outer yields an empty `Seq`. The key selectors read-borrow, while
+/// `result: (move T, move Vec<I>) -> R` consumes the outer element and its bucket.
+pub fn Seq.group_join<T, I: std.Clone, K: std.Eq + std.Hash, R>(
+    move s: Seq<T>,
+    move inner: Seq<I>,
+    outer_key: T -> K,
+    inner_key: I -> K,
+    result: (move T, move Vec<I>) -> R,
+) -> Seq<R> {
+    let index: Map<K, Vec<I>> = Map.new()
+    for y in move inner.items {
+        let k = inner_key(y)
+        index.push_entry(k, y)
+    }
+    let out: Vec<R> = []
+    for x in move s.items {
+        let k = outer_key(x)
+        let bucket: Vec<I> = index.get_cloned(k) ?? Vec.new()
+        out.push(result(x, move bucket))
+    }
+    Seq { items: out }
+}
