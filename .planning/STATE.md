@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: Typed SQL Builder Core
-status: executing
-stopped_at: Completed 05-05-PLAN.md
-last_updated: "2026-12-26T22:10:45.930Z"
+status: verifying
+stopped_at: Completed 05-06-PLAN.md
+last_updated: "2026-12-26T22:23:12.874Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 04 complete, transitioned to Phase 5
-state_head: 6bcd87283516779e1d085564184a82af9e421778
+state_head: 5d57555346e4f88d56ecb32ba6faea0075878f37
 progress:
   total_phases: 7
   completed_phases: 4
   total_plans: 26
-  completed_plans: 25
+  completed_plans: 26
   percent: 57
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 
 Phase: 05 (Typed SQL Builder Core) — READY TO EXECUTE
 Plan: 6 of 6
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-26 — Phase 04 complete, transitioned to Phase 5
 Progress: [██████░░░░] 57%
 
@@ -83,6 +83,7 @@ Progress: [██████░░░░] 57%
 | Phase 05 P03 | 3 min (225 s) | 2 tasks | 2 files |
 | Phase 05 P04 | 3 min (185 s) | 2 tasks | 2 files |
 | Phase 05 P05 | 7 min (469 s) | 2 tasks | 2 files |
+| Phase 05 P06 | 6 min (388 s) | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -241,6 +242,15 @@ Recent decisions affecting current work:
 - [Phase 05]: Compound body mutators (select/select_as/select_query/distinct/where/where_if/group_by/having/join/left_join) call reject_if_compound and record deferred Usage instead of mutating unused single-select fields; count() already errors on compound (05-03) (D-07, D-08, T-05-22)
 - [Phase 05]: TDD RED evidence recorded semantically for both 05-05 tasks: Blood 0.0.24 test output format unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02/03/04 and 05-01..05-04 precedent
 - [Phase 05]: Shared requirement IDs SQL-10, SQL-13 remained blocked by the ready-ids gate because sibling Phase 5 plan 05-06 declares them without a SUMMARY yet; none marked complete here
+- [Phase 05]: SQLite Memory tests seed via lite_seed executing create_table_sql(.Sqlite) plus bound sql.exec inserts, then verify real SQLite execution of NULL equality, IN, BETWEEN, ASCII case-insensitive LIKE, NULLS ordering, limit/offset/offset-only (build and neutral to_query), first, count scalar, inner join, group/having aggregates, CTE, IN subquery, correlated EXISTS and set ops without a server (D-09, SQL-04, SQL-05, SQL-10, SQL-13)
+- [Phase 05]: sql.Recorder(.Postgres) parity asserts calls.len() == 2 and that recorded Query{sql, params} equals build(.Postgres) (SELECT ... WHERE "id" = $1 LIMIT $2, params [Int(11), Int(1)]); sql.pg.DEFAULT_MAX_SIZE == 10u64 proves the test-only dependency while sql.pg is never imported in non-test src (T-05-24, T-05-26, SQL-10)
+- [Phase 05]: namespace consumer uses only a local CNote fixture and qualified public linq.sql.* API with typed SelectQ<CNote>/Expr<i64>/Cte annotations, select_as(lower(...)), Option-NULL eq, in_list, desc, limit, cte/with/from_cte, union, with_prepare(sql.PrepareMode.Always), Result<(str, Vec<sql.Val>), sql.Error> error handling and visible sql.Dialect/sql.Error types (D-01..D-08, SQL-01, SQL-13)
+- [Phase 05]: docs/sql-builder.md is the new Form S guide covering build(dialect)/to_sql/to_query/to_query_for/with_prepare, typed model and identifier validation, predicates/Option/3VL/LIKE caveats, SELECT/joins/grouping/aggregates, extended SQL (WITH RECURSIVE unsupported, SQLite ALL gate, compound restrictions/mutator rejection/precedence), bind-limit table 32,766/32,767/65,535 with chunked execution note, dynamic-shape/with_prepare caching, pkg/sql boundaries, dialect table, examples and limitations (D-01..D-10, SQL-01..SQL-13)
+- [Phase 05]: docs/contract.md gained ## Typed SQL builder (Form S) after Form Q (deferred first-error-wins model, strict Option/3VL/empty predicates, SQL vs in-memory divergence, join/group/set-op rules, rendering invariants and bind limit, to_query vs to_query_for execution contract, caching, pkg/sql boundaries with sql-builder.md link); docs/operators.md gained Form S vocabulary, Form S naming rules, ### Form S mapping and Form S explicit omissions with updated scope/mapping intros (D-09, D-10)
+- [Phase 05]: README.md reflects Phase 5: status strip, Form S description, verified build-only quick-start (linq.sql.from<User> example rendering SQLite LIMIT ? / PostgreSQL LIMIT $1 golden output), canonical join/count/Option/empty IN/LIKE/bind-limit/to_query_for notes, docs/sql-builder.md link, documentation list and roadmap Phase 5 (done) with Phases 6-7 upcoming; exact Dep line, pkg/sql note and sql.pg/pg/tls/tls.io test-only unaudited caveat preserved (D-10, T-05-25, T-05-27)
+- [Phase 05]: Full Phase 5 gate green: blood check ok; blood test and blood test --release 159 passed failed=0 (119 baseline + 40 SQL tests: sql_expr_tests 12, sql_select_tests 15, sql_extended_tests 7, sql_sqlite_tests 4, sql_consumer_tests 2); blood lint ok: 0 lint findings; blood pkg lock --offline pkg: 9 verified dependencies; package.blood/package.lock/blood-lint.json unchanged from da4a5e0; no fn main in src; anchors exit 0 (D-09, D-10, T-05-28)
+- [Phase 05]: Tasks are type auto without tdd="true" (Task 1 is test-only against the already implemented 05-01..05-05 API; Tasks 2-3 are docs/README+gate), so no TDD RED/GREEN commit sequence applies; commits are one test(05-06) and two docs(05-06) commits
+- [Phase 05]: Shared requirements SQL-01, SQL-02, SQL-03, SQL-04, SQL-05, SQL-10, SQL-13 are declared by sibling Phase 5 plans all with SUMMARYs, so requirements.ready-ids returns all seven ready and 05-06 marks them complete
 
 ### Pending Todos
 
@@ -261,6 +271,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T22:10:45.756Z
-Stopped at: Completed 05-05-PLAN.md
+Last session: 2026-12-26T22:22:41.419Z
+Stopped at: Completed 05-06-PLAN.md
 Resume file: None

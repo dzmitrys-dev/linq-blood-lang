@@ -75,19 +75,19 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Typed SQL Builder (`linq.sql`)
 
-- [ ] **SQL-01**: Typed-модель таблиц/колонок на `@derive(sql.Table)`/`sql.Col<T>` с алиасами и валидацией идентификаторов; без собственной schema/migration системы
-- [ ] **SQL-02**: Typed-предикаты `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `like`, `not_like`, `in_list`, `not_in_list`, `is_null`, `is_not_null`, `between`, `and`, `or`, `not`, column-to-column, `opt`/`where_if`; тип операнда привязан к `Col<T>`; все значения — bind-параметры
-- [ ] **SQL-03**: SELECT builder: typed projections/алиасы, `from`, `distinct`, `where`, `order_by` (asc/desc + nulls placement), `limit`/`offset`, `first()` (auto `LIMIT 1`), `count()`
-- [ ] **SQL-04**: Joins: inner/left с typed `on`-предикатом и алиасами таблиц
-- [ ] **SQL-05**: Grouping/агрегаты: `group_by`, `having`, `count`/`sum`/`avg`/`min`/`max`-выражения, типизированные по колонке/выражению
+- [x] **SQL-01**: Typed-модель таблиц/колонок на `@derive(sql.Table)`/`sql.Col<T>` с алиасами и валидацией идентификаторов; без собственной schema/migration системы
+- [x] **SQL-02**: Typed-предикаты `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `like`, `not_like`, `in_list`, `not_in_list`, `is_null`, `is_not_null`, `between`, `and`, `or`, `not`, column-to-column, `opt`/`where_if`; тип операнда привязан к `Col<T>`; все значения — bind-параметры
+- [x] **SQL-03**: SELECT builder: typed projections/алиасы, `from`, `distinct`, `where`, `order_by` (asc/desc + nulls placement), `limit`/`offset`, `first()` (auto `LIMIT 1`), `count()`
+- [x] **SQL-04**: Joins: inner/left с typed `on`-предикатом и алиасами таблиц
+- [x] **SQL-05**: Grouping/агрегаты: `group_by`, `having`, `count`/`sum`/`avg`/`min`/`max`-выражения, типизированные по колонке/выражению
 - [ ] **SQL-06**: INSERT: typed row insert, multi-row insert, default-колонки, `returning*` (capability-gated)
 - [ ] **SQL-07**: UPDATE: typed `set`, `set_null`/`set_default`, `set_if_some`, patch через `sql.Patch`/`sql.FieldPatch`, unbounded guard, `returning*`
 - [ ] **SQL-08**: DELETE с обязательным WHERE guard (если не разрешён явный unbounded) и `returning*`
 - [ ] **SQL-09**: Upsert `on_conflict` (`do nothing` / `do update`) с проверкой `DialectCaps`
-- [ ] **SQL-10**: Render/bind: `build(dialect) -> (str, Vec<Val>)`, `to_sql(dialect)`, `?`/`$1` через `pkg/sql`, `DialectCaps`-проверки, IN-list bind-limit chunking, identifier quoting, инвариант «все значения — параметры»
+- [x] **SQL-10**: Render/bind: `build(dialect) -> (str, Vec<Val>)`, `to_sql(dialect)`, `?`/`$1` через `pkg/sql`, `DialectCaps`-проверки, IN-list bind-limit chunking, identifier quoting, инвариант «все значения — параметры»
 - [ ] **SQL-11**: Execution: `exec`, `query_as<T: sql.Row>`, `query_one`, `query_opt`, `scalar`, `scalar_opt`; `needs { sql.Db } fails { sql.Error }`; работает внутри `sql.tx`/`sql.tx_write`/`sql.tx_with`
 - [ ] **SQL-12**: Диалекты SQLite + PostgreSQL: runtime `sql.Dialect`/`DialectCaps` для обоих; `sql.sqlite` исполнение в `sql.sqlite.Memory`; `sql.pg` — поддерживаемый backend + test-зависимость с golden SQL для PostgreSQL и live-интеграцией, когда сервер/CI доступен
-- [ ] **SQL-13**: Расширенный SQL в v1: subqueries (`EXISTS`, `IN (SELECT)`), CTEs (`WITH`), set operations (`UNION`/`INTERSECT`/`EXCEPT`), scalar expressions (арифметика, `lower`/`upper`, `coalesce`, `CASE`)
+- [x] **SQL-13**: Расширенный SQL в v1: subqueries (`EXISTS`, `IN (SELECT)`), CTEs (`WITH`), set operations (`UNION`/`INTERSECT`/`EXCEPT`), scalar expressions (арифметика, `lower`/`upper`, `coalesce`, `CASE`)
 - [ ] **SQL-14**: SQL-тесты: `sql.Recorder(dialect)` для проверки SQL text/params, golden SQL для `.Sqlite` и `.Postgres`, roundtrip-интеграция в `sql.sqlite.Memory`, dialect capability-тесты
 - [ ] **SQL-15**: Совместимость с `pkg/sql`: `sql.Row` decode, `sql.Patch`/`FieldPatch`, `sql.Recorder`, `sql.Tx`; coexistence и границы с `sql.migrate`/`@derive(sql.Table)` документированы
 
@@ -215,19 +215,19 @@ Which phases cover which requirements. Updated during roadmap creation.
 | DSL-02 | Phase 4 | Complete |
 | DSL-03 | Phase 4 | Complete |
 | DSL-04 | Phase 4 | Complete |
-| SQL-01 | Phase 5 | Pending |
-| SQL-02 | Phase 5 | Pending |
-| SQL-03 | Phase 5 | Pending |
-| SQL-04 | Phase 5 | Pending |
-| SQL-05 | Phase 5 | Pending |
+| SQL-01 | Phase 5 | Complete |
+| SQL-02 | Phase 5 | Complete |
+| SQL-03 | Phase 5 | Complete |
+| SQL-04 | Phase 5 | Complete |
+| SQL-05 | Phase 5 | Complete |
 | SQL-06 | Phase 6 | Pending |
 | SQL-07 | Phase 6 | Pending |
 | SQL-08 | Phase 6 | Pending |
 | SQL-09 | Phase 6 | Pending |
-| SQL-10 | Phase 5 | Pending |
+| SQL-10 | Phase 5 | Complete |
 | SQL-11 | Phase 6 | Pending |
 | SQL-12 | Phase 6 | Pending |
-| SQL-13 | Phase 5 | Pending |
+| SQL-13 | Phase 5 | Complete |
 | SQL-14 | Phase 6 | Pending |
 | SQL-15 | Phase 6 | Pending |
 | QUAL-01 | Phase 7 | Pending |

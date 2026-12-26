@@ -124,13 +124,13 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Extended SQL in v1 builds correctly: subqueries (`EXISTS`, `IN (SELECT)`), CTEs (`WITH`), set operations (`UNION`/`INTERSECT`/`EXCEPT`), and scalar expressions (arithmetic, `lower`/`upper`, `coalesce`, `CASE`).
   4. `build(dialect) -> (str, Vec<sql.Val>)` and `to_sql(dialect)` render dialect-correct SQLite and PostgreSQL SQL with `?`/`$1` placeholders, identifier quoting, `DialectCaps` checks, and IN-list bind-limit chunking, with no literal values leaking into SQL text.
   5. Golden SQL tests cover the core query shapes for both `.Sqlite` and `.Postgres` and run through the pure build path with no database.
-**Plans**: 5/6 plans executed
+**Plans**: 6/6 plans executed
 - [x] 05-01-PLAN.md
 - [x] 05-02-PLAN.md
 - [x] 05-03-PLAN.md
 - [x] 05-04-PLAN.md
 - [x] 05-05-PLAN.md
-- [ ] 05-06-PLAN.md
+- [x] 05-06-PLAN.md
 - [ ] `05-01-PLAN.md` — Tracer: typed column model, minimal `SelectQ<T>` from/select/where and golden SQLite/PostgreSQL build; full predicate/3VL/Option layer
 - [ ] `05-02-PLAN.md` — Scalar expressions (`add`/`sub`/`mul`/`div`, `lower`/`upper`/`coalesce`), typed aggregates (`count_all`/`count`/`sum`/`avg`/`min`/`max`) and simple/searched CASE builders
 - [ ] `05-03-PLAN.md` — SELECT builder core: aliases/identifier validation, projections/distinct, ordering/nulls, `limit`/`offset`/`first`/`count`, offset-only dialects, `with_prepare`/`to_query_for`, bind-limit gate
@@ -175,6 +175,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 2. Eager Operator Breadth & Native Sources | 6/6 | Complete    | 2026-12-26 |
 | 3. Lazy `std.Iter` Core | 6/6 | Complete    | 2026-12-26 |
 | 4. Method-Chain Query DSL | 3/3 | Complete    | 2026-12-26 |
-| 5. Typed SQL Builder Core | 5/6 | In Progress | - |
+| 5. Typed SQL Builder Core | 6/6 | In Progress | - |
 | 6. SQL Writes, Execution & Transactions | 0/TBD | Not started | - |
 | 7. Quality Gates, Docs & Publish Readiness | 0/TBD | Not started | - |
