@@ -43,3 +43,127 @@ test "min max min_by max_by skip NaN" {
         std.test.assert_eq("all nan max_by keeps first", x.id, 1)
     } else { assert false }
 }
+
+test "callbacks capture locals and non copy elements flow" {
+    let factor = 3u64
+    let out = from_vec(sorted_u64([1, 2])).select { move x => x * factor }.to_vec()
+    std.test.assert_eq("select capture", out, sorted_u64([3, 6]))
+    let keep = 2u64
+    let fm = from_vec(sorted_u64([1, 2, 3])).filter_map { move x =>
+        if x >= keep { .Some(x) } else { .None }
+    }.to_vec()
+    std.test.assert_eq("filter_map capture", fm, sorted_u64([2, 3]))
+    let bias = 5u64
+    let agg = from_vec(sorted_u64([1, 2])).aggregate(0u64, { move a, move x => a + x + bias })
+    std.test.assert_eq("aggregate capture", agg, 13)
+    let words = std.slice.to_vec(["b", "a", "c"])
+    let first = from_vec(words.clone()).first()?
+    std.test.assert_eq("first str", first, "b")
+    let want_min: Option<str> = .Some("a")
+    std.test.assert_eq("min str", from_vec(words.clone()).min(), want_min)
+    let found = from_vec(words.clone()).find { w => w == "c" }
+    if found is .Some(w) {
+        std.test.assert_eq("find str", w, "c")
+    } else { assert false }
+    let minlen = from_vec(words).min_by { w => w.len() }
+    if minlen is .Some(w) {
+        std.test.assert_eq("min_by len tie first", w, "b")
+    } else { assert false }
+}
+
+test "from_str chars filter and convert" {
+    let a = std.text.Char(97)
+    std.test.assert_eq("filter", from_str("aba").where { c => c == a }.count(), 2)
+    let codes = from_str("a😀б").select { move c => c.to_u64() }.to_vec()
+    std.test.assert_eq("codes", codes, sorted_u64([97, 128512, 1073]))
+}
+
+test "to_lookup key order and NaN key limitation" {
+    let l = from_vec(sorted_u64([1, 2, 3, 4])).to_lookup({ x => x % 2 }, { move x => x * 10 })
+    std.test.assert_eq("lookup key order", l.keys(), sorted_u64([1, 0]))
+    let nan = std.f64.NAN
+    let m = from_vec(std.slice.to_vec([nan, nan, 1.0])).to_map({ x => x }, { move x => x })?
+    std.test.assert_eq("nan map len", m.len(), 3)
+    let looked = m.lookup(nan)
+    assert looked.is_none()
+}
+
+test "empty sequence matrix" {
+    assert !from_vec(sorted_u64([])).any()
+    assert !from_vec(sorted_u64([])).any_where { _x => true }
+    assert from_vec(sorted_u64([])).all_where { _x => true }
+    std.test.assert_eq("count", from_vec(sorted_u64([])).count(), 0)
+    std.test.assert_eq("count_where", from_vec(sorted_u64([])).count_where { _x => true }, 0)
+    std.test.assert_eq("first_opt", from_vec(sorted_u64([])).first_opt(), Option<u64>.None)
+    std.test.assert_eq("last_opt", from_vec(sorted_u64([])).last_opt(), Option<u64>.None)
+    std.test.assert_eq("find", from_vec(sorted_u64([])).find { _x => true }, Option<u64>.None)
+    let fm = from_vec(sorted_u64([])).find_map { move _x => Option<u64>.None }
+    std.test.assert_eq("find_map", fm, Option<u64>.None)
+    std.test.assert_eq("position", from_vec(sorted_u64([])).position { _x => true }, Option<u64>.None)
+    std.test.assert_eq("min", from_vec(sorted_u64([])).min(), Option<u64>.None)
+    std.test.assert_eq("max", from_vec(sorted_u64([])).max(), Option<u64>.None)
+    let empty_min_seq: Seq<Entry> = from_vec(Vec<Entry>.new())
+    let min_by = empty_min_seq.min_by { e => e.score }
+    std.test.assert_eq("min_by", min_by, Option<Entry>.None)
+    let empty_max_seq: Seq<Entry> = from_vec(Vec<Entry>.new())
+    let max_by = empty_max_seq.max_by { e => e.score }
+    std.test.assert_eq("max_by", max_by, Option<Entry>.None)
+    let seed = from_vec(sorted_u64([])).aggregate(7u64, { move a, move x => a + x })
+    std.test.assert_eq("aggregate", seed, 7)
+    std.test.assert_eq("to_vec", from_vec(sorted_u64([])).to_vec().len(), 0)
+    let m = from_vec(sorted_u64([])).to_map({ x => x }, { move x => x })?
+    std.test.assert_eq("to_map", m.len(), 0)
+    std.test.assert_eq("to_set", from_vec(sorted_u64([])).to_set().len(), 0)
+    let l = from_vec(sorted_u64([])).to_lookup({ x => x }, { move x => x })
+    std.test.assert_eq("to_lookup", l.len(), 0)
+    let calls: u64 = 0
+    from_vec(sorted_u64([])).each { move _x =>
+        calls += 1
+    }
+    std.test.assert_eq("each calls", calls, 0)
+    std.test.assert_eq("where", from_vec(sorted_u64([])).where { _x => true }.count(), 0)
+    let fmap = from_vec(sorted_u64([])).filter_map { move x => Option<u64>.Some(x) }.count()
+    std.test.assert_eq("filter_map", fmap, 0)
+    std.test.assert_eq("select", from_vec(sorted_u64([])).select { move x => x }.count(), 0)
+    std.test.assert_eq("index", from_vec(sorted_u64([])).index().count(), 0)
+    std.test.assert_eq("take", from_vec(sorted_u64([])).take(3).count(), 0)
+    std.test.assert_eq("skip", from_vec(sorted_u64([])).skip(3).count(), 0)
+    let empty_slice: [u64] = []
+    std.test.assert_eq("empty slice", from_slice(empty_slice).count(), 0)
+    let empty_map: Map<u64, str> = Map.new()
+    std.test.assert_eq("empty map", from_map(move empty_map).count(), 0)
+    let empty_set: Set<u64> = Set.new()
+    std.test.assert_eq("empty set", from_set(move empty_set).count(), 0)
+    std.test.assert_eq("empty range", from_range(std.iter.range(3, 3)).count(), 0)
+    std.test.assert_eq("empty inclusive", from_range_inclusive(std.iter.range_inclusive(5, 2)).count(), 0)
+    std.test.assert_eq("from_option", Seq.from_option(Option<u64>.None).count(), 0)
+    std.test.assert_eq("from_str", from_str("").count(), 0)
+    let f = try from_vec(sorted_u64([])).first()
+    assert f.is_err()
+    let lerr = try from_vec(sorted_u64([])).last()
+    assert lerr.is_err()
+}
+
+test "constructor ownership and order table" {
+    let src = [4u64, 5, 6]
+    let s = from_slice(src)
+    std.test.assert_eq("from_slice clone", s.to_vec(), sorted_u64([4, 5, 6]))
+    std.test.assert_eq("from_slice source readable", src[0], 4)
+    let m: Map<u64, str> = Map.new()
+    m.insert(2u64, "b")
+    m.insert(1u64, "a")
+    let entries = from_map(move m).to_vec()
+    std.test.assert_eq("from_map len", entries.len(), 2)
+    std.test.assert_eq("from_map key0", entries[0].0, 2)
+    std.test.assert_eq("from_map key1", entries[1].0, 1)
+    let st: Set<u64> = Set.new()
+    st.insert(3u64)
+    st.insert(1u64)
+    st.insert(3u64)
+    let set_items = from_set(move st).to_vec()
+    std.test.assert_eq("from_set len", set_items.len(), 2)
+    assert set_items.contains(1)
+    assert set_items.contains(3)
+    std.test.assert_eq("from_option", from_option(Option<u64>.Some(42)).to_vec(), sorted_u64([42]))
+    std.test.assert_eq("to_vec moves", from_vec(sorted_u64([7, 8])).to_vec(), sorted_u64([7, 8]))
+}
