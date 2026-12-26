@@ -1,0 +1,19 @@
+# Blood store and local state
+.blood/
+.blood-db/
+
+# Build artifacts
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.dSYM/
+
+# Built binaries
+/linq-blood-lang
