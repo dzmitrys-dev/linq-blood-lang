@@ -23,7 +23,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-26)
 
 **Core value:** Give Blood developers one idiomatic, typed LINQ interface for data — from in-memory collections to SQL — so `linq` becomes the standard query library of the Blood ecosystem.
-**Current focus:** Phase 01 — Foundation, Semantics Contract & Eager Core
+**Current focus:** Phase 2 — Eager Operator Breadth & Native Sources
 
 ## Current Position
 
@@ -99,8 +99,8 @@ None yet.
 
 - [Phase 5/6] Research SUMMARY says keep `sql.pg` consumer-supplied (it pulls `.Net/.Fs/.Random` caps), but REQUIREMENTS PKG-01/SQL-12 require test-only `pkg/sql.pg` with golden/live tests — verify caps ceiling and grants against local 0.0.23 `pkg/sql` docs before planning.
 - [Phase 5/6] Re-verify local 0.0.23 `pkg/sql` and `sql.pg` signatures, `DialectCaps`, `sql.Update`/`Patch`/`FieldPatch`, `sql.Recorder`, and `sql.tx*` before planning.
-- [Phase 2] Light research needed on System.Linq edge-case semantics (ties, `MinBy`/`MaxBy` tie-breaking, `Average`, `GroupBy` ordering, `Join` null-key rules).
-- [Phase 1/2] Resolve open design gaps: `group_by` return type/ordering, `linq.Num` shape and overflow policy, typed error surface for `single`/`to_map`, `str` source semantics.
+- [Phase 2] Light research needed on System.Linq edge-case semantics (`Average`, `GroupBy` ordering, `Join` null-key rules; Phase 1 already locked `MinBy`/`MaxBy` ties-first and NaN policy).
+- [Phase 2] Resolve remaining open design gaps: `group_by` return type/ordering, `linq.Num` shape and overflow policy, typed error surface for `single` (Phase 1 resolved `to_map` via `linq.Error.DuplicateKey` and `str` via `std.text.Char`).
 
 ## Deferred Items
 
@@ -112,6 +112,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T14:35:33.637Z
+Last session: 2026-12-26T18:05:48+03:00
 Stopped at: Phase 01 complete, ready to plan Phase 2
 Resume file: None

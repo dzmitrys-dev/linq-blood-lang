@@ -12,11 +12,11 @@ Give Blood developers one idiomatic, typed LINQ interface for data — from in-m
 
 ### Validated
 
-(None yet — ship to validate)
+- ✓ Публичный пакет `linq` (namespace `linq`, лицензия MIT) для Blood 0.0.23 — Phase 1 (scaffold + package manifest/lock; полный API — Phase 6)
+- ✓ Порт операторов System.Linq с именами в стиле Blood `snake_case` и таблицей соответствия C#-именам — Phase 1 (замороженный словарь и каркас C# mapping; полная таблица — Phase 7)
 
 ### Active
 
-- [ ] Публичный пакет `linq` (namespace `linq`, лицензия MIT) для Blood 0.0.23
 - [ ] Eager/fluent-конвейер над `Vec<T>`, `[T]`, `Map<K,V>`, `Set<T>`, `Option<T>`, `str`, `Range`
 - [ ] Ленивые адаптеры поверх `std.Iter<T>` и собственных источников/адаптеров
 - [ ] Method-chain query DSL (`from(...).where(...).select(...)`) без изменения синтаксиса Blood
@@ -64,8 +64,10 @@ Give Blood developers one idiomatic, typed LINQ interface for data — from in-m
 | Query-выражения через method-chain DSL вместо нового синтаксиса | В Blood нет макросов/расширения синтаксиса; DSL остаётся чистой библиотекой | — Pending |
 | SQL-слой — типизированный builder → SQL поверх `pkg/sql` (`sqlite` + `pg`) | Нет expression trees для трансляции лямбд; builder даёт типобезопасность и переносимость | — Pending |
 | `sql.pg` — поддерживаемый backend + test-only зависимость (golden SQL + live PG при доступном сервере); runtime-dep остаётся `pkg/sql` | Пользователь требует использовать `sql.pg`; test-only добавление не тянет `.Net/.Fs/.Random` caps и TLS всем потребителям; live PG тесты — когда сервер/CI доступен | — Pending |
-| Имена операций в Blood `snake_case` + таблица соответствия C# System.Linq | Идиоматичность Blood и совместимость с naming-линтами; привычные C#-имена задокументированы | — Pending |
+| Имена операций в Blood `snake_case` + таблица соответствия C# System.Linq | Идиоматичность Blood и совместимость с naming-линтами; привычные C#-имена задокументированы | — Implemented Phase 1 (frozen vocabulary, `_where` predicate suffix, no `all()`, C# mapping frame) |
 | Все четыре формы API входят в v1; пакет `linq`, лицензия MIT | Закрыть пробел экосистемы полноценной библиотекой и опубликовать в HOL / awesome-blood | — Pending |
+| Eager-ядро `Seq<T>` — потребляющая (move self) обёртка над owned `Vec<T>`; zero-clone, без `*_cloned`-вариантов | Blood ownership/move семантика и запрет захватывающих замыканий; consuming-конвейер даёт предсказуемые аллокации | — Implemented Phase 1 (D-06/D-07/D-08) |
+| Доменные ошибки — негенеричный `linq.Error`; `std.NotFound`/`std.Overflow` переиспользуются | Типизированные `fails`-строки без trait objects и без payload-зависимости от generic-параметров | — Implemented Phase 1 (`Error.DuplicateKey`; Phase 2 добавит `single`) |
 
 ## Evolution
 
@@ -85,4 +87,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-26 after initialization*
+*Last updated: 2026-12-26 after Phase 1*
