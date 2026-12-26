@@ -242,3 +242,190 @@ test "sql select where_if and deferred errors" {
         .Ok(_) => assert false
     }
 }
+
+test "sql select ordering nulls" {
+    let q = linq.sql.from<SelUser>()
+        .order_by(linq.sql.order(SelUser.c().bio, sql.Dir.Desc, sql.Nulls.First))
+        .order_by(linq.sql.desc(SelUser.c().age))
+    let (s, p) = q.build(.Sqlite)?
+    std.test.assert_eq("ordering nulls sqlite sql", s, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" ORDER BY \"bio\" DESC NULLS FIRST, \"age\" DESC NULLS LAST")
+    std.test.assert_eq("ordering nulls sqlite params", p.len(), 0u64)
+    let (sp, pp) = q.build(.Postgres)?
+    std.test.assert_eq("ordering nulls pg sql", sp, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" ORDER BY \"bio\" DESC NULLS FIRST, \"age\" DESC NULLS LAST")
+    std.test.assert_eq("ordering nulls pg params", pp.len(), 0u64)
+
+    let qa = linq.sql.from<SelUser>().order_by(linq.sql.asc(SelUser.c().id))
+    let (sa, pa) = qa.build(.Sqlite)?
+    std.test.assert_eq("ordering asc sqlite sql", sa, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" ORDER BY \"id\" ASC NULLS LAST")
+    std.test.assert_eq("ordering asc sqlite params", pa.len(), 0u64)
+    let (sap, pap) = qa.build(.Postgres)?
+    std.test.assert_eq("ordering asc pg sql", sap, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" ORDER BY \"id\" ASC NULLS LAST")
+    std.test.assert_eq("ordering asc pg params", pap.len(), 0u64)
+
+    let oalias = linq.sql.order(linq.sql.col_as(SelUser.c().id, "u"), sql.Dir.Asc, sql.Nulls.Last)
+    let (so, po) = oalias.build(.Sqlite)?
+    std.test.assert_eq("ordering alias sqlite sql", so, "\"u\".\"id\" ASC NULLS LAST")
+    std.test.assert_eq("ordering alias sqlite params", po.len(), 0u64)
+    let (sop, _) = oalias.build(.Postgres)?
+    std.test.assert_eq("ordering alias pg sql", sop, "\"u\".\"id\" ASC NULLS LAST")
+
+    let qempty = linq.sql.from<SelUser>().order_by(sql.frag(""))
+    let (se, pe) = qempty.build(.Sqlite)?
+    std.test.assert_eq("ordering empty sql", se, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\"")
+    std.test.assert_eq("ordering empty params", pe.len(), 0u64)
+}
+
+test "sql select limit offset and first" {
+    let q = linq.sql.from<SelUser>().limit(10).offset(20)
+    let (s, p) = q.build(.Sqlite)?
+    std.test.assert_eq("limit offset sqlite sql", s, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" LIMIT ? OFFSET ?")
+    std.test.assert_eq("limit offset sqlite params", p, std.slice.to_vec([sql.Val.Int(10i64), sql.Val.Int(20i64)]))
+    let (sp, pp) = q.build(.Postgres)?
+    std.test.assert_eq("limit offset pg sql", sp, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" LIMIT $1 OFFSET $2")
+    std.test.assert_eq("limit offset pg params", pp, std.slice.to_vec([sql.Val.Int(10i64), sql.Val.Int(20i64)]))
+
+    let ql = linq.sql.from<SelUser>().limit(10)
+    let (sl, pl) = ql.build(.Sqlite)?
+    std.test.assert_eq("limit only sqlite sql", sl, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" LIMIT ?")
+    std.test.assert_eq("limit only sqlite params", pl, std.slice.to_vec([sql.Val.Int(10i64)]))
+    let (slp, plp) = ql.build(.Postgres)?
+    std.test.assert_eq("limit only pg sql", slp, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" LIMIT $1")
+    std.test.assert_eq("limit only pg params", plp, std.slice.to_vec([sql.Val.Int(10i64)]))
+
+    let qf = linq.sql.from<SelUser>().first()
+    let (sf, pf) = qf.build(.Sqlite)?
+    std.test.assert_eq("first sqlite sql", sf, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" LIMIT ?")
+    std.test.assert_eq("first sqlite params", pf, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let (sfp, pfp) = qf.build(.Postgres)?
+    std.test.assert_eq("first pg sql", sfp, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" LIMIT $1")
+    std.test.assert_eq("first pg params", pfp, std.slice.to_vec([sql.Val.Int(1i64)]))
+
+    let qover = linq.sql.from<SelUser>().limit(5).first()
+    let (so, po) = qover.build(.Sqlite)?
+    std.test.assert_eq("first overrides limit sql", so, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" LIMIT ?")
+    std.test.assert_eq("first overrides limit params", po, std.slice.to_vec([sql.Val.Int(1i64)]))
+
+    let bad_limit: Result<(str, Vec<sql.Val>), sql.Error> = try linq.sql.from<SelUser>().limit(std.u64.MAX).build(.Sqlite)
+    match move bad_limit {
+        .Err(e) => { std.test.assert_eq("limit u64 max err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+    let bad_offset: Result<(str, Vec<sql.Val>), sql.Error> = try linq.sql.from<SelUser>().offset(std.u64.MAX).build(.Sqlite)
+    match move bad_offset {
+        .Err(e) => { std.test.assert_eq("offset u64 max err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+}
+
+test "sql select offset only dialects" {
+    let q = linq.sql.from<SelUser>().offset(5)
+    let (ss, ps) = q.build(.Sqlite)?
+    std.test.assert_eq("offset only sqlite sql", ss, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" LIMIT -1 OFFSET ?")
+    std.test.assert_eq("offset only sqlite params", ps, std.slice.to_vec([sql.Val.Int(5i64)]))
+    let (sp, pp) = q.build(.Postgres)?
+    std.test.assert_eq("offset only pg sql", sp, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" OFFSET $1")
+    std.test.assert_eq("offset only pg params", pp, std.slice.to_vec([sql.Val.Int(5i64)]))
+
+    let tq = q.to_query()
+    let (ts, tp) = tq.build(.Sqlite)?
+    std.test.assert_eq("offset only to_query sqlite sql", ts, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" LIMIT ? OFFSET ?")
+    std.test.assert_eq("offset only to_query sqlite params", tp, std.slice.to_vec([sql.Val.Int(9223372036854775807i64), sql.Val.Int(5i64)]))
+    let (tsp, tpp) = tq.build(.Postgres)?
+    std.test.assert_eq("offset only to_query pg sql", tsp, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" LIMIT $1 OFFSET $2")
+    std.test.assert_eq("offset only to_query pg params", tpp, std.slice.to_vec([sql.Val.Int(9223372036854775807i64), sql.Val.Int(5i64)]))
+}
+
+test "sql select count helper" {
+    let cq: linq.sql.SelectQ<u64> = linq.sql.from<SelUser>()
+        .where(linq.sql.gt(SelUser.c().age, 18i64))
+        .count()
+    let (ss, ps) = cq.build(.Sqlite)?
+    std.test.assert_eq("count helper sqlite sql", ss, "SELECT COUNT(*) AS \"count\" FROM \"users\" WHERE \"age\" > ?")
+    std.test.assert_eq("count helper sqlite params", ps, std.slice.to_vec([sql.Val.Int(18i64)]))
+    let (sp, pp) = cq.build(.Postgres)?
+    std.test.assert_eq("count helper pg sql", sp, "SELECT COUNT(*) AS \"count\" FROM \"users\" WHERE \"age\" > $1")
+    std.test.assert_eq("count helper pg params", pp, std.slice.to_vec([sql.Val.Int(18i64)]))
+    std.test.assert_eq("count helper to_sql parity", cq.to_sql(.Sqlite)?, ss)
+
+    let cclear = linq.sql.from<SelUser>()
+        .distinct()
+        .select(SelUser.c().id)
+        .order_by(linq.sql.asc(SelUser.c().id))
+        .limit(5)
+        .count()
+    let (sc, pc) = cclear.build(.Sqlite)?
+    std.test.assert_eq("count helper clears clauses sql", sc, "SELECT COUNT(*) AS \"count\" FROM \"users\"")
+    std.test.assert_eq("count helper clears clauses params", pc.len(), 0u64)
+    let (scp, pcp) = cclear.build(.Postgres)?
+    std.test.assert_eq("count helper clears clauses pg sql", scp, "SELECT COUNT(*) AS \"count\" FROM \"users\"")
+    std.test.assert_eq("count helper clears clauses pg params", pcp.len(), 0u64)
+}
+
+test "sql render prepare mode and to_query_for" {
+    let pq = linq.sql.from<SelUser>().with_prepare(sql.PrepareMode.Always)
+    std.test.assert_eq("prepare to_query mode", pq.to_query().prepare_mode(), sql.PrepareMode.Always)
+    std.test.assert_eq("prepare to_query_for mode", pq.to_query_for(.Sqlite).prepare_mode(), sql.PrepareMode.Always)
+
+    let oq = linq.sql.from<SelUser>()
+        .order_by(linq.sql.asc(SelUser.c().id))
+        .offset(5)
+    let (bs, bp) = oq.build(.Sqlite)?
+    let (qfs, qfp) = oq.to_query_for(.Sqlite).build(.Sqlite)?
+    std.test.assert_eq("prepare to_query_for sqlite sql", qfs, bs)
+    std.test.assert_eq("prepare to_query_for sqlite params", qfp, bp)
+    assert bs.contains("LIMIT -1 OFFSET ?")
+    let (bpg, bppg) = oq.build(.Postgres)?
+    let (qpg, qpp) = oq.to_query_for(.Postgres).build(.Postgres)?
+    std.test.assert_eq("prepare to_query_for pg sql", qpg, bpg)
+    std.test.assert_eq("prepare to_query_for pg params", qpp, bppg)
+
+    let lq = linq.sql.from<SelUser>().limit(3)
+    let (ls, lp) = lq.build(.Sqlite)?
+    let (lfs, lfp) = lq.to_query_for(.Sqlite).build(.Sqlite)?
+    std.test.assert_eq("prepare to_query_for limit sqlite sql", lfs, ls)
+    std.test.assert_eq("prepare to_query_for limit sqlite params", lfp, lp)
+}
+
+test "sql render bind limit and malicious input" {
+    let vals: Vec<i64> = Vec.with_capacity<i64>(32_767u64)
+    for i in 0u64..32_767u64 {
+        vals.push(1i64)
+    }
+    let q = linq.sql.from<SelUser>().where(linq.sql.in_list(SelUser.c().id, vals))
+    let r_sqlite: Result<(str, Vec<sql.Val>), sql.Error> = try q.build(.Sqlite)
+    match move r_sqlite {
+        .Err(e) => { std.test.assert_eq("bind limit sqlite err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+    let (sp, pp) = q.build(.Postgres)?
+    std.test.assert_eq("bind limit pg params", pp.len(), 32_767u64)
+    assert sp.len() > 0u64
+
+    let vals_ok: Vec<i64> = Vec.with_capacity<i64>(32_766u64)
+    for i in 0u64..32_766u64 {
+        vals_ok.push(1i64)
+    }
+    let q_ok = linq.sql.from<SelUser>().where(linq.sql.in_list(SelUser.c().id, vals_ok))
+    let (so, po) = q_ok.build(.Sqlite)?
+    std.test.assert_eq("bind limit sqlite ok params", po.len(), 32_766u64)
+    assert so.len() > 0u64
+
+    let evil = "x'); DROP TABLE \"users\"; --"
+    let qe = linq.sql.from<SelUser>().where(linq.sql.eq(SelUser.c().email, evil))
+    let (se, pe) = qe.build(.Sqlite)?
+    std.test.assert_eq("malicious input sqlite sql", se, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"email\" = ?")
+    std.test.assert_eq("malicious input sqlite params", pe, std.slice.to_vec([sql.Val.Text(evil)]))
+    assert !se.contains("DROP")
+    let (sep, pep) = qe.build(.Postgres)?
+    std.test.assert_eq("malicious input pg sql", sep, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"email\" = $1")
+    std.test.assert_eq("malicious input pg params", pep, std.slice.to_vec([sql.Val.Text(evil)]))
+    assert !sep.contains("DROP")
+
+    let qbad = linq.sql.from<SelUser>().select_query(sql.ident("bad name"))
+    assert !qbad.to_query().is_ok()
+    let rbad: Result<(str, Vec<sql.Val>), sql.Error> = try qbad.build(.Sqlite)
+    match move rbad {
+        .Err(e) => { std.test.assert_eq("select_query bad ident err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+}
