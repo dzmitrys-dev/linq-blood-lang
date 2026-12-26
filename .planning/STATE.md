@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Lazy `std.Iter` Core
-status: executing
-stopped_at: Completed 03-05-PLAN.md
-last_updated: "2026-12-26T18:36:10.919Z"
+status: verifying
+stopped_at: Completed 03-06-PLAN.md
+last_updated: "2026-12-26T18:42:41.646Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 02 complete, transitioned to Phase 3
-state_head: 6d754b1d57e851b7225a7450a05d4376cd074f34
+state_head: 7df8698b1340d30d24cf122bd22ccc4f9fc608f2
 progress:
   total_phases: 7
   completed_phases: 2
   total_plans: 17
-  completed_plans: 16
+  completed_plans: 17
   percent: 29
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 
 Phase: 03 (Lazy `std.Iter` Core) — READY TO EXECUTE
 Plan: 6 of 6
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-26 — Phase 02 complete, transitioned to Phase 3
 Progress: [███░░░░░░░] 29%
 
@@ -72,6 +72,7 @@ Progress: [███░░░░░░░] 29%
 | Phase 03 P03 | 2 min (123 s) | 2 tasks | 2 files |
 | Phase 03 P04 | 4 min (252 s) | 3 tasks | 4 files |
 | Phase 03 P05 | 3 min (192 s) | 2 tasks | 2 files |
+| Phase 03 P06 | 3 min (206 s) | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -169,6 +170,13 @@ Recent decisions affecting current work:
 - [Phase 03]: order_by/order_by_with sort stably via free helper sort_keyed_pairs (Vec.sort_by + std.Ord.cmp, ties keep order, NaN last ascending, tuple/struct key for multi-key, no then_by/order_by_descending); group_by/group_by_with use Map.push_entry first-appearance keys with encounter-order buckets; distinct_by/distinct_by_with keep first occurrence per key via Map<K, T> contains/insert without T: Clone
 - [Phase 03]: Buffering is measured not claimed zero-allocation: no @budget on adapters or src/lazy_buffer_tests.blood; std.perf.heap_allocs() delta > 0 asserted for reverse over 0..100; adapters stay affine (no @derive(Copy)) and existing 03-01 blood-lint.json affine list covers ChunkIt/DistinctIt/ReverseIt/VecIter
 - [Phase 03]: TDD RED evidence recorded semantically for both 03-05 tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02 and 03-01..03-04 precedent
+- [Phase 03]: docs/contract.md Form L section documents one-shot compile-time use_after_move semantics, fuse sticky .None for non-fused sources (LazyRevive example), and materialize-with-to_vec re-iteration (D-07)
+- [Phase 03]: Streaming vs buffering documented explicitly: streaming adapters are deferred, O(1) stack and zero-allocation (@budget wrappers in src/lazy_budget_tests.blood); chunk/distinct/reverse are deferred-buffering on first next; order_by/group_by/distinct_by (+ _with) are eager-buffered at call because generic fn(T) -> K cannot be stored in impl std.Iter::next; buffering is measured with std.perf.heap_allocs() and relies on finite inputs (D-04, D-08)
+- [Phase 03]: Callback/policy contract records capture-free fn pointer types, compile-time rejection of capturing/effectful closures, root linq.Pred/MapFn/FilterMapper traits with immutable read-borrowed state and from {} owned results, the _with policy suffix, and inline capturing closures only in terminals (D-02, D-03)
+- [Phase 03]: Source ownership table and Chars/CharIndices limitation documented: from_vec/from_map/from_option move, from_slice/from_set clone, from_str/from_chars/from_char_indices own text copies; direct linq.iter.from(s.chars()) is concrete for/Vec.extend only and generic terminals fail cannot_mutate_immutable_borrow; std.text.Char is not hashable (D-06)
+- [Phase 03]: docs/operators.md freezes Form L vocabulary with _with policy forms, C# System.Linq Form L mapping rows (AsEnumerable -> linq.iter.from, Concat -> chain, ...), lazy omissions (single*, contains/sequence_equal, to_lookup, then_by/order_by_descending, concat alias, fold/reduce) and updated eager order_by_with wording (D-03, D-04, D-05, D-10)
+- [Phase 03]: README.md moved to Phase 3 status with verified Form L quick-start and policy example, source converter list and Phase 3 marked done in Roadmap while keeping the exact Dep { name: "linq", caps: [.Clock] } line and sql.pg/pg/tls/tls.io test-only unaudited crypto/TLS caveat (D-10)
+- [Phase 03]: Full Phase 3 gate recorded green: blood check ok, blood test and blood test --release 100 passed failed=0, blood lint ok: 0 lint findings, blood pkg lock --offline pkg: 9 verified dependencies, docs/README anchors exit 0, no fn main in src (LAZY-01..LAZY-10, D-10)
 
 ### Pending Todos
 
@@ -189,6 +197,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T18:36:10.776Z
-Stopped at: Completed 03-05-PLAN.md
+Last session: 2026-12-26T18:42:41.552Z
+Stopped at: Completed 03-06-PLAN.md
 Resume file: None

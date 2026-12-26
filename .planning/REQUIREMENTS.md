@@ -55,16 +55,16 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Lazy Pipeline (`linq.iter.from`)
 
-- [ ] **LAZY-01**: `linq.iter.from(it)` принимает любой `I: std.Iter<T>` и возвращает `Lazy<I,T>` с chain-методами на `move self`
-- [ ] **LAZY-02**: Streaming-адаптеры: `where`, `select`, `filter_map`, `select_many`, `take`, `skip`, `take_while`, `skip_while` — ленивые, без промежуточных аллокаций
-- [ ] **LAZY-03**: Streaming-адаптеры: `chain`/`concat`, `zip`, `index`, `fuse`
-- [ ] **LAZY-04**: Стратегия колбэков: capture-free `fn(T) -> R` поля + policy-трейты/структуры (`Pred<T>`, `MapFn<T,U>`, `FilterMapper<T,U>`) с документацией и примерами
-- [ ] **LAZY-05**: Буферизующие адаптеры `chunk`, `distinct`, `distinct_by`, `order_by`, `group_by`, `reverse` реализованы и явно документированы как буферизующие/аллоцирующие
-- [ ] **LAZY-06**: Терминалы: `fold`/`aggregate`, `count`, `each`, `to_vec`, `to_map`, `to_set`, `any`, `all` (inline-замыкания, включая захватывающие)
-- [ ] **LAZY-07**: Терминалы: `find`, `find_map`, `position`, `min`, `max`, `min_by`, `max_by`, `sum`, `average`, `first`/`first_opt`, `last`/`last_opt`, `element_at`
-- [ ] **LAZY-08**: Источники: std-итераторы (`Range`, `InclusiveRange`, `Chars`, `CharIndices`), кастомные `I: std.Iter<T>`, конвертеры `Vec`/`[T]`/`Map`/`Set`/`Option`/`str` (owning staging; клоны/borrow документированы)
-- [ ] **LAZY-09**: Zero-allocation доказательство: тесты с `@budget(max_heap_allocs: 0)` на streaming-цепочки; one-shot семантика документирована
-- [ ] **LAZY-10**: Базовый Result-item core: адаптеры/терминалы для `Result<T,E>`-элементов, включая `collect_result`
+- [x] **LAZY-01**: `linq.iter.from(it)` принимает любой `I: std.Iter<T>` и возвращает `Lazy<I,T>` с chain-методами на `move self`
+- [x] **LAZY-02**: Streaming-адаптеры: `where`, `select`, `filter_map`, `select_many`, `take`, `skip`, `take_while`, `skip_while` — ленивые, без промежуточных аллокаций
+- [x] **LAZY-03**: Streaming-адаптеры: `chain`/`concat`, `zip`, `index`, `fuse`
+- [x] **LAZY-04**: Стратегия колбэков: capture-free `fn(T) -> R` поля + policy-трейты/структуры (`Pred<T>`, `MapFn<T,U>`, `FilterMapper<T,U>`) с документацией и примерами
+- [x] **LAZY-05**: Буферизующие адаптеры `chunk`, `distinct`, `distinct_by`, `order_by`, `group_by`, `reverse` реализованы и явно документированы как буферизующие/аллоцирующие
+- [x] **LAZY-06**: Терминалы: `fold`/`aggregate`, `count`, `each`, `to_vec`, `to_map`, `to_set`, `any`, `all` (inline-замыкания, включая захватывающие)
+- [x] **LAZY-07**: Терминалы: `find`, `find_map`, `position`, `min`, `max`, `min_by`, `max_by`, `sum`, `average`, `first`/`first_opt`, `last`/`last_opt`, `element_at`
+- [x] **LAZY-08**: Источники: std-итераторы (`Range`, `InclusiveRange`, `Chars`, `CharIndices`), кастомные `I: std.Iter<T>`, конвертеры `Vec`/`[T]`/`Map`/`Set`/`Option`/`str` (owning staging; клоны/borrow документированы)
+- [x] **LAZY-09**: Zero-allocation доказательство: тесты с `@budget(max_heap_allocs: 0)` на streaming-цепочки; one-shot семантика документирована
+- [x] **LAZY-10**: Базовый Result-item core: адаптеры/терминалы для `Result<T,E>`-элементов, включая `collect_result`
 
 ### Query DSL (`linq.query.from`)
 
@@ -201,16 +201,16 @@ Which phases cover which requirements. Updated during roadmap creation.
 | EAGER-33 | Phase 1 | Complete |
 | EAGER-34 | Phase 2 | Complete |
 | EAGER-35 | Phase 2 | Complete |
-| LAZY-01 | Phase 3 | Pending |
-| LAZY-02 | Phase 3 | Pending |
-| LAZY-03 | Phase 3 | Pending |
-| LAZY-04 | Phase 3 | Pending |
-| LAZY-05 | Phase 3 | Pending |
-| LAZY-06 | Phase 3 | Pending |
-| LAZY-07 | Phase 3 | Pending |
-| LAZY-08 | Phase 3 | Pending |
-| LAZY-09 | Phase 3 | Pending |
-| LAZY-10 | Phase 3 | Pending |
+| LAZY-01 | Phase 3 | Complete |
+| LAZY-02 | Phase 3 | Complete |
+| LAZY-03 | Phase 3 | Complete |
+| LAZY-04 | Phase 3 | Complete |
+| LAZY-05 | Phase 3 | Complete |
+| LAZY-06 | Phase 3 | Complete |
+| LAZY-07 | Phase 3 | Complete |
+| LAZY-08 | Phase 3 | Complete |
+| LAZY-09 | Phase 3 | Complete |
+| LAZY-10 | Phase 3 | Complete |
 | DSL-01 | Phase 4 | Pending |
 | DSL-02 | Phase 4 | Pending |
 | DSL-03 | Phase 4 | Pending |
