@@ -594,3 +594,198 @@ test "sql join alias validation and empty on" {
         .Ok(_) => assert false
     }
 }
+
+test "sql aggregate group by and having" {
+    let q = linq.sql.from<SelOrder>()
+        .select(SelOrder.c().user_id)
+        .select_as(linq.sql.sum(SelOrder.c().total), "total_sum")
+        .select_as(linq.sql.count_all(), "n")
+        .group_by(SelOrder.c().user_id)
+        .having(linq.sql.gt(linq.sql.count_all(), 1u64))
+        .having(linq.sql.gt(linq.sql.sum(SelOrder.c().total), 100.0f64))
+    let (s_sqlite, p_sqlite) = q.build(.Sqlite)?
+    std.test.assert_eq(
+        "group having sqlite sql",
+        s_sqlite,
+        "SELECT \"user_id\", SUM(\"total\") AS \"total_sum\", COUNT(*) AS \"n\" FROM \"orders\" GROUP BY \"user_id\" HAVING (COUNT(*) > ?) AND (SUM(\"total\") > ?)"
+    )
+    std.test.assert_eq("group having sqlite params", p_sqlite, std.slice.to_vec([
+        sql.Val.Int(1i64),
+        sql.Val.Real(100.0)
+    ]))
+    let (s_pg, p_pg) = q.build(.Postgres)?
+    std.test.assert_eq(
+        "group having pg sql",
+        s_pg,
+        "SELECT \"user_id\", SUM(\"total\") AS \"total_sum\", COUNT(*) AS \"n\" FROM \"orders\" GROUP BY \"user_id\" HAVING (COUNT(*) > $1) AND (SUM(\"total\") > $2)"
+    )
+    std.test.assert_eq("group having pg params", p_pg, std.slice.to_vec([
+        sql.Val.Int(1i64),
+        sql.Val.Real(100.0)
+    ]))
+
+    let qa = linq.sql.from<SelOrder>()
+        .select_as(linq.sql.avg(SelOrder.c().total), "a")
+        .group_by(SelOrder.c().user_id)
+    let (sa_sqlite, pa_sqlite) = qa.build(.Sqlite)?
+    std.test.assert_eq("group avg sqlite sql", sa_sqlite, "SELECT AVG(\"total\") AS \"a\" FROM \"orders\" GROUP BY \"user_id\"")
+    std.test.assert_eq("group avg sqlite params", pa_sqlite.len(), 0u64)
+    let (sa_pg, pa_pg) = qa.build(.Postgres)?
+    std.test.assert_eq("group avg pg sql", sa_pg, "SELECT AVG(\"total\") AS \"a\" FROM \"orders\" GROUP BY \"user_id\"")
+    std.test.assert_eq("group avg pg params", pa_pg.len(), 0u64)
+
+    let qg = linq.sql.from<SelOrder>()
+        .select(SelOrder.c().user_id)
+        .group_by(SelOrder.c().user_id)
+        .group_by(SelOrder.c().note)
+    let (sg_sqlite, pg_sqlite) = qg.build(.Sqlite)?
+    std.test.assert_eq("group multiple cols sqlite sql", sg_sqlite, "SELECT \"user_id\" FROM \"orders\" GROUP BY \"user_id\", \"note\"")
+    std.test.assert_eq("group multiple cols sqlite params", pg_sqlite.len(), 0u64)
+    let (sg_pg, pg_pg) = qg.build(.Postgres)?
+    std.test.assert_eq("group multiple cols pg sql", sg_pg, "SELECT \"user_id\" FROM \"orders\" GROUP BY \"user_id\", \"note\"")
+    std.test.assert_eq("group multiple cols pg params", pg_pg.len(), 0u64)
+
+    let qh = linq.sql.from<SelOrder>()
+        .group_by(SelOrder.c().user_id)
+        .having(linq.sql.gt(linq.sql.count_all(), 1u64))
+    let (sh_sqlite, ph_sqlite) = qh.build(.Sqlite)?
+    std.test.assert_eq(
+        "group single having sqlite sql",
+        sh_sqlite,
+        "SELECT \"id\", \"user_id\", \"total\", \"note\" FROM \"orders\" GROUP BY \"user_id\" HAVING COUNT(*) > ?"
+    )
+    std.test.assert_eq("group single having sqlite params", ph_sqlite, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let (sh_pg, ph_pg) = qh.build(.Postgres)?
+    std.test.assert_eq(
+        "group single having pg sql",
+        sh_pg,
+        "SELECT \"id\", \"user_id\", \"total\", \"note\" FROM \"orders\" GROUP BY \"user_id\" HAVING COUNT(*) > $1"
+    )
+    std.test.assert_eq("group single having pg params", ph_pg, std.slice.to_vec([sql.Val.Int(1i64)]))
+
+    let qo = linq.sql.from<SelOrder>()
+        .select(SelOrder.c().user_id)
+        .group_by(SelOrder.c().user_id)
+        .order_by(linq.sql.desc(linq.sql.count_all()))
+    let (so_sqlite, po_sqlite) = qo.build(.Sqlite)?
+    std.test.assert_eq(
+        "group order aggregate sqlite sql",
+        so_sqlite,
+        "SELECT \"user_id\" FROM \"orders\" GROUP BY \"user_id\" ORDER BY COUNT(*) DESC NULLS LAST"
+    )
+    std.test.assert_eq("group order aggregate sqlite params", po_sqlite.len(), 0u64)
+    let (so_pg, po_pg) = qo.build(.Postgres)?
+    std.test.assert_eq(
+        "group order aggregate pg sql",
+        so_pg,
+        "SELECT \"user_id\" FROM \"orders\" GROUP BY \"user_id\" ORDER BY COUNT(*) DESC NULLS LAST"
+    )
+    std.test.assert_eq("group order aggregate pg params", po_pg.len(), 0u64)
+
+    let qe = linq.sql.from<SelOrder>()
+        .select_as(linq.sql.sum(linq.sql.add(SelOrder.c().total, 0.0f64)), "s")
+    let (se_sqlite, pe_sqlite) = qe.build(.Sqlite)?
+    std.test.assert_eq(
+        "aggregate expression sqlite sql",
+        se_sqlite,
+        "SELECT SUM((\"total\" + ?)) AS \"s\" FROM \"orders\""
+    )
+    std.test.assert_eq("aggregate expression sqlite params", pe_sqlite, std.slice.to_vec([sql.Val.Real(0.0)]))
+    let (se_pg, pe_pg) = qe.build(.Postgres)?
+    std.test.assert_eq(
+        "aggregate expression pg sql",
+        se_pg,
+        "SELECT SUM((\"total\" + $1)) AS \"s\" FROM \"orders\""
+    )
+    std.test.assert_eq("aggregate expression pg params", pe_pg, std.slice.to_vec([sql.Val.Real(0.0)]))
+
+    let qempty = linq.sql.from<SelOrder>()
+        .group_by(SelOrder.c().user_id)
+        .having(sql.frag(""))
+    let (s_empty, p_empty) = qempty.build(.Sqlite)?
+    std.test.assert_eq(
+        "group empty having sqlite sql",
+        s_empty,
+        "SELECT \"id\", \"user_id\", \"total\", \"note\" FROM \"orders\" GROUP BY \"user_id\""
+    )
+    std.test.assert_eq("group empty having sqlite params", p_empty.len(), 0u64)
+    let (s_empty_pg, p_empty_pg) = qempty.build(.Postgres)?
+    std.test.assert_eq(
+        "group empty having pg sql",
+        s_empty_pg,
+        "SELECT \"id\", \"user_id\", \"total\", \"note\" FROM \"orders\" GROUP BY \"user_id\""
+    )
+    std.test.assert_eq("group empty having pg params", p_empty_pg.len(), 0u64)
+
+    let qbad = linq.sql.from<SelOrder>()
+        .group_by(SelOrder.c().user_id)
+        .having(sql.ident("bad name"))
+    assert !qbad.to_query().is_ok()
+    let rbad: Result<(str, Vec<sql.Val>), sql.Error> = try qbad.build(.Sqlite)
+    match move rbad {
+        .Err(e) => { std.test.assert_eq("group errored having sqlite err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+    let rbad_pg: Result<(str, Vec<sql.Val>), sql.Error> = try qbad.build(.Postgres)
+    match move rbad_pg {
+        .Err(e) => { std.test.assert_eq("group errored having pg err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+}
+
+test "sql aggregate count helper keeps groups" {
+    let qh = linq.sql.from<SelOrder>()
+        .count()
+        .having(linq.sql.gt(linq.sql.count_all(), 1u64))
+    let (sh_sqlite, ph_sqlite) = qh.build(.Sqlite)?
+    std.test.assert_eq(
+        "count having sqlite sql",
+        sh_sqlite,
+        "SELECT COUNT(*) AS \"count\" FROM \"orders\" HAVING COUNT(*) > ?"
+    )
+    std.test.assert_eq("count having sqlite params", ph_sqlite, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let (sh_pg, ph_pg) = qh.build(.Postgres)?
+    std.test.assert_eq(
+        "count having pg sql",
+        sh_pg,
+        "SELECT COUNT(*) AS \"count\" FROM \"orders\" HAVING COUNT(*) > $1"
+    )
+    std.test.assert_eq("count having pg params", ph_pg, std.slice.to_vec([sql.Val.Int(1i64)]))
+
+    let qg = linq.sql.from<SelOrder>()
+        .group_by(SelOrder.c().user_id)
+        .select(SelOrder.c().user_id)
+        .count()
+    let (sg_sqlite, pg_sqlite) = qg.build(.Sqlite)?
+    std.test.assert_eq(
+        "count keeps group sqlite sql",
+        sg_sqlite,
+        "SELECT COUNT(*) AS \"count\" FROM \"orders\" GROUP BY \"user_id\""
+    )
+    std.test.assert_eq("count keeps group sqlite params", pg_sqlite.len(), 0u64)
+    let (sg_pg, pg_pg) = qg.build(.Postgres)?
+    std.test.assert_eq(
+        "count keeps group pg sql",
+        sg_pg,
+        "SELECT COUNT(*) AS \"count\" FROM \"orders\" GROUP BY \"user_id\""
+    )
+    std.test.assert_eq("count keeps group pg params", pg_pg.len(), 0u64)
+
+    let qw = linq.sql.from<SelOrder>()
+        .where(linq.sql.gt(SelOrder.c().total, 10.0f64))
+        .count()
+    let (sw_sqlite, pw_sqlite) = qw.build(.Sqlite)?
+    std.test.assert_eq(
+        "count keeps where sqlite sql",
+        sw_sqlite,
+        "SELECT COUNT(*) AS \"count\" FROM \"orders\" WHERE \"total\" > ?"
+    )
+    std.test.assert_eq("count keeps where sqlite params", pw_sqlite, std.slice.to_vec([sql.Val.Real(10.0)]))
+    let (sw_pg, pw_pg) = qw.build(.Postgres)?
+    std.test.assert_eq(
+        "count keeps where pg sql",
+        sw_pg,
+        "SELECT COUNT(*) AS \"count\" FROM \"orders\" WHERE \"total\" > $1"
+    )
+    std.test.assert_eq("count keeps where pg params", pw_pg, std.slice.to_vec([sql.Val.Real(10.0)]))
+}
