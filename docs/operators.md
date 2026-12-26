@@ -631,7 +631,7 @@ semantics and SQL `NULL` differences; semantic rules are frozen in
 | `Take` / `Skip` | `limit` / `offset` | `u64` bound parameters; offset-only dialect forms (`LIMIT -1 OFFSET ?` SQLite, `OFFSET $n` PostgreSQL) |
 | `First` | `first()` | sets/overrides `LIMIT 1` as a bound parameter |
 | `Count` | `count()` / `count_all()` / `count(col)` | query helper projects `COUNT(*) AS "count"` and clears distinct/order/limit/offset; aggregates are typed `Expr` values (`COUNT(*)` counts rows, `COUNT(col)` ignores NULLs) |
-| `Sum` / `Average` / `Min` / `Max` | `sum` / `avg` / `min` / `max` | aggregate expressions; ignore NULLs and return SQL NULL on empty/all-NULL input; PostgreSQL `SUM`/`AVG` NUMERIC decoded as `Val.Text` (Phase 6 decode caveat) |
+| `Sum` / `Average` / `Min` / `Max` | `sum` / `avg` / `min` / `max` | aggregate expressions; ignore NULLs and return SQL NULL on empty/all-NULL input; PostgreSQL `SUM`/`AVG` result type follows the argument (`INTEGER` -> `SUM` `BIGINT` (`Val.Int`), `AVG` `NUMERIC` (`Val.Text`); `BIGINT` -> `NUMERIC` (`Val.Text`); `REAL`/`DOUBLE PRECISION` -> `Val.Real`, with `SUM(REAL)` `REAL`, `AVG(REAL)` `DOUBLE PRECISION`); `MIN`/`MAX` preserve argument type (Phase 6 decode caveat) |
 | `Any` | `exists(sub)` | SQL `EXISTS` subquery (correlated via `col_as` outer alias) |
 | `Contains` | `in_list` / `in_subquery` | values bind as parameters; empty `in_list` -> `1 = 0`; `NULL` elements follow 3VL |
 | `Concat` / `Union` | `union` / `union_all` | compound arms; outer tail applies to the whole compound; `UNION ALL` works on both dialects |

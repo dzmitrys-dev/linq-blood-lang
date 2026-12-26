@@ -233,9 +233,21 @@ SQL NULL and empty-set semantics differ from in-memory sequence aggregates:
   empty or all-NULL input, so decode with `Option` where appropriate.
 - SQL requires non-aggregated projected columns to be grouped. The builder
   does not validate this grouping; the database rejects invalid SQL.
-- On PostgreSQL, `SUM` and `AVG` return `NUMERIC`, which `pkg/sql.pg` decodes
-  as `Val.Text`; decoding integer/float aggregate results on PostgreSQL is a
-  Phase 6 caveat.
+- PostgreSQL `SUM` and `AVG` result types depend on the argument column type
+  mapped by `@derive(sql.Table)`, and `pkg/sql.pg` decodes them accordingly
+  (`INT2`/`INT4`/`INT8` → `Val.Int`, `FLOAT4`/`FLOAT8` → `Val.Real`, `NUMERIC`
+  → `Val.Text`):
+  - `i8`/`i16`/`i32`/`u8`/`u16` map to `INTEGER`: `SUM` returns `BIGINT`
+    (`Val.Int`) and `AVG` returns `NUMERIC` (`Val.Text`).
+  - `i64`/`u32`/`u64` map to `BIGINT`: both `SUM` and `AVG` return `NUMERIC`
+    (`Val.Text`).
+  - `f32` maps to `REAL`: `SUM` returns `REAL` (`Val.Real`) and `AVG` returns
+    `DOUBLE PRECISION` (`Val.Real`).
+  - `f64` maps to `DOUBLE PRECISION`: both `SUM` and `AVG` return
+    `DOUBLE PRECISION` (`Val.Real`).
+  `Option<T>` columns use the same underlying type; `MIN`/`MAX` preserve the
+  argument type (`INTEGER`/`BIGINT` → `Val.Int`, `REAL`/`DOUBLE PRECISION` →
+  `Val.Real`). Decoding aggregate results on PostgreSQL is a Phase 6 caveat.
 
 ## Extended SQL
 
