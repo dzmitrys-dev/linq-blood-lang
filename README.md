@@ -2,9 +2,9 @@
 
 LINQ-style query library for Blood 0.0.23: one idiomatic, typed interface for data,
 with a feature-complete eager `Seq<T>` pipeline over native Blood collections, a lazy
-`std.Iter` core, and later phases adding a query DSL and a typed SQL builder.
+`std.Iter` core, a method-chain query DSL, and a later-phase typed SQL builder.
 
-> **Status: pre-alpha (Phase 3).** Form E (the eager `Seq<T>` core) is feature-complete:
+> **Status: pre-alpha (Phase 4).** Form E (the eager `Seq<T>` core) is feature-complete:
 > ordering (`order_by` / `order_by_descending` / `then_by` / `then_by_descending` and the
 > `Ordered<T>` builder), `group_by`, joins (`join` / `group_join`), set operations
 > (`distinct*` / `union*` / `intersect*` / `except*`), partitioning and generation
@@ -12,8 +12,17 @@ with a feature-complete eager `Seq<T>` pipeline over native Blood collections, a
 > (`CountExt<T>`). Form L (the lazy `std.Iter` core) is also in place:
 > `linq.iter.from`, streaming zero-allocation adapters, explicit buffering adapters,
 > policy `_with` forms, owning sources/converters, terminals with inline closures and
-> the Result-item core (`collect_result`, `ok_values`, `err_values`). The method-chain
-> query DSL `linq.query` and SQL builder `linq.sql` forms are later roadmap phases.
+> the Result-item core (`collect_result`, `ok_values`, `err_values`). Form Q (the
+> method-chain query DSL) is now in place: `linq.query` exposes `Query<T>` and
+> `OrderedQuery<T>`, entries `linq.query.from` / `from_vec` / `from_slice` /
+> `from_map` / `from_set` / `from_option` / `from_str` / `from_range` /
+> `from_range_inclusive`, clauses `where` / `select` / `select_many` / `join` /
+> `group_join` / `group_by` / `group_by_into` / `into` / `let_` / `distinct` /
+> `distinct_by`, ordered queries with `order_by` / `order_by_descending` / `then_by` /
+> `then_by_descending`, and terminals `to_vec` / `count` / `count_where` / `any` /
+> `any_where` / `all_where` / `first` / `first_opt` / `first_or_default` / `each` /
+> `aggregate`. Form Q evaluates eagerly immediately with no deferred plan and delegates
+> to the shared eager core. The SQL builder `linq.sql` remains a later roadmap phase.
 
 ## Install
 
@@ -124,15 +133,61 @@ buffering adapters (`chunk`, `distinct`, `reverse`, `order_by`, `group_by`,
 `distinct_by`) are explicit and allocate. See
 [docs/contract.md](docs/contract.md) for the one-shot cursor semantics.
 
+Form Q (Phase 4) — method-chain queries over the eager core:
+
+```blood
+// Immediate chain over a Vec: filtering and projection run at call time.
+let evens = linq.query.from_vec(std.slice.to_vec([1u64, 2, 3, 4]))
+    .where({ x => x % 2 == 0 })
+    .select({ move x => x * 10 })
+    .to_vec() // [20, 40]
+
+// Ordered queries expose then_by for multi-key tie refinement.
+let ordered = linq.query.from_vec(std.slice.to_vec([(1u64, 2u64), (1, 3), (2, 4)]))
+    .order_by({ p => p.0 })
+    .then_by({ p => p.1 })
+    .to_vec() // [(1, 2), (1, 3), (2, 4)]
+
+// let_ preserves the original element alongside a computed value: (T, U) tuples.
+let pairs = linq.query.from_vec(std.slice.to_vec([1u64, 2, 3]))
+    .let_({ x => x * 10 })
+    .to_vec() // [(1, 10), (2, 20), (3, 30)]
+
+// group_by_into applies an inline continuation over the grouped (K, Vec<T>) entries.
+@derive(Copy, Eq, Show)
+struct QRow {
+    pub id: u64,
+    pub k: u64
+}
+let counts = linq.query.from_vec(std.slice.to_vec([
+        QRow { id: 1, k: 2 },
+        QRow { id: 2, k: 1 },
+        QRow { id: 3, k: 2 }
+    ]))
+    .group_by_into({ r => r.k }, { move g =>
+        g.select({ move e => (e.0, e.1.len()) })
+    })
+    .to_vec() // [(2, 2), (1, 1)]
+```
+
+Form Q evaluates eagerly/immediately over `Seq<T>` with no deferred plan and delegates
+to the shared eager operators; `Query<T>` and `OrderedQuery<T>` are move-only,
+single-use wrappers. `let_` is the canonical name (there is no `with` alias), and
+`all_where` is the predicate terminal (there is no predicate-less `all`). See
+[docs/contract.md](docs/contract.md) for the Form Q semantic contract.
+
 ## Documentation
 
 - [docs/contract.md](docs/contract.md) — semantic contract: Form E ownership/move
   rules, empty sequences, ties/ordering/NaN, errors, overflow/numeric policy, untrusted
-  keys, borrowed-slice layer, and the Form L lazy one-shot cursor, streaming vs
-  buffering, policy callbacks and Result-item core.
+  keys, borrowed-slice layer, the Form L lazy one-shot cursor, streaming vs buffering,
+  policy callbacks and Result-item core, and the Form Q query DSL contract (immediate
+  evaluation, delegation, clauses, continuations, ordering metadata drop, terminals,
+  limitations).
 - [docs/operators.md](docs/operators.md) — canonical operator vocabulary (Phase 2 eager
-  surface and Phase 3 Form L `linq.iter` surface), naming rules, C# System.Linq
-  mapping tables (Form E and Form L) and explicit omissions.
+  surface, Phase 3 Form L `linq.iter` surface and Phase 4 Form Q `linq.query`
+  vocabulary), naming rules, C# System.Linq mapping tables (Form E, Form L and Form Q)
+  and explicit omissions.
 
 ## Roadmap
 
@@ -143,12 +198,14 @@ buffering adapters (`chunk`, `distinct`, `reverse`, `order_by`, `group_by`,
 - **Phase 3 (done):** lazy `std.Iter` core (`linq.iter`) — one-shot `Lazy<I, T>` cursor,
   streaming zero-allocation adapters, explicit buffering adapters, policy `_with`
   callbacks, sources/converters, terminals and Result-item core.
-- **Phase 4:** method-chain query DSL (`linq.query`).
+- **Phase 4 (done):** method-chain query DSL (`linq.query`) — `Query<T>` and
+  `OrderedQuery<T>`, entries `linq.query.from` / `from_*`, the full Form Q clause and
+  terminal vocabulary with eager parity to `Seq<T>`.
 - **Phases 5–6:** typed SQL builder and execution over `pkg/sql` (`linq.sql`), SQLite and
   PostgreSQL.
 - **Phase 7:** benchmarks, docs, examples and publish readiness.
 
-Only the query DSL (`linq.query`) and SQL (`linq.sql`) forms remain later phases; see
+Only the SQL (`linq.sql`) form remains a later phase; see
 [docs/operators.md](docs/operators.md) for the explicit omissions.
 
 ## License
