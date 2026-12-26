@@ -27,7 +27,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **EAGER-08**: `then_by` и `then_by_descending` уточняют порядок через ordered-builder тип
 - [x] **EAGER-09**: `reverse` меняет порядок элементов
 - [x] **EAGER-10**: `group_by` возвращает `Map<K, Vec<V>>` в порядке первого появления групп
-- [ ] **EAGER-11**: `to_lookup` возвращает multimap `Map<K, Vec<V>>`; дубликаты ключей дописываются
+- [x] **EAGER-11**: `to_lookup` возвращает multimap `Map<K, Vec<V>>`; дубликаты ключей дописываются
 - [x] **EAGER-12**: `join` (inner join) сопоставляет outer/inner по ключам (`K: Eq + Hash`) с result selector
 - [x] **EAGER-13**: `group_join` отдаёт для каждого outer-элемента `Vec<Inner>` совпадений
 - [x] **EAGER-14**: `zip` объединяет элементы попарно до длины короткой последовательности
@@ -46,12 +46,12 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **EAGER-27**: `single`/`single_opt`: `single` падает при 0 или >1 совпадении; ошибка типизирована
 - [x] **EAGER-28**: `element_at` и `element_at_opt` возвращают элемент по `u64`-индексу
 - [x] **EAGER-29**: `find`, `find_map`, `position` возвращают `Option`
-- [ ] **EAGER-30**: Трейт `linq.Num` (zero/add/division/conversion) реализован для `u8..u64`, `i8..i64`, `f32`, `f64`; `sum` использует `checked_add` и падает `std.Overflow`; `average` возвращает `f64`
+- [x] **EAGER-30**: Трейт `linq.Num` (zero/add/division/conversion) реализован для `u8..u64`, `i8..i64`, `f32`, `f64`; `sum` использует `checked_add` и падает `std.Overflow`; `average` возвращает `f64`
 - [x] **EAGER-31**: `min`, `max`, `min_by`, `max_by`, `aggregate`, `count` (→ `u64`, опциональный предикат) работают с определённой семантикой пустых/ties
-- [ ] **EAGER-32**: `range(start, count)` (семантика C# — count, не end), `repeat(value, count)`, `empty<T>()`
+- [x] **EAGER-32**: `range(start, count)` (семантика C# — count, не end), `repeat(value, count)`, `empty<T>()`
 - [x] **EAGER-33**: `to_vec`, `to_map` (дубликат ключа — ошибка), `to_set`, `to_lookup`, `each`
-- [ ] **EAGER-34**: Fallible eager callbacks (`fails E`) для `select`/`where`/`aggregate`/`each` с пробросом через `?`; базовый `collect_result` для Result-элементов
-- [ ] **EAGER-35**: Free-функции над `[T]` и scalar-only extension trait для неконсьюмящих операций (например `count_where`) без коллизий со std inherent-именами
+- [x] **EAGER-34**: Fallible eager callbacks (`fails E`) для `select`/`where`/`aggregate`/`each` с пробросом через `?`; базовый `collect_result` для Result-элементов
+- [x] **EAGER-35**: Free-функции над `[T]` и scalar-only extension trait для неконсьюмящих операций (например `count_where`) без коллизий со std inherent-именами
 
 ### Lazy Pipeline (`linq.iter.from`)
 
@@ -176,7 +176,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | EAGER-08 | Phase 2 | Complete |
 | EAGER-09 | Phase 2 | Complete |
 | EAGER-10 | Phase 2 | Complete |
-| EAGER-11 | Phase 2 | Pending |
+| EAGER-11 | Phase 2 | Complete |
 | EAGER-12 | Phase 2 | Complete |
 | EAGER-13 | Phase 2 | Complete |
 | EAGER-14 | Phase 2 | Complete |
@@ -195,12 +195,12 @@ Which phases cover which requirements. Updated during roadmap creation.
 | EAGER-27 | Phase 2 | Complete |
 | EAGER-28 | Phase 2 | Complete |
 | EAGER-29 | Phase 1 | Complete |
-| EAGER-30 | Phase 2 | Pending |
+| EAGER-30 | Phase 2 | Complete |
 | EAGER-31 | Phase 1 | Complete |
-| EAGER-32 | Phase 2 | Pending |
+| EAGER-32 | Phase 2 | Complete |
 | EAGER-33 | Phase 1 | Complete |
-| EAGER-34 | Phase 2 | Pending |
-| EAGER-35 | Phase 2 | Pending |
+| EAGER-34 | Phase 2 | Complete |
+| EAGER-35 | Phase 2 | Complete |
 | LAZY-01 | Phase 3 | Pending |
 | LAZY-02 | Phase 3 | Pending |
 | LAZY-03 | Phase 3 | Pending |
