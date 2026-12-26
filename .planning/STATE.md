@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 04
 current_phase_name: Method-Chain Query DSL
 status: executing
-stopped_at: Completed 04-01-PLAN.md
-last_updated: "2026-12-26T19:51:54.744Z"
+stopped_at: Completed 04-02-PLAN.md
+last_updated: "2026-12-26T20:00:26.248Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 03 complete, transitioned to Phase 4
-state_head: 23b6cb00762ea84f0f610c011556d3607c999435
+state_head: bea9d14bd3309275d19096b5cda4ff8f196e4b19
 progress:
   total_phases: 7
   completed_phases: 3
   total_plans: 20
-  completed_plans: 18
+  completed_plans: 19
   percent: 43
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 04 (Method-Chain Query DSL) — READY TO EXECUTE
-Plan: 2 of 3
+Plan: 3 of 3
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 03 complete, transitioned to Phase 4
 Progress: [████░░░░░░] 43%
@@ -75,6 +75,7 @@ Progress: [████░░░░░░] 43%
 | Phase 03 P05 | 3 min (192 s) | 2 tasks | 2 files |
 | Phase 03 P06 | 3 min (206 s) | 2 tasks | 3 files |
 | Phase 04 P01 | 3 min (188 s) | 2 tasks | 3 files |
+| Phase 04 P02 | 4 min (246 s) | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -183,6 +184,13 @@ Recent decisions affecting current work:
 - [Phase 04]: Namespace qualification inside linq.query uses linq.Seq/linq.from_*; namespace consumer compiles qualified linq.query.* calls, typed linq.query.Query<u64>, all eight from_* builders, empty first() try and qc_ local fixtures (D-01, D-09)
 - [Phase 04]: TDD RED evidence recorded semantically for both 04-01 tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02 and 03-01..03-05 precedent
 - [Phase 04]: Shared requirements DSL-01 and DSL-03 (also declared by 04-02/04-03) stayed blocked by ready-ids gate; none marked complete yet, settling on 04-03
+- [Phase 04]: Query.group_by_into uses the single form C signature f: (move Query<(K, Vec<T>)>) -> Query<U> built from q.seq.group_by(key).into_entries() rewrapped via linq.from_vec; no alternate continuation forms and no fallible continuation variant (D-04)
+- [Phase 04]: OrderedQuery<T> wraps only priv ordered: linq.Ordered<T> (no accessor, no Copy); then_by*/order_by* return OrderedQuery while where/select/select_many/join/group_join/distinct/distinct_by/let_ return Query and group_by returns Map (tie metadata dropped); no into/group_by_into on OrderedQuery (D-05)
+- [Phase 04]: Every clause/terminal delegates one-line to public Seq/Ordered methods (q.seq.* / o.ordered.*) with ? on fallible where/select/first/each/aggregate; no access to Seq.items/Ordered.seq/Ordered.groups; linq.* qualified in namespace linq.query (D-03, D-04, D-05, D-08)
+- [Phase 04]: Query.let_ and OrderedQuery.let_ project (T, U) through Seq.select/Ordered.select with an infallible inline closure, no T: Clone bound; let_ is canonical and no with alias exists (D-06)
+- [Phase 04]: TDD RED evidence recorded semantically for both 04-02 tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02 and 03-01..03-05 and 04-01 precedent
+- [Phase 04]: Shared requirement IDs DSL-02 and DSL-03 (also declared by 04-03) stayed blocked by ready-ids gate; none marked complete here, settling on 04-03
+- [Phase 04]: QOrd test fixture derives std.Hash in addition to Copy/Eq/Show/std.Default so OrderedQuery.distinct() (T: Eq + Hash) metadata-drop parity compiles (Rule 3 deviation)
 
 ### Pending Todos
 
@@ -203,6 +211,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T19:51:06.171Z
-Stopped at: Completed 04-01-PLAN.md
+Last session: 2026-12-26T20:00:26.137Z
+Stopped at: Completed 04-02-PLAN.md
 Resume file: None

@@ -105,9 +105,9 @@ Decimal phases appear between their surrounding integers in numeric order.
   2. The clause set `join`, `group_join`, `group_by` + `group_by_into`/`into`, `order_by`/`order_by_descending`/`then_by`/`then_by_descending`, `let_`/`with`, `distinct`/`distinct_by`, and `into` composes and produces the expected results.
   3. Terminals `to_vec`, `count`, `any`, `all`, `first`, `each`, and `aggregate` work, and parity tests show identical results to equivalent `Seq<T>` pipelines.
   4. Documentation states that the DSL evaluates eagerly/immediately over `Seq<T>` (no deferred in-memory plan) and delegates to the shared operators without duplicating implementation.
-**Plans**: 1/3 plans executed
+**Plans**: 2/3 plans executed
 - [x] 04-01-PLAN.md
-- [ ] 04-02-PLAN.md
+- [x] 04-02-PLAN.md
 - [ ] 04-03-PLAN.md
 - [ ] `04-01-PLAN.md` — Tracer `Query<T>` + `linq.query.from`/`from_*` entries, `where`/`select`/`select_many`, Query terminals, fallible propagation and consumer namespace tests
 - [ ] `04-02-PLAN.md` — `join`/`group_join`/`distinct`/`distinct_by`/`let_`, `group_by`/`group_by_into`/`into`, `OrderedQuery<T>` ordering + full ordered delegates
@@ -162,7 +162,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 1. Foundation, Semantics Contract & Eager Core | 5/5 | Complete    | 2026-12-26 |
 | 2. Eager Operator Breadth & Native Sources | 6/6 | Complete    | 2026-12-26 |
 | 3. Lazy `std.Iter` Core | 6/6 | Complete    | 2026-12-26 |
-| 4. Method-Chain Query DSL | 1/3 | In Progress | - |
+| 4. Method-Chain Query DSL | 2/3 | In Progress | - |
 | 5. Typed SQL Builder Core | 0/TBD | Not started | - |
 | 6. SQL Writes, Execution & Transactions | 0/TBD | Not started | - |
 | 7. Quality Gates, Docs & Publish Readiness | 0/TBD | Not started | - |
