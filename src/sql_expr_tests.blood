@@ -1,0 +1,283 @@
+namespace linq
+
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "users")
+pub struct ExprUser {
+    pub id: i64,
+    pub email: str,
+    pub bio: Option<str>,
+    pub age: i64
+}
+
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "orders")
+pub struct ExprOrder {
+    pub id: i64,
+    pub user_id: i64,
+    pub total: f64,
+    pub note: Option<str>
+}
+
+test "sql predicate comparisons" {
+    let (s_eq, p_eq) = linq.sql.eq(ExprUser.c().id, 7i64).build(.Sqlite)?
+    std.test.assert_eq("eq sqlite sql", s_eq, "\"id\" = ?")
+    std.test.assert_eq("eq sqlite params", p_eq, std.slice.to_vec([sql.Val.Int(7i64)]))
+    let (s_eq_pg, p_eq_pg) = linq.sql.eq(ExprUser.c().id, 7i64).build(.Postgres)?
+    std.test.assert_eq("eq pg sql", s_eq_pg, "\"id\" = $1")
+    std.test.assert_eq("eq pg params", p_eq_pg, std.slice.to_vec([sql.Val.Int(7i64)]))
+
+    let (s_ne, p_ne) = linq.sql.ne(ExprUser.c().id, 7i64).build(.Sqlite)?
+    std.test.assert_eq("ne sql", s_ne, "\"id\" <> ?")
+    std.test.assert_eq("ne params", p_ne, std.slice.to_vec([sql.Val.Int(7i64)]))
+    let (s_ne_pg, _) = linq.sql.ne(ExprUser.c().id, 7i64).build(.Postgres)?
+    std.test.assert_eq("ne pg sql", s_ne_pg, "\"id\" <> $1")
+
+    let (s_lt, p_lt) = linq.sql.lt(ExprUser.c().age, 30i64).build(.Sqlite)?
+    std.test.assert_eq("lt sql", s_lt, "\"age\" < ?")
+    std.test.assert_eq("lt params", p_lt, std.slice.to_vec([sql.Val.Int(30i64)]))
+    let (s_le, p_le) = linq.sql.le(ExprUser.c().age, 30i64).build(.Sqlite)?
+    std.test.assert_eq("le sql", s_le, "\"age\" <= ?")
+    std.test.assert_eq("le params", p_le, std.slice.to_vec([sql.Val.Int(30i64)]))
+    let (s_gt, p_gt) = linq.sql.gt(ExprUser.c().age, 18i64).build(.Sqlite)?
+    std.test.assert_eq("gt sql", s_gt, "\"age\" > ?")
+    std.test.assert_eq("gt params", p_gt, std.slice.to_vec([sql.Val.Int(18i64)]))
+    let (s_ge, p_ge) = linq.sql.ge(ExprUser.c().age, 18i64).build(.Sqlite)?
+    std.test.assert_eq("ge sql", s_ge, "\"age\" >= ?")
+    std.test.assert_eq("ge params", p_ge, std.slice.to_vec([sql.Val.Int(18i64)]))
+    let (s_lt_pg, _) = linq.sql.lt(ExprUser.c().age, 30i64).build(.Postgres)?
+    std.test.assert_eq("lt pg sql", s_lt_pg, "\"age\" < $1")
+    let (s_le_pg, _) = linq.sql.le(ExprUser.c().age, 30i64).build(.Postgres)?
+    std.test.assert_eq("le pg sql", s_le_pg, "\"age\" <= $1")
+    let (s_gt_pg, _) = linq.sql.gt(ExprUser.c().age, 18i64).build(.Postgres)?
+    std.test.assert_eq("gt pg sql", s_gt_pg, "\"age\" > $1")
+    let (s_ge_pg, _) = linq.sql.ge(ExprUser.c().age, 18i64).build(.Postgres)?
+    std.test.assert_eq("ge pg sql", s_ge_pg, "\"age\" >= $1")
+
+    let (s_real, p_real) = linq.sql.le(ExprOrder.c().total, 9.5f64).build(.Sqlite)?
+    std.test.assert_eq("le real sql", s_real, "\"total\" <= ?")
+    std.test.assert_eq("le real params", p_real, std.slice.to_vec([sql.Val.Real(9.5)]))
+    let (s_real_pg, p_real_pg) = linq.sql.le(ExprOrder.c().total, 9.5f64).build(.Postgres)?
+    std.test.assert_eq("le real pg sql", s_real_pg, "\"total\" <= $1")
+    std.test.assert_eq("le real pg params", p_real_pg, std.slice.to_vec([sql.Val.Real(9.5)]))
+
+    let (s_cc, p_cc) = linq.sql.eq(ExprUser.c().id, ExprOrder.c().user_id).build(.Sqlite)?
+    std.test.assert_eq("col col sql", s_cc, "\"id\" = \"user_id\"")
+    std.test.assert_eq("col col params", p_cc.len(), 0u64)
+    let (s_cc_pg, p_cc_pg) = linq.sql.eq(ExprUser.c().id, ExprOrder.c().user_id).build(.Postgres)?
+    std.test.assert_eq("col col pg sql", s_cc_pg, "\"id\" = \"user_id\"")
+    std.test.assert_eq("col col pg params", p_cc_pg.len(), 0u64)
+
+    let (s_cc_as, p_cc_as) = linq.sql.eq(
+        linq.sql.col_as(ExprUser.c().id, "u"),
+        linq.sql.col_as(ExprOrder.c().user_id, "o")
+    ).build(.Sqlite)?
+    std.test.assert_eq("col_as eq sql", s_cc_as, "\"u\".\"id\" = \"o\".\"user_id\"")
+    std.test.assert_eq("col_as eq params", p_cc_as.len(), 0u64)
+    let (s_cc_as_pg, _) = linq.sql.eq(
+        linq.sql.col_as(ExprUser.c().id, "u"),
+        linq.sql.col_as(ExprOrder.c().user_id, "o")
+    ).build(.Postgres)?
+    std.test.assert_eq("col_as eq pg sql", s_cc_as_pg, "\"u\".\"id\" = \"o\".\"user_id\"")
+}
+
+test "sql predicate option null 3vl" {
+    let (s_eq_none, p_eq_none) = linq.sql.eq(ExprUser.c().bio, Option<str>.None).build(.Sqlite)?
+    std.test.assert_eq("eq none sql", s_eq_none, "\"bio\" IS NULL")
+    std.test.assert_eq("eq none params", p_eq_none.len(), 0u64)
+    let (s_eq_none_pg, p_eq_none_pg) = linq.sql.eq(ExprUser.c().bio, Option<str>.None).build(.Postgres)?
+    std.test.assert_eq("eq none pg sql", s_eq_none_pg, "\"bio\" IS NULL")
+    std.test.assert_eq("eq none pg params", p_eq_none_pg.len(), 0u64)
+
+    let (s_ne_none, p_ne_none) = linq.sql.ne(ExprUser.c().bio, Option<str>.None).build(.Sqlite)?
+    std.test.assert_eq("ne none sql", s_ne_none, "\"bio\" IS NOT NULL")
+    std.test.assert_eq("ne none params", p_ne_none.len(), 0u64)
+    let (s_ne_none_pg, _) = linq.sql.ne(ExprUser.c().bio, Option<str>.None).build(.Postgres)?
+    std.test.assert_eq("ne none pg sql", s_ne_none_pg, "\"bio\" IS NOT NULL")
+
+    let (s_eq_some, p_eq_some) = linq.sql.eq(ExprUser.c().bio, Option<str>.Some("x")).build(.Sqlite)?
+    std.test.assert_eq("eq some sql", s_eq_some, "\"bio\" = ?")
+    std.test.assert_eq("eq some params", p_eq_some, std.slice.to_vec([sql.Val.Text("x")]))
+    let (s_eq_some_pg, p_eq_some_pg) = linq.sql.eq(ExprUser.c().bio, Option<str>.Some("x")).build(.Postgres)?
+    std.test.assert_eq("eq some pg sql", s_eq_some_pg, "\"bio\" = $1")
+    std.test.assert_eq("eq some pg params", p_eq_some_pg, std.slice.to_vec([sql.Val.Text("x")]))
+
+    let (s_ne_some, p_ne_some) = linq.sql.ne(ExprUser.c().bio, Option<str>.Some("x")).build(.Sqlite)?
+    std.test.assert_eq("ne some sql", s_ne_some, "\"bio\" <> ?")
+    std.test.assert_eq("ne some params", p_ne_some, std.slice.to_vec([sql.Val.Text("x")]))
+
+    let bad_gt: Result<(str, Vec<sql.Val>), sql.Error> = try linq.sql.gt(ExprUser.c().bio, Option<str>.None).build(.Sqlite)
+    match move bad_gt {
+        .Err(e) => { std.test.assert_eq("gt none sqlite err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+    let bad_gt_pg: Result<(str, Vec<sql.Val>), sql.Error> = try linq.sql.gt(ExprUser.c().bio, Option<str>.None).build(.Postgres)
+    match move bad_gt_pg {
+        .Err(e) => { std.test.assert_eq("gt none pg err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+    let bad_between: Result<(str, Vec<sql.Val>), sql.Error> = try linq.sql.between(ExprUser.c().bio, Option<str>.None, Option<str>.Some("z")).build(.Sqlite)
+    match move bad_between {
+        .Err(e) => { std.test.assert_eq("between none err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+    let bad_between_pg: Result<(str, Vec<sql.Val>), sql.Error> = try linq.sql.between(ExprUser.c().bio, Option<str>.None, Option<str>.Some("z")).build(.Postgres)
+    match move bad_between_pg {
+        .Err(e) => { std.test.assert_eq("between none pg err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+}
+
+test "sql predicate like and null" {
+    let (s_like, p_like) = linq.sql.like(ExprUser.c().email, "%a%").build(.Sqlite)?
+    std.test.assert_eq("like sql", s_like, "\"email\" LIKE ?")
+    std.test.assert_eq("like params", p_like, std.slice.to_vec([sql.Val.Text("%a%")]))
+    let (s_like_pg, p_like_pg) = linq.sql.like(ExprUser.c().email, "%a%").build(.Postgres)?
+    std.test.assert_eq("like pg sql", s_like_pg, "\"email\" LIKE $1")
+    std.test.assert_eq("like pg params", p_like_pg, std.slice.to_vec([sql.Val.Text("%a%")]))
+
+    let (s_not_like, p_not_like) = linq.sql.not_like(ExprUser.c().email, "%a%").build(.Sqlite)?
+    std.test.assert_eq("not_like sql", s_not_like, "\"email\" NOT LIKE ?")
+    std.test.assert_eq("not_like params", p_not_like, std.slice.to_vec([sql.Val.Text("%a%")]))
+    let (s_not_like_pg, p_not_like_pg) = linq.sql.not_like(ExprUser.c().email, "%a%").build(.Postgres)?
+    std.test.assert_eq("not_like pg sql", s_not_like_pg, "\"email\" NOT LIKE $1")
+    std.test.assert_eq("not_like pg params", p_not_like_pg, std.slice.to_vec([sql.Val.Text("%a%")]))
+    let (s_not_like_nullable, p_not_like_nullable) = linq.sql.not_like(ExprUser.c().bio, "%a%").build(.Sqlite)?
+    std.test.assert_eq("not_like nullable sql", s_not_like_nullable, "\"bio\" NOT LIKE ?")
+    std.test.assert_eq("not_like nullable params", p_not_like_nullable, std.slice.to_vec([sql.Val.Text("%a%")]))
+
+    let (s_is_null, p_is_null) = linq.sql.is_null(ExprUser.c().bio).build(.Sqlite)?
+    std.test.assert_eq("is_null sql", s_is_null, "\"bio\" IS NULL")
+    std.test.assert_eq("is_null params", p_is_null.len(), 0u64)
+    let (s_is_null_pg, p_is_null_pg) = linq.sql.is_null(ExprUser.c().bio).build(.Postgres)?
+    std.test.assert_eq("is_null pg sql", s_is_null_pg, "\"bio\" IS NULL")
+    std.test.assert_eq("is_null pg params", p_is_null_pg.len(), 0u64)
+
+    let (s_is_not_null, p_is_not_null) = linq.sql.is_not_null(ExprUser.c().email).build(.Sqlite)?
+    std.test.assert_eq("is_not_null sql", s_is_not_null, "\"email\" IS NOT NULL")
+    std.test.assert_eq("is_not_null params", p_is_not_null.len(), 0u64)
+    let (s_is_not_null_pg, p_is_not_null_pg) = linq.sql.is_not_null(ExprUser.c().email).build(.Postgres)?
+    std.test.assert_eq("is_not_null pg sql", s_is_not_null_pg, "\"email\" IS NOT NULL")
+    std.test.assert_eq("is_not_null pg params", p_is_not_null_pg.len(), 0u64)
+}
+
+test "sql predicate in lists and between" {
+    let (s_in, p_in) = linq.sql.in_list(ExprUser.c().id, [1i64, 2i64, 3i64]).build(.Sqlite)?
+    std.test.assert_eq("in sql", s_in, "\"id\" IN (?, ?, ?)")
+    std.test.assert_eq("in params", p_in, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(2i64), sql.Val.Int(3i64)]))
+    let (s_in_pg, p_in_pg) = linq.sql.in_list(ExprUser.c().id, [1i64, 2i64, 3i64]).build(.Postgres)?
+    std.test.assert_eq("in pg sql", s_in_pg, "\"id\" IN ($1, $2, $3)")
+    std.test.assert_eq("in pg params", p_in_pg, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(2i64), sql.Val.Int(3i64)]))
+
+    let (s_not_in, p_not_in) = linq.sql.not_in_list(ExprUser.c().id, [1i64, 2i64]).build(.Sqlite)?
+    std.test.assert_eq("not_in sql", s_not_in, "\"id\" NOT IN (?, ?)")
+    std.test.assert_eq("not_in params", p_not_in, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(2i64)]))
+    let (s_not_in_pg, _) = linq.sql.not_in_list(ExprUser.c().id, [1i64, 2i64]).build(.Postgres)?
+    std.test.assert_eq("not_in pg sql", s_not_in_pg, "\"id\" NOT IN ($1, $2)")
+
+    let empty: [i64] = []
+    let (s_in_empty, p_in_empty) = linq.sql.in_list(ExprUser.c().id, empty).build(.Sqlite)?
+    std.test.assert_eq("in empty sql", s_in_empty, "1 = 0")
+    std.test.assert_eq("in empty params", p_in_empty.len(), 0u64)
+    let (s_in_empty_pg, _) = linq.sql.in_list(ExprUser.c().id, empty).build(.Postgres)?
+    std.test.assert_eq("in empty pg sql", s_in_empty_pg, "1 = 0")
+    let (s_not_in_empty, p_not_in_empty) = linq.sql.not_in_list(ExprUser.c().id, empty).build(.Sqlite)?
+    std.test.assert_eq("not_in empty sql", s_not_in_empty, "1 = 1")
+    std.test.assert_eq("not_in empty params", p_not_in_empty.len(), 0u64)
+    let (s_not_in_empty_pg, _) = linq.sql.not_in_list(ExprUser.c().id, empty).build(.Postgres)?
+    std.test.assert_eq("not_in empty pg sql", s_not_in_empty_pg, "1 = 1")
+
+    let (s_in_null, p_in_null) = linq.sql.in_list(ExprUser.c().bio, [Option<str>.Some("a"), Option<str>.None]).build(.Sqlite)?
+    std.test.assert_eq("in nullable sql", s_in_null, "\"bio\" IN (?, ?)")
+    std.test.assert_eq("in nullable params", p_in_null, std.slice.to_vec([sql.Val.Text("a"), sql.Val.Null]))
+    let (s_in_null_pg, p_in_null_pg) = linq.sql.in_list(ExprUser.c().bio, [Option<str>.Some("a"), Option<str>.None]).build(.Postgres)?
+    std.test.assert_eq("in nullable pg sql", s_in_null_pg, "\"bio\" IN ($1, $2)")
+    std.test.assert_eq("in nullable pg params", p_in_null_pg, std.slice.to_vec([sql.Val.Text("a"), sql.Val.Null]))
+
+    let (s_between, p_between) = linq.sql.between(ExprUser.c().age, 18i64, 30i64).build(.Sqlite)?
+    std.test.assert_eq("between sql", s_between, "\"age\" BETWEEN ? AND ?")
+    std.test.assert_eq("between params", p_between, std.slice.to_vec([sql.Val.Int(18i64), sql.Val.Int(30i64)]))
+    let (s_between_pg, p_between_pg) = linq.sql.between(ExprUser.c().age, 18i64, 30i64).build(.Postgres)?
+    std.test.assert_eq("between pg sql", s_between_pg, "\"age\" BETWEEN $1 AND $2")
+    std.test.assert_eq("between pg params", p_between_pg, std.slice.to_vec([sql.Val.Int(18i64), sql.Val.Int(30i64)]))
+}
+
+test "sql predicate logical and optional filters" {
+    let (s_and, p_and) = linq.sql.and(
+        linq.sql.eq(ExprUser.c().id, 1i64),
+        linq.sql.gt(ExprUser.c().age, 18i64)
+    ).build(.Sqlite)?
+    std.test.assert_eq("and sql", s_and, "(\"id\" = ?) AND (\"age\" > ?)")
+    std.test.assert_eq("and params", p_and, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(18i64)]))
+    let (s_and_pg, p_and_pg) = linq.sql.and(
+        linq.sql.eq(ExprUser.c().id, 1i64),
+        linq.sql.gt(ExprUser.c().age, 18i64)
+    ).build(.Postgres)?
+    std.test.assert_eq("and pg sql", s_and_pg, "(\"id\" = $1) AND (\"age\" > $2)")
+    std.test.assert_eq("and pg params", p_and_pg, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(18i64)]))
+
+    let (s_or, p_or) = linq.sql.or(
+        linq.sql.eq(ExprUser.c().id, 1i64),
+        linq.sql.eq(ExprUser.c().id, 2i64)
+    ).build(.Sqlite)?
+    std.test.assert_eq("or sql", s_or, "(\"id\" = ?) OR (\"id\" = ?)")
+    std.test.assert_eq("or params", p_or, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(2i64)]))
+    let (s_or_pg, _) = linq.sql.or(
+        linq.sql.eq(ExprUser.c().id, 1i64),
+        linq.sql.eq(ExprUser.c().id, 2i64)
+    ).build(.Postgres)?
+    std.test.assert_eq("or pg sql", s_or_pg, "(\"id\" = $1) OR (\"id\" = $2)")
+
+    let (s_not, p_not) = linq.sql.not(linq.sql.eq(ExprUser.c().id, 1i64)).build(.Sqlite)?
+    std.test.assert_eq("not sql", s_not, "NOT (\"id\" = ?)")
+    std.test.assert_eq("not params", p_not, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let (s_not_pg, _) = linq.sql.not(linq.sql.eq(ExprUser.c().id, 1i64)).build(.Postgres)?
+    std.test.assert_eq("not pg sql", s_not_pg, "NOT (\"id\" = $1)")
+    let empty_not = linq.sql.not(sql.frag(""))
+    assert empty_not.is_empty()
+
+    let floor: i64 = 18
+    let (s_opt, p_opt) = linq.sql.opt(Option<i64>.Some(3), { v => linq.sql.gt(ExprUser.c().age, v + floor) }).build(.Sqlite)?
+    std.test.assert_eq("opt some sql", s_opt, "\"age\" > ?")
+    std.test.assert_eq("opt some params", p_opt, std.slice.to_vec([sql.Val.Int(21i64)]))
+    let (s_opt_pg, _) = linq.sql.opt(Option<i64>.Some(3), { v => linq.sql.gt(ExprUser.c().age, v + floor) }).build(.Postgres)?
+    std.test.assert_eq("opt some pg sql", s_opt_pg, "\"age\" > $1")
+    let none_opt = linq.sql.opt(Option<i64>.None, { v => linq.sql.eq(ExprUser.c().age, v) })
+    assert none_opt.is_empty()
+
+    let (s_wif_true, p_wif_true) = linq.sql.where_if(true, linq.sql.eq(ExprUser.c().id, 1i64)).build(.Sqlite)?
+    std.test.assert_eq("where_if true sql", s_wif_true, "\"id\" = ?")
+    std.test.assert_eq("where_if true params", p_wif_true, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let wif_false = linq.sql.where_if(false, linq.sql.eq(ExprUser.c().id, 1i64))
+    assert wif_false.is_empty()
+    let wif_err = linq.sql.where_if(false, sql.ident("bad name"))
+    assert !wif_err.is_ok()
+    let bad_wif: Result<(str, Vec<sql.Val>), sql.Error> = try wif_err.build(.Sqlite)
+    match move bad_wif {
+        .Err(e) => { std.test.assert_eq("where_if false errored err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+}
+
+test "sql predicate injection stays param" {
+    let evil = "x'); DROP TABLE \"users\"; --"
+    let (s_evil, p_evil) = linq.sql.eq(ExprUser.c().email, evil).build(.Sqlite)?
+    std.test.assert_eq("injection sql sqlite", s_evil, "\"email\" = ?")
+    assert !s_evil.contains("DROP")
+    std.test.assert_eq("injection params len", p_evil.len(), 1u64)
+    std.test.assert_eq("injection param sqlite", p_evil, std.slice.to_vec([sql.Val.Text("x'); DROP TABLE \"users\"; --")]))
+    let (s_evil_pg, p_evil_pg) = linq.sql.eq(ExprUser.c().email, evil).build(.Postgres)?
+    std.test.assert_eq("injection sql pg", s_evil_pg, "\"email\" = $1")
+    assert !s_evil_pg.contains("DROP")
+    std.test.assert_eq("injection param pg", p_evil_pg, std.slice.to_vec([sql.Val.Text("x'); DROP TABLE \"users\"; --")]))
+
+    let (s_like_evil, p_like_evil) = linq.sql.like(ExprUser.c().email, "%'; --").build(.Sqlite)?
+    std.test.assert_eq("injection like sql", s_like_evil, "\"email\" LIKE ?")
+    assert !s_like_evil.contains("--")
+    std.test.assert_eq("injection like param", p_like_evil, std.slice.to_vec([sql.Val.Text("%'; --")]))
+
+    let bad_alias: Result<(str, Vec<sql.Val>), sql.Error> = try linq.sql.eq(linq.sql.col_as(ExprUser.c().id, "bad alias"), 1i64).build(.Sqlite)
+    match move bad_alias {
+        .Err(e) => { std.test.assert_eq("bad alias err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+}
