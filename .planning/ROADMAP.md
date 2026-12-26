@@ -124,7 +124,13 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Extended SQL in v1 builds correctly: subqueries (`EXISTS`, `IN (SELECT)`), CTEs (`WITH`), set operations (`UNION`/`INTERSECT`/`EXCEPT`), and scalar expressions (arithmetic, `lower`/`upper`, `coalesce`, `CASE`).
   4. `build(dialect) -> (str, Vec<sql.Val>)` and `to_sql(dialect)` render dialect-correct SQLite and PostgreSQL SQL with `?`/`$1` placeholders, identifier quoting, `DialectCaps` checks, and IN-list bind-limit chunking, with no literal values leaking into SQL text.
   5. Golden SQL tests cover the core query shapes for both `.Sqlite` and `.Postgres` and run through the pure build path with no database.
-**Plans**: TBD
+**Plans**: 6 plans
+- [ ] `05-01-PLAN.md` — Tracer: typed column model, minimal `SelectQ<T>` from/select/where and golden SQLite/PostgreSQL build; full predicate/3VL/Option layer
+- [ ] `05-02-PLAN.md` — Scalar expressions (`add`/`sub`/`mul`/`div`, `lower`/`upper`/`coalesce`), typed aggregates (`count_all`/`count`/`sum`/`avg`/`min`/`max`) and simple/searched CASE builders
+- [ ] `05-03-PLAN.md` — SELECT builder core: aliases/identifier validation, projections/distinct, ordering/nulls, `limit`/`offset`/`first`/`count`, offset-only dialects, `with_prepare`/`to_query_for`, bind-limit gate
+- [ ] `05-04-PLAN.md` — Typed inner/left joins (`join`/`left_join`) and grouping/aggregates (`group_by`/`having`, aggregate projections/ordering, count-with-groups)
+- [ ] `05-05-PLAN.md` — Extended SQL: CTEs, derived sources, `EXISTS`/`IN (SELECT)` subqueries, set operations, compound restrictions/mutator guards and SQLite ALL gates
+- [ ] `05-06-PLAN.md` — SQLite Memory/Recorder/consumer integration tests, Form S docs (`docs/sql-builder.md`, contract/operators) and README + full Phase 5 gate
 
 ### Phase 6: SQL Writes, Execution & Transactions
 **Goal**: Developers can execute the full SQL lifecycle — typed insert/update/delete/upsert with guards and returning, plus `exec`/`query_as`/`query_one`/`query_opt`/`scalar`/`scalar_opt` inside transactions — on SQLite in-memory and PostgreSQL via `pkg/sql`, with all four API forms exposed from the one package.
