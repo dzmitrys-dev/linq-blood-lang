@@ -92,6 +92,39 @@ pub fn InsertQ.set<T, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, value: 
     out
 }
 
+/// Set one typed column with one value per row for a multi-row insert (C# collection insert
+/// analogue): `values: [U]` binds one `sql.Val` parameter per row through `sql.ToVal.to_val`
+/// (row-major order across columns at render time). Every column must carry the same row count
+/// and the list must be non-empty; duplicate columns, row-count mismatch, an empty list, mixing
+/// with `default_values()` and `ToVal` failures record a deferred `sql.Error` (first error wins).
+pub fn InsertQ.set_many<T, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, values: [U]) -> InsertQ<T> {
+    let out: InsertQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    let name: str = sql.Col.name(col)
+    for i in 0u64..out.col_names.len() {
+        if out.col_names[i] == name { return insert_note_err(out, sql.Error.Usage) }
+    }
+    if out.default_values { return insert_note_err(out, sql.Error.Usage) }
+    let n: u64 = values.len()
+    if n == 0u64 { return insert_note_err(out, sql.Error.Usage) }
+    match out.row_count {
+        Option.Some { value: rc } => {
+            if rc != n { return insert_note_err(out, sql.Error.Usage) }
+        },
+        Option.None => { out.row_count = Option.Some { value: n } }
+    }
+    let vals: Vec<sql.Val> = Vec.with_capacity<sql.Val>(n)
+    for i in 0u64..n {
+        match (try sql.ToVal.to_val(values[i])) {
+            Result.Ok { value } => vals.push(value),
+            Result.Err { error } => { return insert_note_err(out, error) }
+        }
+    }
+    out.col_names.push(name)
+    out.cols.push((column_query(col), vals))
+    out
+}
+
 /// Insert one row using only SQL column defaults (`INSERT INTO <table> DEFAULT VALUES`; C#
 /// all-default `Add` analogue). Mixing with `set`/`set_many` records deferred `sql.Error.Usage`;
 /// repeated calls keep the flag.
