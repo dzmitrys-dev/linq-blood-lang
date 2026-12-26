@@ -12,6 +12,7 @@ Give Blood developers one idiomatic, typed LINQ interface for data — from in-m
 
 ### Validated
 
+- ✓ Типизированный SQL-builder над `pkg/sql` (`sql.sqlite`, `sql.pg`) — Phase 5 (Form S build path: typed model, predicates, SELECT/joins/grouping, CTEs/subqueries/set ops/scalar expressions, dialect-aware golden SQL; execution/записи — Phase 6)
 - ✓ Method-chain query DSL (`from(...).where(...).select(...)`) без изменения синтаксиса Blood — Phase 4 (Form Q: Query/OrderedQuery, полные clauses, continuations, parity с eager)
 - ✓ Ленивые адаптеры поверх `std.Iter<T>` и собственных источников/адаптеров — Phase 3 (Form L: streaming/buffering адаптеры, policy traits, converters, Result core, @budget zero-alloc)
 - ✓ Eager/fluent-конвейер над `Vec<T>`, `[T]`, `Map<K,V>`, `Set<T>`, `Option<T>`, `str`, `Range` — Phase 2 (полный Form E: ordering/grouping/joins/set ops/aggregates/Num/fallible callbacks/slice helpers)
@@ -20,7 +21,6 @@ Give Blood developers one idiomatic, typed LINQ interface for data — from in-m
 
 ### Active
 
-- [ ] Типизированный SQL-builder над `pkg/sql` (`sql.sqlite`, `sql.pg`) с генерацией и исполнением SQL
 - [ ] Порт операторов System.Linq с именами в стиле Blood `snake_case` и таблицей соответствия C#-именам
 - [ ] Тесты `blood test` и чистый `blood lint`
 - [ ] Документация и примеры для каждой из четырёх форм API
@@ -89,4 +89,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-26 after Phase 4*
+*Last updated: 2026-12-27 after Phase 5*

@@ -23,7 +23,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-26)
 
 **Core value:** Give Blood developers one idiomatic, typed LINQ interface for data — from in-memory collections to SQL — so `linq` becomes the standard query library of the Blood ecosystem.
-**Current focus:** Phase 5 — Typed SQL Builder Core
+**Current focus:** Phase 6 — SQL Writes, Execution & Transactions
 
 ## Current Position
 
@@ -259,8 +259,6 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Phase 5/6] Research SUMMARY says keep `sql.pg` consumer-supplied (it pulls `.Net/.Fs/.Random` caps), but REQUIREMENTS PKG-01/SQL-12 require test-only `pkg/sql.pg` with golden/live tests — verify caps ceiling and grants against local 0.0.23 `pkg/sql` docs before planning.
-- [Phase 5/6] Re-verify local 0.0.23 `pkg/sql` and `sql.pg` signatures, `DialectCaps`, `sql.Update`/`Patch`/`FieldPatch`, `sql.Recorder`, and `sql.tx*` before planning.
 
 ## Deferred Items
 
