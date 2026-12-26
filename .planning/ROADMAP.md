@@ -33,7 +33,12 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. A `Seq<T>` pipeline of `where`, `filter_map`, `select`, `index`, and `take`/`skip` produces the expected elements in documented order, and `any`/`all` short-circuit.
   4. Element access and scalar terminals behave per the contract: `first*`/`last*` fail `std.NotFound` on empty, `find`/`find_map`/`position` return `Option`, `min`/`max`/`min_by`/`max_by`/`aggregate`/`count` follow documented empty/ties rules, and `to_vec`/`to_map`/`to_set`/`to_lookup`/`each` materialize results.
   5. The naming and semantic contract is documented in the repo: canonical `snake_case` operator vocabulary (one canonical operator per operation, `filter_map` the only addition), the C# mapping table frame, and rules for empty sequences, ties, errors, overflow/NaN, ordering, and ownership/move conventions.
-**Plans**: TBD
+**Plans:** 5 plans
+- [ ] `01-01-PLAN.md` — Walking skeleton: package manifest/lock/lint config, minimal `Seq<T>` pipeline, all 8 source constructors
+- [ ] `01-02-PLAN.md` — Naming/semantics contract docs (`docs/operators.md`, `docs/contract.md`), README skeleton, MIT LICENSE
+- [ ] `01-03-PLAN.md` — Pipeline operators (`filter_map`/`index`/`take`/`skip`) + predicate/count terminals
+- [ ] `01-04-PLAN.md` — Element access/search terminals + ordering/reduction terminals (ties/NaN/aggregate)
+- [ ] `01-05-PLAN.md` — Materializers (`to_map`/`to_set`/`to_lookup`/`each`) + edge coverage + full phase gate
 
 ### Phase 2: Eager Operator Breadth & Native Sources
 **Goal**: Form E is feature-complete: every System.Linq-derived eager operator family works on `Seq<T>` with native Blood sources, tested edge-case semantics, fallible callbacks, and `[T]` helpers.

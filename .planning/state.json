@@ -1,0 +1,48 @@
+{
+  "contract": "1.0.0",
+  "flavor": "core",
+  "milestone": null,
+  "phases": [
+    {
+      "number": "1",
+      "name": "Foundation, Semantics Contract & Eager Core",
+      "status": "pending"
+    },
+    {
+      "number": "2",
+      "name": "Eager Operator Breadth & Native Sources",
+      "status": "pending"
+    },
+    {
+      "number": "3",
+      "name": "Lazy `std.Iter` Core",
+      "status": "pending"
+    },
+    {
+      "number": "4",
+      "name": "Method-Chain Query DSL",
+      "status": "pending"
+    },
+    {
+      "number": "5",
+      "name": "Typed SQL Builder Core",
+      "status": "pending"
+    },
+    {
+      "number": "6",
+      "name": "SQL Writes, Execution & Transactions",
+      "status": "pending"
+    },
+    {
+      "number": "7",
+      "name": "Quality Gates, Docs & Publish Readiness",
+      "status": "pending"
+    }
+  ],
+  "next": {
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 1 of 7 · 0% · executing"
+  },
+  "updated_at": "2026-12-26T14:04:15.095Z"
+}

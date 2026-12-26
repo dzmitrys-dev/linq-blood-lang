@@ -14,7 +14,7 @@
 - **D-02:** `from_str(s: str) -> Seq<std.text.Char>` итерирует `s.chars()` (UTF-8 скаляры/кодовые точки), не байты и не строки; байтовая длина `str` vs количество символов документируется отдельно. — **Reversibility:** costly — смена типа элемента ломает сигнатуры и все использования.
 - **D-03:** `from_map(move m: Map<K, V>) -> Seq<(K, V)>` через `Map.into_entries()`; порядок обхода Map (порядок вставки до `remove`) сохраняется. — **Reversibility:** costly — публичный тип элемента и порядок.
 - **D-04:** `from_range(move r: std.Range) -> Seq<u64>` и `from_range_inclusive(move r: std.InclusiveRange) -> Seq<u64>` (плюс `Seq.from_range` / `Seq.from_range_inclusive`); конструктор `from_range(start, end)` не вводится, чтобы не конфликтовать по смыслу с будущим `range(start, count)` (C# count-семантика, EAGER-32). — **Reversibility:** costly — имена и сигнатуры публичного API.
-- **D-05:** Владение при конструировании: `from_vec`, `from_map` (`into_entries`), `from_option` забирают элементы по move; `from_slice` (клонирует, `T: Clone`), `from_set` (`Set.items()`, `T: Clone`) и `from_str` создают owned-элементы; `from_range*` дают `u64`. Таблица move/clone по каждому источнику фиксируется в семантическом контракте. — **Reversibility:** costly — bounds `T: Clone` и семантика потребления источника являются публичным контрактом.
+- **D-05:** Владение при конструировании: `from_vec`, `from_map` (`into_entries`), `from_option` забирают элементы по move; `from_slice` (клонирует, `T: Clone`), `from_set` (`move s: Set<T>` потребляет контейнер, но элементы клонирует через `Set.items()`, `T: Clone`) и `from_str` создают owned-элементы; `from_range*` дают `u64`. Таблица move/clone по каждому источнику фиксируется в семантическом контракте. — **Reversibility:** costly — bounds `T: Clone` и семантика потребления источника являются публичным контрактом.
 
 #### Ownership `Seq<T>`
 - **D-06:** Все операторы и терминалы `Seq<T>` потребляют получатель: `move s: Seq<T>` → новый `Seq<U>` / `Seq<T>` либо owned-результат. Исходный `Seq` после цепочки недоступен (`use_after_move`); zero-clone; неразрушающие `*_cloned`-варианты в v1 не вводятся. Свободные не потребляющие функции над `[T]` — Phase 2 (EAGER-35). — **Reversibility:** costly — смена конвенции ломает каждый call site и публичный контракт.
@@ -25,9 +25,9 @@
 - **D-09:** Пустая последовательность: `first` / `last` падают `std.NotFound`; `first_opt` / `last_opt` → `None`; `first_or_default` требует явный `T: Default` и возвращает `default(T)` на пустой (EAGER-26; это явный opt-in, `first_or(fallback)` и `last_or_default` в v1 не добавляются); `min` / `max` / `min_by` / `max_by` → `Option<T>` (`None` на пустой, без `fails`); `count()` → 0; `aggregate(seed, f)` → `seed`; `any` / `any_where` → `false`; `all_where` → `true` (вакуумно). — **Reversibility:** costly — публичные return-типы и failure-rows.
 - **D-10:** Tie-breaking для `min_by` / `max_by`: при равных ключах побеждает первый встретившийся элемент (замена только при строго лучшем ключе), как в .NET `MinBy` / `MaxBy`; стабильность фиксируется в контракте и тестах. — **Reversibility:** costly — задокументированное детерминированное поведение и тесты.
 - **D-11:** Единый error-surface для доменных ошибок — публичный негенеричный `enum linq.Error`; в Phase 1 вариант `DuplicateKey` (unit-вариант без payload). `to_map` объявляет `fails linq.Error` при дубликате ключа; в Phase 2 сюда добавляется вариант для `single` (>1 совпадение). `std.NotFound` / `std.Overflow` переиспользуются там, где они уже есть (first/last, sum). — **Reversibility:** costly — публичный тип ошибки, на который будут ссылаться другие формы API.
-- **D-12:** NaN и overflow в семантическом контракте наследуют `std`, без runtime-проверок: ordering/min/max следуют `std.Ord` (NaN — unordered); hash-операции с NaN-ключами (`to_map` / `to_set` / `group_by` / `distinct`) документируются как несогласованное ограничение (NaN != NaN, lookup не находит); `sum` — `checked_add` + `fails std.Overflow` (EAGER-30, Phase 2); `aggregate` — ответственность пользовательского колбэка; обычная арифметика Blood — checked/trap. — **Reversibility:** reversible — политика документационная и может быть ужесточена позже без миграции.
+- **D-12:** NaN и overflow в семантическом контракте наследуют `std`, без linq-специфичных runtime-проверок: ordering/min/max следуют `std.Ord` (NaN — unordered; реализация может использовать `std.num.min/max` и `std.Ord.unordered` + `cmp`); hash-операции с NaN-ключами (`to_map` / `to_set` / `group_by` / `distinct`) документируются как несогласованное ограничение (NaN != NaN, lookup не находит); `sum` — `checked_add` + `fails std.Overflow` (EAGER-30, Phase 2); `aggregate` — ответственность пользовательского колбэка; обычная арифметика Blood — checked/trap. — **Reversibility:** reversible — политика документационная и может быть ужесточена позже без миграции.
 - **D-13:** `aggregate(move s: Seq<T>, init: A, f: (move A, move T) -> A) -> A` — левая свёртка в порядке элементов; пустая последовательность возвращает `init`. Result-projector и вариант без seed не вводятся (роль projector'а играет `.select(...)` после aggregate; C#-таблица это поясняет). — **Reversibility:** costly — сигнатура публичного терминала.
-- **D-14:** `to_map(move s, key: (move T) -> K, val: (move T) -> V) fails linq.Error` (дубликат ключа → `linq.Error.DuplicateKey`) и `to_lookup(move s, key: (move T) -> K, val: (move T) -> V) -> Map<K, Vec<V>>` (дубликаты дописываются в порядке встречи). Варианты только с key-selector или только с парами не вводятся; для `Seq<(K, V)>` селекторы извлекают `p.0` / `p.1`. — **Reversibility:** costly — сигнатуры материализации.
+- **D-14:** `to_map(move s, key: T -> K, val: (move T) -> V) fails linq.Error` (дубликат ключа → `linq.Error.DuplicateKey`) и `to_lookup(move s, key: T -> K, val: (move T) -> V) -> Map<K, Vec<V>>` (дубликаты дописываются в порядке встречи). Уточнение по результатам Blood 0.0.23 probe: key-selector читает `T` по заимствованию (иначе `use_after_move`), value-selector забирает `T` по move (zero-clone, без `T: Clone`); ключ вычисляется первым, проверка дубликата — до вычисления value. Варианты только с key-selector или только с парами не вводятся; для `Seq<(K, V)>` селекторы извлекают `p.0` / `p.1`. — **Reversibility:** costly — сигнатуры материализации.
 
 #### Имена предикатных форм
 - **D-15:** Предикатные варианты получают суффикс `_where`: `any()` (проверка непустоты, short-circuit на первом элементе) / `any_where(pred)`; `all_where(pred)`; `count() -> u64` / `count_where(pred) -> u64`. То же правило распространяется на будущие предикатные варианты, включая `[T]`-слой (`count_where`, EAGER-35). — **Reversibility:** costly — замороженный naming-контракт.
@@ -671,34 +671,34 @@ test "consumer uses linq public api" {
 
 **If this table is empty:** not applicable; 5 assumed choices above need planner/contract confirmation or are explicitly low-risk discretion.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **D-14 `to_map`/`to_lookup` signature refinement**
+1. **D-14 `to_map`/`to_lookup` signature refinement** — RESOLVED: refined D-14 records key selector `T -> K` (borrow, evaluated first) and value selector `(move T) -> V`, with the duplicate check before value evaluation; plans 01-02 (docs/contract.md, docs/operators.md) and 01-05 (to_map/to_lookup implementation and tests) encode it.
    - What we know: literal `key: (move T) -> K, val: (move T) -> V` fails `use_after_move`; `key: T -> K, val: (move T) -> V` compiles, is zero-clone, and passes duplicate-key/lookup tests.
    - What's unclear: none technically; only whether planner records the refinement in CONTEXT-derived docs as a formal D-14 amendment.
    - Recommendation: record in `docs/contract.md` + `docs/operators.md`: key selector borrows `T`, value selector consumes `T`, key evaluated first; duplicate fails `linq.Error.DuplicateKey` before value evaluation. No user confirmation needed beyond accepting this RESEARCH clarification.
 
-2. **NaN policy wording vs implementation**
+2. **NaN policy wording vs implementation** — RESOLVED: D-12 was refined to allow `std.num.min/max` and `std.Ord.unordered` + `cmp`; plan 01-04 implements those and adds NaN/tie edge tests in `src/edge_tests.blood`.
    - What we know: `std.num.min/max` skip NaN; `std.Ord.unordered(NaN)` true; `std.Ord.cmp(NaN, 1.0)=Greater`; `<` with NaN false both ways; probe implements skip-NaN + ties-first.
    - What's unclear: whether "без runtime-проверок" in D-12 forbids calling `std.Ord.unordered` inside `min_by`/`max_by` (we view it as using std trait, not custom validation) or wants plain `<`.
    - Recommendation: keep `std.num.min/max` for `min`/`max` and `Ord.unordered`+`cmp` for `min_by`/`max_by`; document "NaN/unordered keys lose to ordered keys; ties first"; add tests for `NaN` first/second/all-NaN.
 
-3. **`from_set` ownership parameter**
+3. **`from_set` ownership parameter** — RESOLVED: refined D-05 fixes `from_set(move s: Set<T>)` consuming the Set and cloning items via `Set.items()` (`T: std.Clone + std.Eq + std.Hash`); plan 01-01 implements it and plan 01-02 documents it.
    - What we know: both `move s: Set<T>` and borrowed `s: Set<T>` compile; `Set.items()` clones either way; Set order is insertion order while no remove (verified).
    - What's unclear: D-05 groups `from_set` with clone-producing constructors but says owned container sources move (`from_vec`/`from_map`/`from_option`).
    - Recommendation: use `move s: Set<T>` for consistent owned-collection consumption; document in constructor ownership table. If user prefers preserving Set reuse, switch to `s: Set<T>` and update call sites/tests.
 
-4. **`from_str` `Char` ergonomics / trait limitation**
+4. **`from_str` `Char` ergonomics / trait limitation** — RESOLVED: documented as a Phase 1 limitation in `docs/contract.md` (plan 01-02); tests use `==`, `std.text.from_scalar(c)` and `.to_u64()`; no `Char` newtype or byte-source variant is added (D-02 locked).
    - What we know: `from_str` returns `Seq<std.text.Char>`; `s.len()` is bytes; `.chars()` scalars; `Char` supports `==` and `.to_u64()`/`std.text.from_scalar(c)`, but `std.Eq` trait impl is absent (`assert_eq` on `Vec<Char>` fails).
    - What's unclear: whether users expect `Char` in hash keys/maps in v1; `to_map` with Char keys would fail generic `Eq+Hash` bound.
    - Recommendation: document limitation and test/example conversion patterns; do not add a `Char` newtype or byte-source variant in Phase 1 (D-02 locked).
 
-5. **Docs language and exact file layout**
+5. **Docs language and exact file layout** — RESOLVED: English `docs/contract.md`, `docs/operators.md`, `README.md` skeleton and MIT `LICENSE` are planned in 01-02, matching the Recommended Project Structure above.
    - What we know: discretion granted; existing research/STACK docs are English, CONTEXT is Russian; public package targets Blood community/HOL.
    - What's unclear: preferred docs language/file names beyond suggested `docs/contract.md`, `docs/operators.md`.
    - Recommendation: English docs, suggested paths; include `README.md` skeleton with install/dep/grant lines and links; include C# mapping table frame now (full QUAL-01 table Phase 7).
 
-6. **Optional `pkg/verify` smoke test now?**
+6. **Optional `pkg/verify` smoke test now?** — RESOLVED: omitted from Phase 1; `pkg/verify` stays a locked test dependency only (PKG-01), and property tests are deferred to Phases 2/3.
    - What we know: `pkg/verify` test dep locks/verifies; Phase 1 requirements do not require property tests; Phase 2/3 will use it.
    - What's unclear: whether including one small `verify.property` test in Phase 1 strengthens PKG-01 evidence or is scope creep.
    - Recommendation: optional; if included, test a simple law (e.g., `skip(a).take(b).to_vec()` length equals `min(b, len - min(a,len))` or `filter_map` conservation). Not blocking.
