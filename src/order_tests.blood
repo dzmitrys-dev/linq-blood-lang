@@ -422,7 +422,8 @@ test "ordered delegates terminals" {
         from_vec(orows()).order_by { r => r.a }.aggregate(0u64, { move acc, move r => acc + r.id }),
         15
     )
-    assert from_vec(orows()).order_by { r => r.a }.contains(ORow { id: 1, a: 2, b: 2 })
+    assert from_vec(orows()).order_by { r => r.a }.contains(ORow { id: 1, a: 2, b: 1 })
+    assert !from_vec(orows()).order_by { r => r.a }.contains(ORow { id: 1, a: 2, b: 2 })
 
     assert from_vec(orows()).order_by { r => r.a }.any()
     std.test.assert_eq(
@@ -501,7 +502,7 @@ test "ordered delegates terminals" {
 }
 
 test "ordered delegated failures propagate" {
-    let dup = try from_vec(orows()).order_by { r => r.id }.to_map({ r => 0u64 }, { move r => r.id })
+    let dup = try from_vec(orows()).order_by { r => r.id }.to_map({ _r => 0u64 }, { move r => r.id })
     match move dup {
         .Err(e) => { assert e == Error.DuplicateKey }
         .Ok(_) => assert false

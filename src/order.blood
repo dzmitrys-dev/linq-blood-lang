@@ -339,3 +339,180 @@ pub fn Ordered.order_by<T, K: std.Ord>(move o: Ordered<T>, key: T -> K) -> Order
 pub fn Ordered.order_by_descending<T, K: std.Ord>(move o: Ordered<T>, key: T -> K) -> Ordered<T> {
     o.seq.order_by_descending(key)
 }
+
+/// True when the ordered sequence has at least one element (C# `Any()`); evaluates the
+/// inner `Seq` in its current order.
+pub fn Ordered.any<T>(move o: Ordered<T>) -> bool {
+    o.seq.any()
+}
+
+/// True when any element satisfies the predicate (C# `Any(predicate)`), short-circuiting
+/// on the first match.
+pub fn Ordered.any_where<T>(move o: Ordered<T>, keep: T -> bool) -> bool {
+    o.seq.any_where(keep)
+}
+
+/// True when every element satisfies the predicate (C# `All(predicate)`), short-circuiting
+/// on the first mismatch and vacuously true on empty.
+pub fn Ordered.all_where<T>(move o: Ordered<T>, keep: T -> bool) -> bool {
+    o.seq.all_where(keep)
+}
+
+/// Number of elements as `u64` (C# `Count()`).
+pub fn Ordered.count<T>(move o: Ordered<T>) -> u64 {
+    o.seq.count()
+}
+
+/// Number of elements satisfying the predicate as `u64` (C# `Count(predicate)`).
+pub fn Ordered.count_where<T>(move o: Ordered<T>, keep: T -> bool) -> u64 {
+    o.seq.count_where(keep)
+}
+
+/// First element in the current order (C# `First()`); fails `std.NotFound` when empty.
+pub fn Ordered.first<T>(move o: Ordered<T>) -> T fails { std.NotFound } {
+    o.seq.first()?
+}
+
+/// First element as `.Some`, or `.None` when empty (C# `FirstOrDefault()` without a value).
+pub fn Ordered.first_opt<T>(move o: Ordered<T>) -> Option<T> {
+    o.seq.first_opt()
+}
+
+/// First element in the current order, or `T.default()` when empty (C# `FirstOrDefault()`
+/// with the explicit `T: std.Default` opt-in).
+pub fn Ordered.first_or_default<T: std.Default>(move o: Ordered<T>) -> T {
+    o.seq.first_or_default()
+}
+
+/// Last element in the current order (C# `Last()`); fails `std.NotFound` when empty.
+pub fn Ordered.last<T>(move o: Ordered<T>) -> T fails { std.NotFound } {
+    o.seq.last()?
+}
+
+/// Last element as `.Some`, or `.None` when empty (C# `LastOrDefault()` without a value).
+pub fn Ordered.last_opt<T>(move o: Ordered<T>) -> Option<T> {
+    o.seq.last_opt()
+}
+
+/// First element satisfying the predicate as `.Some`, or `.None` when none matches
+/// (C# `First(predicate)` as an `Option`).
+pub fn Ordered.find<T>(move o: Ordered<T>, keep: T -> bool) -> Option<T> {
+    o.seq.find(keep)
+}
+
+/// First `.Some` value produced by the consuming callback (C# `Select` + `First` chain).
+pub fn Ordered.find_map<T, U>(move o: Ordered<T>, f: (move T) -> Option<U>) -> Option<U> {
+    o.seq.find_map(f)
+}
+
+/// 0-based index of the first element satisfying the predicate as `.Some` (C# `Select` +
+/// `First` index lookup), or `.None` when none matches.
+pub fn Ordered.position<T>(move o: Ordered<T>, keep: T -> bool) -> Option<u64> {
+    o.seq.position(keep)
+}
+
+/// Smallest element by `std.Ord` as `.Some`, or `.None` when empty (C# `Min()`).
+pub fn Ordered.min<T: std.Ord>(move o: Ordered<T>) -> Option<T> {
+    o.seq.min()
+}
+
+/// Largest element by `std.Ord` as `.Some`, or `.None` when empty (C# `Max()`).
+pub fn Ordered.max<T: std.Ord>(move o: Ordered<T>) -> Option<T> {
+    o.seq.max()
+}
+
+/// Element with the smallest key from a borrowing key selector (C# `MinBy`), first tie wins.
+pub fn Ordered.min_by<T, K: std.Ord>(move o: Ordered<T>, key: T -> K) -> Option<T> {
+    o.seq.min_by(key)
+}
+
+/// Element with the largest key from a borrowing key selector (C# `MaxBy`), first tie wins.
+pub fn Ordered.max_by<T, K: std.Ord>(move o: Ordered<T>, key: T -> K) -> Option<T> {
+    o.seq.max_by(key)
+}
+
+/// Left fold in the current order (C# `Aggregate`); the callback may fail (`fails E`)
+/// and the first failure propagates via `?`.
+pub fn Ordered.aggregate<T, A>(move o: Ordered<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
+    o.seq.aggregate(move init, f)?
+}
+
+/// Move the ordered elements out as an owned `Vec<T>` (C# `ToList()`).
+pub fn Ordered.to_vec<T>(move o: Ordered<T>) -> Vec<T> {
+    o.seq.to_vec()
+}
+
+/// Materialize a `Map` from a borrowing key selector and a consuming value selector
+/// (C# `ToDictionary`); a duplicate key fails `Error.DuplicateKey` via `?`.
+pub fn Ordered.to_map<T, K: std.Eq + std.Hash, V>(move o: Ordered<T>, key: T -> K, val: (move T) -> V) -> Map<K, V> fails { Error } {
+    o.seq.to_map(key, val)?
+}
+
+/// Collect unique elements into a `Set` (C# `ToHashSet`), preserving first occurrence.
+pub fn Ordered.to_set<T: std.Eq + std.Hash>(move o: Ordered<T>) -> Set<T> {
+    o.seq.to_set()
+}
+
+/// Materialize a multimap `Map<K, Vec<V>>` (C# `ToLookup`), appending duplicate keys in
+/// encounter order.
+pub fn Ordered.to_lookup<T, K: std.Eq + std.Hash, V>(move o: Ordered<T>, key: T -> K, val: (move T) -> V) -> Map<K, Vec<V>> {
+    o.seq.to_lookup(key, val)
+}
+
+/// Visit every element in the current order with a consuming callback (C# `ForEach` /
+/// `foreach`); the callback may fail (`fails E`) and the first failure propagates via `?`.
+pub fn Ordered.each<T>(move o: Ordered<T>, f: (move T) -> () fails E) fails E {
+    o.seq.each(f)?
+}
+
+/// True when any element equals `value` under `std.Eq` (C# `Contains`).
+pub fn Ordered.contains<T: std.Eq>(move o: Ordered<T>, value: T) -> bool {
+    o.seq.contains(value)
+}
+
+/// True when both sequences have the same length and equal elements in the same order
+/// (C# `SequenceEqual`), comparing the ordered sequence as-is.
+pub fn Ordered.sequence_equal<T: std.Eq>(move o: Ordered<T>, move other: Seq<T>) -> bool {
+    o.seq.sequence_equal(move other)
+}
+
+/// Exactly one element (C# `Single()`); fails `std.NotFound` when empty and
+/// `Error.MultipleMatches` when more than one element exists, propagating via `?`.
+pub fn Ordered.single<T>(move o: Ordered<T>) -> T fails { std.NotFound, Error } {
+    o.seq.single()?
+}
+
+/// Exactly one element as `.Some`, or `.None` when empty (C# `SingleOrDefault()`);
+/// fails `Error.MultipleMatches` when more than one element exists via `?`.
+pub fn Ordered.single_opt<T>(move o: Ordered<T>) -> Option<T> fails { Error } {
+    o.seq.single_opt()?
+}
+
+/// Element at the 0-based `u64` index (C# `ElementAt`); fails `std.NotFound` when out of
+/// range via `?`.
+pub fn Ordered.element_at<T>(move o: Ordered<T>, index: u64) -> T fails { std.NotFound } {
+    o.seq.element_at(index)?
+}
+
+/// Element at the 0-based `u64` index as `.Some`, or `.None` when out of range
+/// (C# `ElementAtOrDefault`); never traps.
+pub fn Ordered.element_at_opt<T>(move o: Ordered<T>, index: u64) -> Option<T> {
+    o.seq.element_at_opt(index)
+}
+
+/// Sum all elements with `Num.checked_add` (C# `Sum()`); integer overflow fails
+/// `std.Overflow` via `?` and an empty sequence returns `Num.zero()`.
+pub fn Ordered.sum<T: Num>(move o: Ordered<T>) -> T fails { std.Overflow } {
+    o.seq.sum()?
+}
+
+/// Arithmetic average in `f64` (C# `Average()`); fails `std.NotFound` on empty via `?`.
+pub fn Ordered.average<T: Num>(move o: Ordered<T>) -> f64 fails { std.NotFound } {
+    o.seq.average()?
+}
+
+/// Collect a sequence of `Result` items into `Result<Vec<T>, E>`, stopping at the first
+/// `.Err(e)`; the ordered counterpart of `Seq.collect_result`.
+pub fn Ordered.collect_result<T, E>(move o: Ordered<Result<T, E>>) -> Result<Vec<T>, E> {
+    o.seq.collect_result()
+}
