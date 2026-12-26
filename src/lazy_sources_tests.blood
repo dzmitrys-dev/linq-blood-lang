@@ -59,11 +59,25 @@ test "lazy sources std iterators and text" {
     }
     std.test.assert_eq("concrete for chars", seen, char_texts(["a", "b"]))
 
-    std.test.assert_eq("from_chars", linq.iter.from_chars("ab".chars()).to_vec().len(), 2)
+    let from_chars_values = linq.iter.from_chars("a😀".chars())
+        .select({ move c => std.text.from_scalar(c) })
+        .to_vec()
+    std.test.assert_eq("from_chars values", from_chars_values, char_texts(["a", "😀"]))
     let ci = linq.iter.from_char_indices("ab".char_indices()).to_vec()
     std.test.assert_eq("from_char_indices len", ci.len(), 2)
     std.test.assert_eq("from_char_indices off0", ci[0].0, 0)
     std.test.assert_eq("from_char_indices off1", ci[1].0, 1)
+
+    let mb_text = "a😀б"
+    let mb_ci = linq.iter.from_char_indices(mb_text.char_indices()).to_vec()
+    std.test.assert_eq("from_char_indices mb len", mb_ci.len(), 3)
+    std.test.assert_eq("from_char_indices mb off0", mb_ci[0].0, 0)
+    std.test.assert_eq("from_char_indices mb off1", mb_ci[1].0, 1)
+    std.test.assert_eq("from_char_indices mb off2", mb_ci[2].0, 5)
+    let mb_ci_values = linq.iter.from_char_indices(mb_text.char_indices())
+        .select({ move p => std.text.from_scalar(p.1) })
+        .to_vec()
+    std.test.assert_eq("from_char_indices mb values", mb_ci_values, char_texts(["a", "😀", "б"]))
 
     let text = "a😀б"
     std.test.assert_eq("from_str scalar count", linq.iter.from_str(text).to_vec().len(), 3)

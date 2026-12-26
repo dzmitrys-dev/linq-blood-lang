@@ -52,6 +52,15 @@ test "lazy result items ok err collect_result" {
     let err_vals = linq.iter.from_vec(err_stream).err_values().to_vec()
     std.test.assert_eq("err_values", err_vals, sorted_u64([8, 9]))
 
+    let empty_ok: Vec<Result<u64, u64>> = []
+    assert linq.iter.from_vec(move empty_ok).ok_values().to_vec().len() == 0
+    let empty_err: Vec<Result<u64, u64>> = []
+    assert linq.iter.from_vec(move empty_err).err_values().to_vec().len() == 0
+    let all_err: Vec<Result<u64, u64>> = [.Err(8), .Err(9)]
+    assert linq.iter.from_vec(move all_err).ok_values().to_vec().len() == 0
+    let all_ok: Vec<Result<u64, u64>> = [.Ok(1), .Ok(2)]
+    assert linq.iter.from_vec(move all_ok).err_values().to_vec().len() == 0
+
     let filter_items: Vec<Result<u64, u64>> = [.Ok(1), .Err(7), .Ok(3)]
     let via_filter_map = linq.iter.from_vec(filter_items)
         .filter_map({ move r => r.ok() })

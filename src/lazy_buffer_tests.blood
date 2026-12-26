@@ -118,6 +118,35 @@ test "lazy group_by and distinct_by" {
     std.test.assert_eq("distinct_by", db, sorted_u64([1, 2]))
     let dbw = linq.iter.from_vec(sorted_u64([1, 2, 3, 4, 5])).distinct_by_with(LazyModKey { m: 2u64 }).to_vec()
     std.test.assert_eq("distinct_by_with", dbw, sorted_u64([1, 2]))
+
+    let empty_order = linq.iter.from(0..0).order_by({ x => x }).to_vec()
+    assert empty_order.len() == 0
+    std.test.assert_eq("order_by single edge", linq.iter.from(0..1).order_by({ x => x }).to_vec(), sorted_u64([0]))
+    let empty_group = linq.iter.from(0..0).group_by({ x => x }).to_vec()
+    assert empty_group.len() == 0
+    let single_group = linq.iter.from(0..1).group_by({ x => x }).to_vec()
+    assert single_group.len() == 1
+    std.test.assert_eq("group_by single key", single_group[0].0, 0)
+    std.test.assert_eq("group_by single bucket", single_group[0].1, sorted_u64([0]))
+    let empty_db = linq.iter.from(0..0).distinct_by({ x => x }).to_vec()
+    assert empty_db.len() == 0
+    std.test.assert_eq("distinct_by single edge", linq.iter.from(0..1).distinct_by({ x => x }).to_vec(), sorted_u64([0]))
+}
+
+test "lazy buffering empty and single edges" {
+    let empty_chunks = linq.iter.from(0..0).chunk(2).to_vec()
+    assert empty_chunks.len() == 0
+    let single_chunks = linq.iter.from(0..1).chunk(2).to_vec()
+    assert single_chunks.len() == 1
+    std.test.assert_eq("chunk single edge", single_chunks[0], sorted_u64([0]))
+
+    let empty_distinct = linq.iter.from(0..0).distinct().to_vec()
+    assert empty_distinct.len() == 0
+    std.test.assert_eq("distinct single edge", linq.iter.from(0..1).distinct().to_vec(), sorted_u64([0]))
+
+    let empty_reverse = linq.iter.from(0..0).reverse().to_vec()
+    assert empty_reverse.len() == 0
+    std.test.assert_eq("reverse single edge", linq.iter.from(0..1).reverse().to_vec(), sorted_u64([0]))
 }
 
 test "lazy buffering allocates" {

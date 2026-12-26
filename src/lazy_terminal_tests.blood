@@ -172,9 +172,48 @@ test "lazy min max min_by max_by" {
     }
 
     let nan_items: Vec<f64> = [std.f64.NAN, 2.0, 1.0]
-    let mn_nan = linq.iter.from_vec(move nan_items).min()
+    let mn_nan = linq.iter.from_vec(nan_items.clone()).min()
     match move mn_nan {
         .Some(v) => { std.test.assert_eq("min nan", v, 1.0) }
+        .None => assert false
+    }
+    let mx_nan = linq.iter.from_vec(move nan_items).max()
+    match move mx_nan {
+        .Some(v) => { std.test.assert_eq("max nan", v, 2.0) }
+        .None => assert false
+    }
+    let fkeys = std.slice.to_vec([
+        FKey { id: 1, key: std.f64.NAN },
+        FKey { id: 2, key: 2.0 },
+        FKey { id: 3, key: 1.0 }
+    ])
+    let mn_by_nan = linq.iter.from_vec(move fkeys).min_by({ k => k.key })
+    match move mn_by_nan {
+        .Some(v) => { std.test.assert_eq("min_by nan", v.id, 3) }
+        .None => assert false
+    }
+    let fkeys2 = std.slice.to_vec([
+        FKey { id: 1, key: std.f64.NAN },
+        FKey { id: 2, key: 2.0 },
+        FKey { id: 3, key: 1.0 }
+    ])
+    let mx_by_nan = linq.iter.from_vec(move fkeys2).max_by({ k => k.key })
+    match move mx_by_nan {
+        .Some(v) => { std.test.assert_eq("max_by nan", v.id, 2) }
+        .None => assert false
+    }
+    let all_nan = std.slice.to_vec([
+        FKey { id: 1, key: std.f64.NAN },
+        FKey { id: 2, key: std.f64.NAN }
+    ])
+    let mn_all_nan = linq.iter.from_vec(all_nan.clone()).min_by({ k => k.key })
+    match move mn_all_nan {
+        .Some(v) => { std.test.assert_eq("min_by all nan first", v.id, 1) }
+        .None => assert false
+    }
+    let mx_all_nan = linq.iter.from_vec(all_nan).max_by({ k => k.key })
+    match move mx_all_nan {
+        .Some(v) => { std.test.assert_eq("max_by all nan first", v.id, 1) }
         .None => assert false
     }
 }
