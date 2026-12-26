@@ -147,3 +147,83 @@ test "group_join empty bucket and inner order" {
     std.test.assert_eq("group_join second inner 0", seconds[0], (1u64, 12u64))
     std.test.assert_eq("group_join second inner 2", seconds[2], (3u64, 12u64))
 }
+
+test "group_by non copy str keys and buckets" {
+    let g = from_vec(char_texts(["a", "bb", "a", "ccc", "bb"]))
+        .group_by { w => w.clone() }
+    std.test.assert_eq("str group len", g.len(), 3)
+    let keys = std.slice.to_vec(g.keys_view())
+    std.test.assert_eq("str group key order", keys, char_texts(["a", "bb", "ccc"]))
+    if g.get_view("a") is .Some(bucket) {
+        std.test.assert_eq("str group a len", bucket.len(), 2)
+        std.test.assert_eq("str group a 0", bucket[0].clone(), "a")
+        std.test.assert_eq("str group a 1", bucket[1].clone(), "a")
+    } else {
+        assert false
+    }
+    if g.get_view("bb") is .Some(bucket) {
+        std.test.assert_eq("str group bb len", bucket.len(), 2)
+        std.test.assert_eq("str group bb 0", bucket[0].clone(), "bb")
+        std.test.assert_eq("str group bb 1", bucket[1].clone(), "bb")
+    } else {
+        assert false
+    }
+    if g.get_view("ccc") is .Some(bucket) {
+        std.test.assert_eq("str group ccc len", bucket.len(), 1)
+        std.test.assert_eq("str group ccc 0", bucket[0].clone(), "ccc")
+    } else {
+        assert false
+    }
+}
+
+test "join non copy str keys and order" {
+    let joined = from_vec(char_texts(["x", "yy", "x"]))
+        .join(
+            from_vec(char_texts(["x", "x", "yy"])),
+            { w => w.clone() },
+            { w => w.clone() },
+            { move _o, move i => i }
+        )
+        .to_vec()
+    std.test.assert_eq("str join clone key", joined, char_texts(["x", "x", "yy", "x", "x"]))
+
+    let ordered = from_vec(char_texts(["xx", "zz", "yyy"]))
+        .join(
+            from_vec(char_texts(["aa", "bb", "ccc"])),
+            { w => w.len() },
+            { w => w.len() },
+            { move _o, move i => i }
+        )
+        .to_vec()
+    std.test.assert_eq("str join order", ordered, char_texts(["aa", "bb", "aa", "bb", "ccc"]))
+}
+
+test "group_join non copy str buckets" {
+    let rows = from_vec(char_texts(["x", "yy", "x", "zz"]))
+        .group_join(
+            from_vec(char_texts(["x", "yy", "y"])),
+            { w => w.clone() },
+            { w => w.clone() },
+            { move o, move bucket => (o, bucket) }
+        )
+        .to_vec()
+    std.test.assert_eq("str group_join len", rows.len(), 4)
+    std.test.assert_eq("str group_join row 0 key", rows[0].0.clone(), "x")
+    std.test.assert_eq("str group_join row 0 bucket", rows[0].1, char_texts(["x"]))
+    std.test.assert_eq("str group_join row 1 key", rows[1].0.clone(), "yy")
+    std.test.assert_eq("str group_join row 1 bucket", rows[1].1, char_texts(["yy"]))
+    std.test.assert_eq("str group_join row 2 key", rows[2].0.clone(), "x")
+    std.test.assert_eq("str group_join row 2 bucket", rows[2].1, char_texts(["x"]))
+    std.test.assert_eq("str group_join row 3 key", rows[3].0.clone(), "zz")
+    std.test.assert_eq("str group_join row 3 bucket", rows[3].1, Vec<str>.new())
+
+    let outer_only = from_vec(char_texts(["x", "yy", "x", "zz"]))
+        .group_join(
+            from_vec(char_texts(["x", "yy", "y"])),
+            { w => w.clone() },
+            { w => w.clone() },
+            { move o, move _bucket => o }
+        )
+        .to_vec()
+    std.test.assert_eq("str group_join outer order", outer_only, char_texts(["x", "yy", "x", "zz"]))
+}

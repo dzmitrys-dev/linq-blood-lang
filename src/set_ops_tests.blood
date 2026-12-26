@@ -96,3 +96,74 @@ test "except and except_by order and empty" {
         .to_vec()
     std.test.assert_eq("except_by ids", by_key, sorted_u64([1]))
 }
+
+test "set ops non copy str elements" {
+    std.test.assert_eq(
+        "str distinct order",
+        from_vec(char_texts(["b", "a", "b", "c", "a"])).distinct().to_vec(),
+        char_texts(["b", "a", "c"])
+    )
+    std.test.assert_eq(
+        "str union order",
+        from_vec(char_texts(["b", "a"]))
+            .union(from_vec(char_texts(["a", "c"])))
+            .to_vec(),
+        char_texts(["b", "a", "c"])
+    )
+    std.test.assert_eq(
+        "str intersect order",
+        from_vec(char_texts(["b", "a", "b"]))
+            .intersect(from_vec(char_texts(["a", "c"])))
+            .to_vec(),
+        char_texts(["a"])
+    )
+    std.test.assert_eq(
+        "str except order",
+        from_vec(char_texts(["b", "a", "b"]))
+            .except(from_vec(char_texts(["a"])))
+            .to_vec(),
+        char_texts(["b"])
+    )
+}
+
+test "set ops _by non copy str keys and values" {
+    let distinct_keys = from_vec(char_texts(["a", "b", "a", "c", "b"]))
+        .distinct_by { w => w.clone() }
+        .to_vec()
+    std.test.assert_eq("str distinct_by clone key", distinct_keys, char_texts(["a", "b", "c"]))
+
+    let distinct_len = from_vec(char_texts(["aa", "bbb", "cc", "b"]))
+        .distinct_by { w => w.len() }
+        .to_vec()
+    std.test.assert_eq("str distinct_by len key", distinct_len, char_texts(["aa", "bbb", "b"]))
+
+    let union_keys = from_vec(char_texts(["a", "b"]))
+        .union_by(from_vec(char_texts(["b", "c", "d"])), { w => w.clone() })
+        .to_vec()
+    std.test.assert_eq("str union_by clone key", union_keys, char_texts(["a", "b", "c", "d"]))
+
+    let union_len = from_vec(char_texts(["aa", "bb"]))
+        .union_by(from_vec(char_texts(["cc", "ddd"])), { w => w.len() })
+        .to_vec()
+    std.test.assert_eq("str union_by len key", union_len, char_texts(["aa", "ddd"]))
+
+    let intersect_keys = from_vec(char_texts(["a", "b", "a", "c"]))
+        .intersect_by(from_vec(char_texts(["b", "c"])), { w => w.clone() })
+        .to_vec()
+    std.test.assert_eq("str intersect_by clone key", intersect_keys, char_texts(["b", "c"]))
+
+    let intersect_len = from_vec(char_texts(["aa", "bb", "ccc", "dd"]))
+        .intersect_by(from_vec(char_texts(["x", "yyy"])), { w => w.len() })
+        .to_vec()
+    std.test.assert_eq("str intersect_by len key", intersect_len, char_texts(["ccc"]))
+
+    let except_keys = from_vec(char_texts(["a", "b", "a", "c"]))
+        .except_by(from_vec(char_texts(["b"])), { w => w.clone() })
+        .to_vec()
+    std.test.assert_eq("str except_by clone key", except_keys, char_texts(["a", "c"]))
+
+    let except_len = from_vec(char_texts(["aa", "bb", "ccc", "dd"]))
+        .except_by(from_vec(char_texts(["x", "yyy"])), { w => w.len() })
+        .to_vec()
+    std.test.assert_eq("str except_by len key", except_len, char_texts(["aa"]))
+}

@@ -73,3 +73,45 @@ test "contains and sequence_equal" {
     assert from_vec(char_texts(["a", "b"])).sequence_equal(from_vec(char_texts(["a", "b"])))
     assert !from_vec(char_texts(["a", "b"])).sequence_equal(from_vec(char_texts(["b", "a"])))
 }
+
+test "access terminals non copy str" {
+    std.test.assert_eq(
+        "element_at str",
+        from_vec(char_texts(["a", "bb", "ccc"])).element_at(1)?,
+        "bb"
+    )
+    let str_oob = try from_vec(char_texts(["a"])).element_at(5)
+    assert str_oob.is_err()
+    std.test.assert_eq(
+        "element_at_opt str some",
+        from_vec(char_texts(["a", "bb"])).element_at_opt(1),
+        Option<str>.Some("bb")
+    )
+    std.test.assert_eq(
+        "element_at_opt str none",
+        from_vec(char_texts(["a"])).element_at_opt(2),
+        Option<str>.None
+    )
+    std.test.assert_eq("single str", from_vec(char_texts(["only"])).single()?, "only")
+    std.test.assert_eq(
+        "single_opt str some",
+        from_vec(char_texts(["only"])).single_opt()?,
+        Option<str>.Some("only")
+    )
+    std.test.assert_eq(
+        "single_opt str empty",
+        from_vec(Vec<str>.new()).single_opt()?,
+        Option<str>.None
+    )
+    let multi_single: str = from_vec(char_texts(["a", "bb"])).single() catch {
+        std.NotFound {} => "nf",
+        Error.MultipleMatches => "multi",
+        Error.DuplicateKey => "dup"
+    }
+    std.test.assert_eq("single str multi catch", multi_single, "multi")
+    let multi_opt = try from_vec(char_texts(["a", "bb"])).single_opt()
+    match move multi_opt {
+        .Err(e) => { assert e == Error.MultipleMatches }
+        .Ok(_) => assert false
+    }
+}
