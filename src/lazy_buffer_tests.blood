@@ -11,6 +11,10 @@ test "lazy chunk" {
     let zero = linq.iter.from(LazyRevive { at: 0 }).chunk(0).to_vec()
     std.test.assert_eq("chunk 0 empty", zero.len(), 0)
     std.test.assert_eq("chunk 0 finite", linq.iter.from(0..5).chunk(0).to_vec().len(), 0)
+    let chunk_zero = linq.iter.from(LazyPullGuard { used: 0u64, allowed: 0u64, limit: 10u64 })
+        .chunk(0)
+        .to_vec()
+    assert chunk_zero.len() == 0
 
     let ones = linq.iter.from(0..3).chunk(1).to_vec()
     std.test.assert_eq("chunk 1 len", ones.len(), 3)

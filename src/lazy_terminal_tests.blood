@@ -47,6 +47,13 @@ test "lazy to_vec to_map to_set" {
         .Ok(_) => assert false
     }
     std.test.assert_eq("to_map duplicate before value", calls, 2)
+    let dup_counter = try linq.iter.from(LazyPullGuard { used: 0u64, allowed: 3u64, limit: 10u64 })
+        .to_map({ x => x % 2 }, { move x => x })
+    match move dup_counter {
+        .Err(e) => { assert e == Error.DuplicateKey }
+        .Ok(_) => assert false
+    }
+    // Allowed exactly 3 pulls (0, 1, 2); a fourth pull would trap.
 
     let st = linq.iter.from_vec(sorted_u64([1, 2, 1, 3])).to_set()
     std.test.assert_eq("to_set len", st.len(), 3)
@@ -65,6 +72,10 @@ test "lazy any any_where all_where short circuit" {
     })
     assert found
     std.test.assert_eq("any_where short", calls, 3)
+
+    // any() pulls at most one element, including on an empty source.
+    assert linq.iter.from(LazyPullGuard { used: 0u64, allowed: 1u64, limit: 5u64 }).any()
+    assert !linq.iter.from(LazyPullGuard { used: 0u64, allowed: 1u64, limit: 0u64 }).any()
 
     let calls2: u64 = 0
     let ok = linq.iter.from(0..5).all_where({ x =>
@@ -110,6 +121,15 @@ test "lazy find find_map position" {
     std.test.assert_eq("find_map", fm, Option<u64>.Some(6))
     std.test.assert_eq("position", linq.iter.from(0..5).position({ x => x == 3 }), Option<u64>.Some(3))
     std.test.assert_eq("position none", linq.iter.from(0..5).position({ x => x == 9 }), Option<u64>.None)
+
+    let found = linq.iter.from(LazyPullGuard { used: 0u64, allowed: 3u64, limit: 10u64 }).find({ x => x == 2 })
+    assert found is .Some(2)
+    let found_map = linq.iter.from(LazyPullGuard { used: 0u64, allowed: 3u64, limit: 10u64 }).find_map({ move x =>
+        if x == 2 { .Some(x * 2) } else { .None }
+    })
+    assert found_map is .Some(4)
+    let pos = linq.iter.from(LazyPullGuard { used: 0u64, allowed: 3u64, limit: 10u64 }).position({ x => x == 2 })
+    assert pos is .Some(2)
 }
 
 test "lazy min max min_by max_by" {
@@ -167,6 +187,15 @@ test "lazy sum average first last element_at" {
         .Err(e) => { assert e == std.Overflow {} }
         .Ok(_) => assert false
     }
+    let overflow_pulls = try linq.iter.from(LazyPullGuard { used: 0u64, allowed: 2u64, limit: 10u64 })
+        .select({ move x => if x == 0 { std.u64.MAX } else { 1u64 } })
+        .sum()
+    match move overflow_pulls {
+        .Err(e) => { assert e == std.Overflow {} }
+        .Ok(_) => assert false
+    }
+    // Allowed exactly 2 pulls; overflow stops traversal before a third pull.
+
     std.test.assert_eq("average", linq.iter.from(0..5).average()?, 2.0)
     let empty_avg = try linq.iter.from(0..0).average()
     match move empty_avg {
@@ -176,6 +205,8 @@ test "lazy sum average first last element_at" {
 
     std.test.assert_eq("first", linq.iter.from(0..4).first()?, 0)
     std.test.assert_eq("first_opt", linq.iter.from(0..4).first_opt(), Option<u64>.Some(0))
+    let first_val = linq.iter.from(LazyPullGuard { used: 0u64, allowed: 1u64, limit: 5u64 }).first_opt()
+    assert first_val is .Some(0)
     std.test.assert_eq("first_or_default", linq.iter.from(0..0).first_or_default(), 0u64)
     let empty_first = try linq.iter.from(0..0).first()
     match move empty_first {

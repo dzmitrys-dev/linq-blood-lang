@@ -40,6 +40,10 @@ test "lazy take skip take_while skip_while" {
     let out = linq.iter.from(0..10).skip(2).take(3).to_vec()
     std.test.assert_eq("skip take", out, sorted_u64([2, 3, 4]))
     std.test.assert_eq("take 0", linq.iter.from(0..10).take(0).to_vec().len(), 0)
+    let take_zero = linq.iter.from(LazyPullGuard { used: 0u64, allowed: 0u64, limit: 10u64 })
+        .take(0)
+        .to_vec()
+    assert take_zero.len() == 0
     std.test.assert_eq("skip MAX", linq.iter.from(0..3).skip(std.u64.MAX).to_vec().len(), 0)
     std.test.assert_eq("take MAX", linq.iter.from(0..3).take(std.u64.MAX).to_vec(), sorted_u64([0, 1, 2]))
 
@@ -73,6 +77,32 @@ impl std.Iter<u64> for LazyRevive {
         s.at += 1
         if i % 2 == 0 {
             .Some(i)
+        } else {
+            .None
+        }
+    }
+}
+
+/// Pull-guard source: yields `0, 1, ..., limit - 1` then `.None`, counting its
+/// own pulls. Any call beyond `allowed` traps deterministically (divide by
+/// zero), proving that no unexpected extra pull happened.
+@derive(Copy, Show)
+pub struct LazyPullGuard {
+    pub used: u64,
+    pub allowed: u64,
+    pub limit: u64
+}
+
+impl std.Iter<u64> for LazyPullGuard {
+    fn next(mut s: LazyPullGuard) -> Option<u64> {
+        if s.used >= s.allowed {
+            let d = s.used - s.allowed
+            return .Some(1u64 / d)
+        }
+        let n = s.used
+        s.used += 1
+        if n < s.limit {
+            .Some(n)
         } else {
             .None
         }

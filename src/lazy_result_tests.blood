@@ -22,6 +22,21 @@ test "lazy result items ok err collect_result" {
         .Err(e) => { std.test.assert_eq("collect_result first err", e, 8) }
     }
 
+    let stopped_counter = linq.iter.from(LazyPullGuard { used: 0u64, allowed: 3u64, limit: 10u64 })
+        .select({ move x =>
+            if x < 2 {
+                Result<u64, u64>.Ok(x)
+            } else {
+                Result<u64, u64>.Err(7u64)
+            }
+        })
+        .collect_result()
+    match move stopped_counter {
+        .Ok(_v) => assert false,
+        .Err(e) => { std.test.assert_eq("collect_result stops pulls err", e, 7) }
+    }
+    // Allowed exactly 3 pulls (0, 1, 2); a fourth pull would trap.
+
     let empty_items: Vec<Result<u64, u64>> = []
     let empty_res = linq.iter.from_vec(move empty_items).collect_result()
     match move empty_res {
