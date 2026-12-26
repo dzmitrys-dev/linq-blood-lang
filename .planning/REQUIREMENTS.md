@@ -161,13 +161,87 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| *(populated during roadmap creation)* | | |
+| PKG-01 | Phase 1 | Pending |
+| PKG-02 | Phase 1 | Pending |
+| PKG-03 | Phase 1 | Pending |
+| PKG-04 | Phase 1 | Pending |
+| PKG-05 | Phase 6 | Pending |
+| EAGER-01 | Phase 1 | Pending |
+| EAGER-02 | Phase 1 | Pending |
+| EAGER-03 | Phase 1 | Pending |
+| EAGER-04 | Phase 1 | Pending |
+| EAGER-05 | Phase 1 | Pending |
+| EAGER-06 | Phase 2 | Pending |
+| EAGER-07 | Phase 2 | Pending |
+| EAGER-08 | Phase 2 | Pending |
+| EAGER-09 | Phase 2 | Pending |
+| EAGER-10 | Phase 2 | Pending |
+| EAGER-11 | Phase 2 | Pending |
+| EAGER-12 | Phase 2 | Pending |
+| EAGER-13 | Phase 2 | Pending |
+| EAGER-14 | Phase 2 | Pending |
+| EAGER-15 | Phase 2 | Pending |
+| EAGER-16 | Phase 2 | Pending |
+| EAGER-17 | Phase 2 | Pending |
+| EAGER-18 | Phase 2 | Pending |
+| EAGER-19 | Phase 2 | Pending |
+| EAGER-20 | Phase 2 | Pending |
+| EAGER-21 | Phase 1 | Pending |
+| EAGER-22 | Phase 2 | Pending |
+| EAGER-23 | Phase 2 | Pending |
+| EAGER-24 | Phase 1 | Pending |
+| EAGER-25 | Phase 2 | Pending |
+| EAGER-26 | Phase 1 | Pending |
+| EAGER-27 | Phase 2 | Pending |
+| EAGER-28 | Phase 2 | Pending |
+| EAGER-29 | Phase 1 | Pending |
+| EAGER-30 | Phase 2 | Pending |
+| EAGER-31 | Phase 1 | Pending |
+| EAGER-32 | Phase 2 | Pending |
+| EAGER-33 | Phase 1 | Pending |
+| EAGER-34 | Phase 2 | Pending |
+| EAGER-35 | Phase 2 | Pending |
+| LAZY-01 | Phase 3 | Pending |
+| LAZY-02 | Phase 3 | Pending |
+| LAZY-03 | Phase 3 | Pending |
+| LAZY-04 | Phase 3 | Pending |
+| LAZY-05 | Phase 3 | Pending |
+| LAZY-06 | Phase 3 | Pending |
+| LAZY-07 | Phase 3 | Pending |
+| LAZY-08 | Phase 3 | Pending |
+| LAZY-09 | Phase 3 | Pending |
+| LAZY-10 | Phase 3 | Pending |
+| DSL-01 | Phase 4 | Pending |
+| DSL-02 | Phase 4 | Pending |
+| DSL-03 | Phase 4 | Pending |
+| DSL-04 | Phase 4 | Pending |
+| SQL-01 | Phase 5 | Pending |
+| SQL-02 | Phase 5 | Pending |
+| SQL-03 | Phase 5 | Pending |
+| SQL-04 | Phase 5 | Pending |
+| SQL-05 | Phase 5 | Pending |
+| SQL-06 | Phase 6 | Pending |
+| SQL-07 | Phase 6 | Pending |
+| SQL-08 | Phase 6 | Pending |
+| SQL-09 | Phase 6 | Pending |
+| SQL-10 | Phase 5 | Pending |
+| SQL-11 | Phase 6 | Pending |
+| SQL-12 | Phase 6 | Pending |
+| SQL-13 | Phase 5 | Pending |
+| SQL-14 | Phase 6 | Pending |
+| SQL-15 | Phase 6 | Pending |
+| QUAL-01 | Phase 7 | Pending |
+| QUAL-02 | Phase 7 | Pending |
+| QUAL-03 | Phase 7 | Pending |
+| QUAL-04 | Phase 7 | Pending |
+| QUAL-05 | Phase 7 | Pending |
+| QUAL-06 | Phase 7 | Pending |
 
 **Coverage:**
 - v1 requirements: 75 total
-- Mapped to phases: 0
-- Unmapped: 75 ⚠️
+- Mapped to phases: 75
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-12-26*
-*Last updated: 2026-12-26 after initial definition*
+*Last updated: 2026-12-26 after roadmap creation*

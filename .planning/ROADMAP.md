@@ -1,0 +1,128 @@
+# Roadmap: linq
+
+## Overview
+
+`linq` is built as one shared operator core with four thin API surfaces on Blood 0.0.23. Phase 1 locks the package manifest, lint/toolchain gates, naming/semantics contract, and the eager `Seq<T>` core. Phase 2 completes the eager operator breadth, Phase 3 adds the lazy `std.Iter<T>` pipeline (depends only on Phase 1 naming/contract freeze), Phase 4 adds the method-chain query DSL over the eager core, and Phase 5 builds the typed SQL builder core over `pkg/sql` (also depends only on Phase 1, so Phases 3–5 can run in parallel waves after prerequisites). Phase 6 adds SQL writes, execution, and transactions so all four API forms are complete in one package, and Phase 7 closes the quality bar: tests, docs, examples, benchmarks, and publish readiness.
+
+## Phases
+
+**Phase Numbering:**
+- Integer phases (1, 2, 3): Planned milestone work
+- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
+
+Decimal phases appear between their surrounding integers in numeric order.
+
+- [ ] **Phase 1: Foundation, Semantics Contract & Eager Core** - Package scaffold, naming/semantics contract, and minimal end-to-end `Seq<T>` pipeline
+- [ ] **Phase 2: Eager Operator Breadth & Native Sources** - Complete Form E operator families, `linq.Num`, fallible callbacks, and `[T]` helpers
+- [ ] **Phase 3: Lazy `std.Iter` Core** - Form L: lazy adapters, policy callbacks, terminals, sources, and zero-allocation proofs
+- [ ] **Phase 4: Method-Chain Query DSL** - Form Q: `linq.query.from(...)` clauses and parity with eager results
+- [ ] **Phase 5: Typed SQL Builder Core** - Form S build path: typed model, predicates, SELECT/joins/grouping, extended SQL, dialect rendering
+- [ ] **Phase 6: SQL Writes, Execution & Transactions** - Form S writes, execution, SQLite/PostgreSQL dialects, SQL test harness, and all four forms exposed
+- [ ] **Phase 7: Quality Gates, Docs & Publish Readiness** - Benchmark suite, operator docs and C# mapping, examples, full test/lint gates, release packaging
+
+## Phase Details
+
+### Phase 1: Foundation, Semantics Contract & Eager Core
+**Goal**: A Blood 0.0.23 developer can install the `linq` package and run an eager `Seq<T>` pipeline over any native Blood source, with a frozen naming/semantics contract and clean check/test/lint gates.
+**Mode:** mvp
+**Depends on**: Nothing (first phase)
+**Requirements**: PKG-01, PKG-02, PKG-03, PKG-04, EAGER-01, EAGER-02, EAGER-03, EAGER-04, EAGER-05, EAGER-21, EAGER-24, EAGER-26, EAGER-29, EAGER-31, EAGER-33
+**Success Criteria** (what must be TRUE):
+  1. A fresh consumer can depend on `linq` built for Blood 0.0.23 (runtime dependency only `pkg/sql`; test-only `pkg/verify`, `pkg/sql.sqlite`, `pkg/sql.pg` with grants; no `main()` in the library package), and `blood check`, `blood test`, and `blood lint` pass with the lint config (including `unmarked_copy`).
+  2. `linq.from(...)` and all seven constructors (`from_vec`, `from_slice`, `from_map`, `from_set`, `from_option`, `from_str`, `from_range`) accept their native Blood sources and return a `Seq<T>`.
+  3. A `Seq<T>` pipeline of `where`, `filter_map`, `select`, `index`, and `take`/`skip` produces the expected elements in documented order, and `any`/`all` short-circuit.
+  4. Element access and scalar terminals behave per the contract: `first*`/`last*` fail `std.NotFound` on empty, `find`/`find_map`/`position` return `Option`, `min`/`max`/`min_by`/`max_by`/`aggregate`/`count` follow documented empty/ties rules, and `to_vec`/`to_map`/`to_set`/`to_lookup`/`each` materialize results.
+  5. The naming and semantic contract is documented in the repo: canonical `snake_case` operator vocabulary (one canonical operator per operation, `filter_map` the only addition), the C# mapping table frame, and rules for empty sequences, ties, errors, overflow/NaN, ordering, and ownership/move conventions.
+**Plans**: TBD
+
+### Phase 2: Eager Operator Breadth & Native Sources
+**Goal**: Form E is feature-complete: every System.Linq-derived eager operator family works on `Seq<T>` with native Blood sources, tested edge-case semantics, fallible callbacks, and `[T]` helpers.
+**Mode:** mvp
+**Depends on**: Phase 1
+**Requirements**: EAGER-06, EAGER-07, EAGER-08, EAGER-09, EAGER-10, EAGER-11, EAGER-12, EAGER-13, EAGER-14, EAGER-15, EAGER-16, EAGER-17, EAGER-18, EAGER-19, EAGER-20, EAGER-22, EAGER-23, EAGER-25, EAGER-27, EAGER-28, EAGER-30, EAGER-32, EAGER-34, EAGER-35
+**Success Criteria** (what must be TRUE):
+  1. `order_by`/`order_by_descending` with `then_by`/`then_by_descending` (stable, via an ordered-builder type) and `reverse` sort as specified; `group_by` and `to_lookup` return `Map<K, Vec<V>>` in first-appearance order with duplicate keys appended.
+  2. `join`, `group_join`, `zip`, `default_if_empty(fallback)`, `concat`/`append`/`prepend`, `select_many`, and `chunk` return System.Linq-equivalent results, including for empty and different-length inputs.
+  3. `distinct`/`distinct_by`, `union`/`union_by`, `intersect`/`intersect_by`, and `except`/`except_by` keep first-occurrence order without duplicates; `contains`/`sequence_equal`, `single`/`single_opt` (typed error for 0 or more than 1 match), `element_at`/`element_at_opt`, and `take_while`/`skip_while` behave per contract.
+  4. `linq.Num` is implemented for `u8..u64`, `i8..i64`, `f32`, and `f64`; `sum` uses `checked_add` and fails `std.Overflow`; `average` returns `f64`; `range(start, count)` uses C# count semantics (not end), and `repeat(value, count)`/`empty<T>()` generate sequences.
+  5. Fallible eager callbacks (`fails E`) propagate via `?` for `select`/`where`/`aggregate`/`each` plus `collect_result`; free functions over `[T]` and a scalar-only extension trait (e.g. `count_where`) work without colliding with `std` inherent names.
+**Plans**: TBD
+
+### Phase 3: Lazy `std.Iter` Core
+**Goal**: Developers can build lazy, single-pass pipelines over any `I: std.Iter<T>` with `linq.iter.from(it)` — streaming adapters allocate nothing, buffering adapters are explicit, and terminals accept inline closures.
+**Mode:** mvp
+**Depends on**: Phase 1
+**Requirements**: LAZY-01, LAZY-02, LAZY-03, LAZY-04, LAZY-05, LAZY-06, LAZY-07, LAZY-08, LAZY-09, LAZY-10
+**Success Criteria** (what must be TRUE):
+  1. `linq.iter.from(it)` accepts std iterators (`Range`, `InclusiveRange`, `Chars`, `CharIndices`), custom `I: std.Iter<T>`, and `Vec`/`[T]`/`Map`/`Set`/`Option`/`str` converters, returning `Lazy<I,T>` with `move`-receiver chain methods.
+  2. Streaming adapters `where`, `select`, `filter_map`, `select_many`, `take`, `skip`, `take_while`, `skip_while`, `chain`/`concat`, `zip`, `index`, and `fuse` are lazy and proven zero-allocation by `@budget(max_heap_allocs: 0)` tests.
+  3. Buffering adapters `chunk`, `distinct`, `distinct_by`, `order_by`, `group_by`, and `reverse` are implemented and explicitly documented as buffering/allocating.
+  4. Terminals (`fold`/`aggregate`, `count`, `each`, `to_vec`, `to_map`, `to_set`, `any`, `all`, `find`, `find_map`, `position`, `min`/`max`/`min_by`/`max_by`, `sum`, `average`, `first*`/`last*`, `element_at`) work with inline closures (including capturing) while stored callbacks use capture-free `fn` pointers or `Pred`/`MapFn`/`FilterMapper` policy structs documented with examples.
+  5. One-shot single-pass semantics are documented and tested, and `Result`-item core adapters/terminals including `collect_result` work.
+**Plans**: TBD
+
+### Phase 4: Method-Chain Query DSL
+**Goal**: Developers can express LINQ-style queries through the `linq.query.from(...)` method-chain DSL with the full clause vocabulary and eager parity to `Seq<T>`, without compiler or syntax changes.
+**Mode:** mvp
+**Depends on**: Phase 2
+**Requirements**: DSL-01, DSL-02, DSL-03, DSL-04
+**Success Criteria** (what must be TRUE):
+  1. `linq.query.from(...)` supports `from`, `where`, `select`, and `select_many` clauses over the shared eager core with no Blood syntax changes.
+  2. The clause set `join`, `group_join`, `group_by` + `group_by_into`/`into`, `order_by`/`order_by_descending`/`then_by`/`then_by_descending`, `let_`/`with`, `distinct`/`distinct_by`, and `into` composes and produces the expected results.
+  3. Terminals `to_vec`, `count`, `any`, `all`, `first`, `each`, and `aggregate` work, and parity tests show identical results to equivalent `Seq<T>` pipelines.
+  4. Documentation states that the DSL evaluates eagerly/immediately over `Seq<T>` (no deferred in-memory plan) and delegates to the shared operators without duplicating implementation.
+**Plans**: TBD
+
+### Phase 5: Typed SQL Builder Core
+**Goal**: Developers can model typed tables/columns and build complete SELECT queries — predicates, joins, grouping/aggregates, subqueries, CTEs, set operations, scalar expressions — rendering safe dialect-aware SQL with bound parameters, entirely without a database.
+**Mode:** mvp
+**Depends on**: Phase 1
+**Requirements**: SQL-01, SQL-02, SQL-03, SQL-04, SQL-05, SQL-10, SQL-13
+**Success Criteria** (what must be TRUE):
+  1. The typed table/column model over `@derive(sql.Table)`/`sql.Col<T>` supports aliases and identifier validation; typed predicates (`eq`..`between`, `like`/`not_like`, `in_list`/`not_in_list`, `is_null`/`is_not_null`, `and`/`or`/`not`, column-to-column, `opt`/`where_if`) bind operand types to `Col<T>` and render every value as a bind parameter.
+  2. The SELECT builder supports typed projections/aliases, `from`, `distinct`, `where`, `order_by` (asc/desc + nulls placement), `limit`/`offset`, `first()`, and `count()`, plus inner/left joins with typed `on` predicates and grouping/aggregates (`group_by`, `having`, `count`/`sum`/`avg`/`min`/`max` expressions).
+  3. Extended SQL in v1 builds correctly: subqueries (`EXISTS`, `IN (SELECT)`), CTEs (`WITH`), set operations (`UNION`/`INTERSECT`/`EXCEPT`), and scalar expressions (arithmetic, `lower`/`upper`, `coalesce`, `CASE`).
+  4. `build(dialect) -> (str, Vec<sql.Val>)` and `to_sql(dialect)` render dialect-correct SQLite and PostgreSQL SQL with `?`/`$1` placeholders, identifier quoting, `DialectCaps` checks, and IN-list bind-limit chunking, with no literal values leaking into SQL text.
+  5. Golden SQL tests cover the core query shapes for both `.Sqlite` and `.Postgres` and run through the pure build path with no database.
+**Plans**: TBD
+
+### Phase 6: SQL Writes, Execution & Transactions
+**Goal**: Developers can execute the full SQL lifecycle — typed insert/update/delete/upsert with guards and returning, plus `exec`/`query_as`/`query_one`/`query_opt`/`scalar`/`scalar_opt` inside transactions — on SQLite in-memory and PostgreSQL via `pkg/sql`, with all four API forms exposed from the one package.
+**Mode:** mvp
+**Depends on**: Phase 5
+**Requirements**: PKG-05, SQL-06, SQL-07, SQL-08, SQL-09, SQL-11, SQL-12, SQL-14, SQL-15
+**Success Criteria** (what must be TRUE):
+  1. A developer can write typed INSERT (single/multi-row, default columns, capability-gated `returning*`), UPDATE (typed `set`, `set_null`/`set_default`, `set_if_some`, `sql.Patch`/`FieldPatch`, unbounded guard, `returning*`), DELETE (mandatory WHERE guard unless explicitly unbounded, `returning*`), and upsert `on_conflict` (do nothing/do update) with `DialectCaps` validation.
+  2. Execution helpers `exec`, `query_as<T: sql.Row>`, `query_one`, `query_opt`, `scalar`, and `scalar_opt` work with `needs { sql.Db } fails { sql.Error }`, including inside `sql.tx`/`sql.tx_write`/`sql.tx_with`.
+  3. Both dialects are supported at runtime: SQLite roundtrips (insert→select→update→delete) run in `sql.sqlite.Memory`, while PostgreSQL works as a supported backend with golden SQL and live integration when a server/CI is available.
+  4. SQL tests cover `sql.Recorder(dialect)` assertions for SQL text/params, golden SQL for `.Sqlite` and `.Postgres`, roundtrip integration in `sql.sqlite.Memory`, and dialect capability behavior; `sql.Row` decode, `sql.Patch`, `sql.Tx` interop, and boundaries with `sql.migrate`/`@derive(sql.Table)` are documented.
+  5. All four API forms are importable from one package in modules `linq`, `linq.iter`, `linq.query`, and `linq.sql`.
+**Plans**: TBD
+
+### Phase 7: Quality Gates, Docs & Publish Readiness
+**Goal**: `linq` is documented, benchmarked, verified, and publish-ready as the standard Blood LINQ library: C# mapping docs, per-operator docs, examples, test/lint gates, allocation benchmarks, and release packaging.
+**Mode:** mvp
+**Depends on**: Phase 3, Phase 4, Phase 6
+**Requirements**: QUAL-01, QUAL-02, QUAL-03, QUAL-04, QUAL-05, QUAL-06
+**Success Criteria** (what must be TRUE):
+  1. `blood test` passes across all four forms (including eager-vs-lazy/DSL parity and edge cases: empty/one/many/ties/NaN/overflow/ordering), `blood lint` reports zero findings, and `blood check` passes.
+  2. Every public operator has `///` documentation (C# analogue, forms, laziness/buffering, failures, example), and a C# System.Linq → `linq` mapping table documents overload differences, semantic notes, and omissions (`Cast`, `OfType`, `LongCount`, `AsEnumerable`/`AsQueryable`, `ToArray`, `Index`/`Range`).
+  3. Four runnable examples (E/L/Q/S) live outside the library package, compile, and pass.
+  4. Benchmarks compare eager vs lazy vs direct loops with allocation measurements via `blood bench`/`profile`, streaming operations are confirmed with `@budget`, buffering operations are measured separately, and results are reproducible.
+  5. Publish readiness is complete: README (installation, manifest `Dep`/`Grant`, both dialects, limitations), `blood-resource.json`, MIT `LICENSE`, version tag, HOL/awesome-blood update, and a fresh-consumer `blood pkg add` smoke test all succeed.
+**Plans**: TBD
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Foundation, Semantics Contract & Eager Core | 0/TBD | Not started | - |
+| 2. Eager Operator Breadth & Native Sources | 0/TBD | Not started | - |
+| 3. Lazy `std.Iter` Core | 0/TBD | Not started | - |
+| 4. Method-Chain Query DSL | 0/TBD | Not started | - |
+| 5. Typed SQL Builder Core | 0/TBD | Not started | - |
+| 6. SQL Writes, Execution & Transactions | 0/TBD | Not started | - |
+| 7. Quality Gates, Docs & Publish Readiness | 0/TBD | Not started | - |
