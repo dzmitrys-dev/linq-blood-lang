@@ -429,3 +429,168 @@ test "sql render bind limit and malicious input" {
         .Ok(_) => assert false
     }
 }
+
+test "sql join inner and left" {
+    let q = linq.sql.from_as<SelUser>("u")
+        .join(SelOrder.table(), "o", linq.sql.eq(
+            linq.sql.col_as(SelOrder.c().user_id, "o"),
+            linq.sql.col_as(SelUser.c().id, "u")
+        ))
+        .select(linq.sql.col_as(SelUser.c().email, "u"))
+        .select_as(linq.sql.col_as(SelOrder.c().total, "o"), "total")
+    let (s_sqlite, p_sqlite) = q.build(.Sqlite)?
+    std.test.assert_eq(
+        "join inner sqlite sql",
+        s_sqlite,
+        "SELECT \"u\".\"email\", \"o\".\"total\" AS \"total\" FROM \"users\" AS \"u\" INNER JOIN \"orders\" AS \"o\" ON \"o\".\"user_id\" = \"u\".\"id\""
+    )
+    std.test.assert_eq("join inner sqlite params", p_sqlite.len(), 0u64)
+    let (s_pg, p_pg) = q.build(.Postgres)?
+    std.test.assert_eq(
+        "join inner pg sql",
+        s_pg,
+        "SELECT \"u\".\"email\", \"o\".\"total\" AS \"total\" FROM \"users\" AS \"u\" INNER JOIN \"orders\" AS \"o\" ON \"o\".\"user_id\" = \"u\".\"id\""
+    )
+    std.test.assert_eq("join inner pg params", p_pg.len(), 0u64)
+
+    let ql = linq.sql.from_as<SelUser>("u")
+        .left_join(SelOrder.table(), "o", linq.sql.and(
+            linq.sql.eq(
+                linq.sql.col_as(SelOrder.c().user_id, "o"),
+                linq.sql.col_as(SelUser.c().id, "u")
+            ),
+            linq.sql.gt(linq.sql.col_as(SelOrder.c().total, "o"), 10.0f64)
+        ))
+        .select(linq.sql.col_as(SelUser.c().id, "u"))
+    let (sl_sqlite, pl_sqlite) = ql.build(.Sqlite)?
+    std.test.assert_eq(
+        "join left sqlite sql",
+        sl_sqlite,
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" LEFT JOIN \"orders\" AS \"o\" ON (\"o\".\"user_id\" = \"u\".\"id\") AND (\"o\".\"total\" > ?)"
+    )
+    std.test.assert_eq("join left sqlite params", pl_sqlite, std.slice.to_vec([sql.Val.Real(10.0)]))
+    let (sl_pg, pl_pg) = ql.build(.Postgres)?
+    std.test.assert_eq(
+        "join left pg sql",
+        sl_pg,
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" LEFT JOIN \"orders\" AS \"o\" ON (\"o\".\"user_id\" = \"u\".\"id\") AND (\"o\".\"total\" > $1)"
+    )
+    std.test.assert_eq("join left pg params", pl_pg, std.slice.to_vec([sql.Val.Real(10.0)]))
+
+    let qm = linq.sql.from_as<SelUser>("u")
+        .join(SelOrder.table(), "o", linq.sql.and(
+            linq.sql.eq(
+                linq.sql.col_as(SelOrder.c().user_id, "o"),
+                linq.sql.col_as(SelUser.c().id, "u")
+            ),
+            linq.sql.gt(linq.sql.col_as(SelOrder.c().total, "o"), 10.0f64)
+        ))
+        .join(SelOrder.table(), "o2", linq.sql.and(
+            linq.sql.eq(
+                linq.sql.col_as(SelOrder.c().user_id, "o2"),
+                linq.sql.col_as(SelUser.c().id, "u")
+            ),
+            linq.sql.lt(linq.sql.col_as(SelOrder.c().total, "o2"), 20.0f64)
+        ))
+        .select(linq.sql.col_as(SelUser.c().id, "u"))
+    let (sm_sqlite, pm_sqlite) = qm.build(.Sqlite)?
+    std.test.assert_eq(
+        "join multiple sqlite sql",
+        sm_sqlite,
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" INNER JOIN \"orders\" AS \"o\" ON (\"o\".\"user_id\" = \"u\".\"id\") AND (\"o\".\"total\" > ?) INNER JOIN \"orders\" AS \"o2\" ON (\"o2\".\"user_id\" = \"u\".\"id\") AND (\"o2\".\"total\" < ?)"
+    )
+    std.test.assert_eq("join multiple sqlite params", pm_sqlite, std.slice.to_vec([
+        sql.Val.Real(10.0),
+        sql.Val.Real(20.0)
+    ]))
+    let (sm_pg, pm_pg) = qm.build(.Postgres)?
+    std.test.assert_eq(
+        "join multiple pg sql",
+        sm_pg,
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" INNER JOIN \"orders\" AS \"o\" ON (\"o\".\"user_id\" = \"u\".\"id\") AND (\"o\".\"total\" > $1) INNER JOIN \"orders\" AS \"o2\" ON (\"o2\".\"user_id\" = \"u\".\"id\") AND (\"o2\".\"total\" < $2)"
+    )
+    std.test.assert_eq("join multiple pg params", pm_pg, std.slice.to_vec([
+        sql.Val.Real(10.0),
+        sql.Val.Real(20.0)
+    ]))
+
+    let qc = linq.sql.from_as<SelUser>("u")
+        .join(sql.ident("active"), "a", linq.sql.eq(
+            linq.sql.col_as(SelUser.c().id, "u"),
+            linq.sql.col_as(SelUser.c().id, "a")
+        ))
+        .select(linq.sql.col_as(SelUser.c().id, "u"))
+    let (sc_sqlite, pc_sqlite) = qc.build(.Sqlite)?
+    std.test.assert_eq(
+        "join ident handle sqlite sql",
+        sc_sqlite,
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" INNER JOIN \"active\" AS \"a\" ON \"u\".\"id\" = \"a\".\"id\""
+    )
+    std.test.assert_eq("join ident handle sqlite params", pc_sqlite.len(), 0u64)
+    let (sc_pg, pc_pg) = qc.build(.Postgres)?
+    std.test.assert_eq(
+        "join ident handle pg sql",
+        sc_pg,
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" INNER JOIN \"active\" AS \"a\" ON \"u\".\"id\" = \"a\".\"id\""
+    )
+    std.test.assert_eq("join ident handle pg params", pc_pg.len(), 0u64)
+}
+
+test "sql join alias validation and empty on" {
+    let bad_on = linq.sql.eq(
+        linq.sql.col_as(SelOrder.c().user_id, "o"),
+        linq.sql.col_as(SelUser.c().id, "u")
+    )
+    let qbad_alias = linq.sql.from_as<SelUser>("u")
+        .join(SelOrder.table(), "bad alias", move bad_on)
+        .select(linq.sql.col_as(SelUser.c().id, "u"))
+    assert !qbad_alias.to_query().is_ok()
+    let rbad_alias: Result<(str, Vec<sql.Val>), sql.Error> = try qbad_alias.build(.Sqlite)
+    match move rbad_alias {
+        .Err(e) => { std.test.assert_eq("join invalid alias err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+
+    let qbad_left_alias = linq.sql.from_as<SelUser>("u")
+        .left_join(SelOrder.table(), "bad alias", linq.sql.eq(
+            linq.sql.col_as(SelOrder.c().user_id, "o"),
+            linq.sql.col_as(SelUser.c().id, "u")
+        ))
+        .select(linq.sql.col_as(SelUser.c().id, "u"))
+    assert !qbad_left_alias.to_query().is_ok()
+    let rbad_left_alias: Result<(str, Vec<sql.Val>), sql.Error> = try qbad_left_alias.build(.Sqlite)
+    match move rbad_left_alias {
+        .Err(e) => { std.test.assert_eq("left join invalid alias err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+
+    let qempty_on = linq.sql.from_as<SelUser>("u")
+        .join(SelOrder.table(), "o", sql.frag(""))
+        .select(linq.sql.col_as(SelUser.c().id, "u"))
+    assert !qempty_on.to_query().is_ok()
+    let rempty_on: Result<(str, Vec<sql.Val>), sql.Error> = try qempty_on.build(.Sqlite)
+    match move rempty_on {
+        .Err(e) => { std.test.assert_eq("join empty on err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+
+    let qempty_left_on = linq.sql.from_as<SelUser>("u")
+        .left_join(SelOrder.table(), "o", sql.frag(""))
+        .select(linq.sql.col_as(SelUser.c().id, "u"))
+    assert !qempty_left_on.to_query().is_ok()
+    let rempty_left_on: Result<(str, Vec<sql.Val>), sql.Error> = try qempty_left_on.build(.Sqlite)
+    match move rempty_left_on {
+        .Err(e) => { std.test.assert_eq("left join empty on err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+
+    let qbad_ident_on = linq.sql.from_as<SelUser>("u")
+        .join(SelOrder.table(), "o", sql.ident("bad name"))
+        .select(linq.sql.col_as(SelUser.c().id, "u"))
+    assert !qbad_ident_on.to_query().is_ok()
+    let rbad_ident_on: Result<(str, Vec<sql.Val>), sql.Error> = try qbad_ident_on.build(.Sqlite)
+    match move rbad_ident_on {
+        .Err(e) => { std.test.assert_eq("join errored on err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+}
