@@ -315,10 +315,17 @@ Restrictions (recorded as deferred `sql.Error.Usage`):
 - Every value is a bound `sql.Val` parameter and never appears in SQL text.
 - Identifiers come only from typed `Col`/`Table` handles or validated
   `sql.ident` / `push_ident` input.
-- `select_query`, `from_query`, `from_subquery` and the join `table` argument
-  accept trusted `sql.Query` values only (builder output, `T.table()`,
-  `sql.ident(...)` or fixed `sql.frag(...)`); they are explicit escape
-  hatches.
+- **Trusted `sql.Query` boundary.** Every builder position that accepts a
+  `sql.Query` treats it as trusted SQL fragment input and splices it verbatim:
+  `select_query` projections, `from_query` sources, join `table` handles,
+  predicates (`where`, `where_if`, `having`, join `on`, `and`/`or`/`not`, `opt`
+  closure results, `case_when`/`SearchedCase.when` conditions) and `order_by`
+  items. Pass only builder helpers, typed handles (`T.table()`,
+  `T.cols_as(...)`, `sql.ident(...)`) or fixed/validated `sql.frag(...)` /
+  `sql.unsafe_raw(...)` text; never pass raw user input through `sql.frag` or
+  `sql.unsafe_raw` in any of these positions (values bound by typed helpers
+  remain parameters, but a raw query can inject SQL text). `from_subquery`
+  takes a typed `SelectQ` subquery plus an alias validated by `push_ident`.
 - Builder methods are infallible; the first deferred `sql.Error` wins and is
   surfaced by `build` / `to_sql` (first-error-wins). `to_query().is_ok()`
   inspects the deferred error state without building.

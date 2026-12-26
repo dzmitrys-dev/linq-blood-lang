@@ -884,8 +884,14 @@ Form S has **no 1:1 equivalence** with the in-memory forms for `group_by`,
 - Identifiers are validated through `pkg/sql` (`^[A-Za-z_][A-Za-z0-9_]*$`,
   128-byte maximum) and quoted double on SQLite/PostgreSQL; identifiers come
   only from typed `Col`/`Table` handles or validated `sql.ident`/`push_ident`.
-  `select_query`, `from_query`, `from_subquery` and the join `table` argument
-  are trusted `sql.Query` escape hatches and must never receive raw user text.
+  Every `sql.Query` argument is a trusted SQL-fragment input: `select_query`
+  projections, `from_query` sources, join `table` / `on` positions, predicates
+  (`where`, `where_if`, `having`, `and`/`or`/`not`, `opt` closure results,
+  `case_when`/`SearchedCase.when` conditions) and `order_by` items. Pass only
+  builder output, typed handles (`T.table()`, `T.cols_as(...)`) or fixed
+  validated fragments; never pass raw user input through `sql.frag` /
+  `sql.unsafe_raw` in any of these positions. `from_subquery` takes a typed
+  `SelectQ` plus a validated alias.
 - Placeholders are `?` for SQLite and `$1`, `$2`, ... for PostgreSQL;
   subqueries, CTE bodies and compound arms splice `sql.Query` through
   `push_query`, which rebases `$n` placeholders and propagates deferred
