@@ -86,6 +86,51 @@ priv fn lazy_budget_policies(n: u64) -> u64 {
     total
 }
 
+@budget(max_heap_allocs: 0)
+priv fn lazy_budget_while_policies(n: u64) -> u64 {
+    let it = linq.iter.from(0..n)
+        .take_while_with(LazyBelow { limit: 50u64 })
+        .skip_while_with(LazyBelow { limit: 10u64 })
+    let total: u64 = 0
+    let it2 = move it
+    while std.Iter.next(mut it2) is .Some(x) {
+        total += x
+    }
+    total
+}
+
+@budget(max_heap_allocs: 0)
+priv fn lazy_budget_ok_values(n: u64) -> u64 {
+    let it = linq.iter.from(0..n)
+        .select({ move x => Result<u64, u64>.Ok(x) })
+        .ok_values()
+    let total: u64 = 0
+    let it2 = move it
+    while std.Iter.next(mut it2) is .Some(x) {
+        total += x
+    }
+    total
+}
+
+@budget(max_heap_allocs: 0)
+priv fn lazy_budget_err_values(n: u64) -> u64 {
+    let it = linq.iter.from(0..n)
+        .select({ move x =>
+            if x % 2 == 1 {
+                Result<u64, u64>.Err(x)
+            } else {
+                Result<u64, u64>.Ok(x)
+            }
+        })
+        .err_values()
+    let total: u64 = 0
+    let it2 = move it
+    while std.Iter.next(mut it2) is .Some(e) {
+        total += e
+    }
+    total
+}
+
 test "lazy zero allocation streaming wrappers" {
     assert lazy_budget_where_select(1000) > 0
     assert lazy_budget_filter_map(1000) > 0
@@ -99,4 +144,10 @@ test "lazy zero allocation combining adapters" {
 
 test "lazy zero allocation policy wrappers" {
     assert lazy_budget_policies(1000) > 0
+}
+
+test "lazy zero allocation while policies and result adapters" {
+    assert lazy_budget_while_policies(1000) > 0
+    assert lazy_budget_ok_values(1000) > 0
+    assert lazy_budget_err_values(1000) > 0
 }
