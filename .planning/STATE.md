@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Lazy `std.Iter` Core
 status: executing
-stopped_at: Completed 03-01-PLAN.md
-last_updated: "2026-12-26T18:12:02.285Z"
+stopped_at: Completed 03-02-PLAN.md
+last_updated: "2026-12-26T18:17:16.691Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 02 complete, transitioned to Phase 3
-state_head: f5fcf1f633dc911899496c5a403ac2275bd7a8ae
+state_head: 56450d5be3f13f2a3492b2a96f3bd0428157f5d2
 progress:
   total_phases: 7
   completed_phases: 2
   total_plans: 17
-  completed_plans: 12
+  completed_plans: 13
   percent: 29
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 03 (Lazy `std.Iter` Core) — READY TO EXECUTE
-Plan: 2 of 6
+Plan: 3 of 6
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 02 complete, transitioned to Phase 3
 Progress: [███░░░░░░░] 29%
@@ -68,6 +68,7 @@ Progress: [███░░░░░░░] 29%
 | Phase 02 P05 | 6 min (393 s) | 3 tasks | 2 files |
 | Phase 02 P06 | 3 min (185 s) | 2 tasks | 3 files |
 | Phase 03 P01 | 3 min (173 s) | 3 tasks | 5 files |
+| Phase 03 P02 | 2 min (125 s) | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -137,6 +138,13 @@ Recent decisions affecting current work:
 - [Phase 03]: Phase 3 plan 03-01 gate green: blood check ok, blood test and blood test --release 81 passed failed=0, blood lint 0 findings, blood pkg lock --offline 9 verified dependencies, package.blood/package.lock unchanged, no main()
 - [Phase 03]: TDD RED evidence recorded semantically for all three 03-01 tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02 precedent
 - [Phase 03]: Shared requirements LAZY-01/02/03/09 (also declared by 03-06) stayed blocked by ready-ids gate; none marked complete yet, settling on 03-06
+- [Phase 03]: Policy traits linq.Pred<T> (check), linq.MapFn<T, U> (apply) and linq.FilterMapper<T, U> (apply) live in root namespace linq with read-borrowed state (p: Self/m: Self) and from {} owned results; state stays immutable and aggregation belongs in terminal inline closures (D-02, T-03-06)
+- [Phase 03]: _with is the single policy suffix (where_with/select_with/filter_map_with/take_while_with/skip_while_with); base names keep fn-pointer forms with no _p/_policy/overload variants (D-02, D-03)
+- [Phase 03]: Policy state P moves into WhereP/MapP/FilterMapP/TakeWhileP/SkipWhileP once and is read-borrowed per item; no P: Copy bound so non-Copy Vec policies work without cloning and copy policies pass @budget(max_heap_allocs: 0) via lazy_budget_policies (D-02, D-08, T-03-07)
+- [Phase 03]: External namespace consumer code qualifies linq.Pred<u64>/linq.FilterMapper<u64, u64> impls and linq.iter.Lazy<std.Range, u64> without imports; the 03-01 blood-lint.json affine list already covers the five policy structs so lint config stayed unchanged (D-02, D-10, T-03-08)
+- [Phase 03]: TDD RED evidence recorded semantically for 03-02 Task 1: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02 and 03-01 precedent
+- [Phase 03]: Shared requirement LAZY-04 (also declared by 03-06) stayed blocked by ready-ids gate; none marked complete yet, settling on 03-06
+- [Phase 03]: Phase 3 plan 03-02 gate green: blood check ok, blood test and blood test --release 85 passed failed=0, blood lint 0 findings, blood pkg lock --offline 9 verified dependencies, package.blood/package.lock/blood-lint.json unchanged, no fn main
 
 ### Pending Todos
 
@@ -157,6 +165,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T18:11:46.281Z
-Stopped at: Completed 03-01-PLAN.md
+Last session: 2026-12-26T18:17:16.600Z
+Stopped at: Completed 03-02-PLAN.md
 Resume file: None
