@@ -69,3 +69,202 @@ impl<I: std.Iter<T>, T, U> std.Iter<U> for SelectIt<I, T, U> {
 pub fn Lazy.select<I: std.Iter<T>, T, U>(move s: Lazy<I, T>, f: fn(move T) -> U) -> Lazy<SelectIt<I, T, U>, U> {
     Lazy { inner: SelectIt { inner: s.inner, f: f } }
 }
+
+/// Streaming `filter_map` adapter state machine holding a consuming
+/// capture-free callback pointer; deferred until `next` and zero-allocation.
+pub struct FilterMapIt<I, T, U> {
+    priv inner: I,
+    priv f: fn(move T) -> Option<U>
+}
+
+impl<I: std.Iter<T>, T, U> std.Iter<U> for FilterMapIt<I, T, U> {
+    fn next(mut s: FilterMapIt<I, T, U>) -> Option<U> {
+        loop {
+            let x = std.Iter.next(mut s.inner)?
+            let f = s.f
+            let r = f(move x)
+            match move r {
+                .Some(v) => { break .Some(v) }
+                .None => {}
+            }
+        }
+    }
+}
+
+/// Keep only `.Some` results of a consuming capture-free callback (filter-map
+/// fusion; C# `Where` + `Select`, no direct System.Linq name). Streaming and
+/// zero-allocation, preserving encounter order and skipping `.None`.
+pub fn Lazy.filter_map<I: std.Iter<T>, T, U>(move s: Lazy<I, T>, f: fn(move T) -> Option<U>) -> Lazy<FilterMapIt<I, T, U>, U> {
+    Lazy { inner: FilterMapIt { inner: s.inner, f: f } }
+}
+
+/// Streaming `select_many` adapter state machine: each outer item maps to an
+/// inner `std.Iter<U>` that is drained before the next outer item; deferred
+/// until `next` and zero-allocation.
+pub struct SelectManyIt<I, J, T, U> {
+    priv inner: I,
+    priv f: fn(move T) -> J,
+    priv cur: Option<J>
+}
+
+impl<I: std.Iter<T>, J: std.Iter<U>, T, U> std.Iter<U> for SelectManyIt<I, J, T, U> {
+    fn next(mut s: SelectManyIt<I, J, T, U>) -> Option<U> {
+        loop {
+            let cur_opt = move s.cur
+            s.cur = .None
+            match move cur_opt {
+                .Some(cur_it) => {
+                    let r = std.Iter.next(mut cur_it)
+                    match move r {
+                        .Some(v) => {
+                            s.cur = .Some(cur_it)
+                            break .Some(v)
+                        }
+                        .None => {}
+                    }
+                }
+                .None => {
+                    match std.Iter.next(mut s.inner) {
+                        .Some(x) => {
+                            let f = s.f
+                            let j = f(move x)
+                            s.cur = .Some(j)
+                        }
+                        .None => {
+                            break .None
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Flatten per-element inner iterators in encounter order (C# `SelectMany`):
+/// the callback returns any `J: std.Iter<U>` (`fn(move T) -> J`), streaming
+/// and zero-allocation; inner items are yielded before the next outer item.
+pub fn Lazy.select_many<I: std.Iter<T>, J: std.Iter<U>, T, U>(move s: Lazy<I, T>, f: fn(move T) -> J) -> Lazy<SelectManyIt<I, J, T, U>, U> {
+    Lazy { inner: SelectManyIt { inner: s.inner, f: f, cur: .None } }
+}
+
+/// Streaming `take` adapter state machine holding a remaining `u64` count;
+/// deferred until `next` and zero-allocation.
+pub struct TakeIt<I, T> {
+    priv inner: I,
+    priv left: u64
+}
+
+impl<I: std.Iter<T>, T> std.Iter<T> for TakeIt<I, T> {
+    fn next(mut s: TakeIt<I, T>) -> Option<T> {
+        if s.left == 0 {
+            return .None
+        }
+        let x = std.Iter.next(mut s.inner)?
+        s.left -= 1
+        .Some(x)
+    }
+}
+
+/// Keep at most the first `n` elements (C# `Take`): `take(0)` is empty without
+/// pulling, `take(std.u64.MAX)` keeps all; streaming and zero-allocation.
+pub fn Lazy.take<I: std.Iter<T>, T>(move s: Lazy<I, T>, n: u64) -> Lazy<TakeIt<I, T>, T> {
+    Lazy { inner: TakeIt { inner: s.inner, left: n } }
+}
+
+/// Streaming `skip` adapter state machine holding a remaining `u64` count;
+/// deferred until `next` and zero-allocation.
+pub struct SkipIt<I, T> {
+    priv inner: I,
+    priv left: u64
+}
+
+impl<I: std.Iter<T>, T> std.Iter<T> for SkipIt<I, T> {
+    fn next(mut s: SkipIt<I, T>) -> Option<T> {
+        while s.left > 0 {
+            match std.Iter.next(mut s.inner) {
+                .Some(_x) => { s.left -= 1 }
+                .None => {
+                    s.left = 0
+                    return .None
+                }
+            }
+        }
+        std.Iter.next(mut s.inner)
+    }
+}
+
+/// Drop the first `n` elements (C# `Skip`): `skip(std.u64.MAX)` on a finite
+/// source is empty without underflow; streaming and zero-allocation.
+pub fn Lazy.skip<I: std.Iter<T>, T>(move s: Lazy<I, T>, n: u64) -> Lazy<SkipIt<I, T>, T> {
+    Lazy { inner: SkipIt { inner: s.inner, left: n } }
+}
+
+/// Streaming `take_while` adapter state machine holding a capture-free
+/// predicate pointer and a done flag; deferred until `next` and zero-allocation.
+pub struct TakeWhileIt<I, T> {
+    priv inner: I,
+    priv keep: fn(T) -> bool,
+    priv done: bool
+}
+
+impl<I: std.Iter<T>, T> std.Iter<T> for TakeWhileIt<I, T> {
+    fn next(mut s: TakeWhileIt<I, T>) -> Option<T> {
+        if s.done {
+            return .None
+        }
+        match std.Iter.next(mut s.inner) {
+            .Some(x) => {
+                let f = s.keep
+                if f(x) {
+                    .Some(x)
+                } else {
+                    s.done = true
+                    .None
+                }
+            }
+            .None => {
+                s.done = true
+                .None
+            }
+        }
+    }
+}
+
+/// Keep elements while the capture-free read-borrow predicate holds (C#
+/// `TakeWhile`); stops at the first mismatch and stays exhausted, streaming
+/// and zero-allocation.
+pub fn Lazy.take_while<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: fn(T) -> bool) -> Lazy<TakeWhileIt<I, T>, T> {
+    Lazy { inner: TakeWhileIt { inner: s.inner, keep: keep, done: false } }
+}
+
+/// Streaming `skip_while` adapter state machine holding a capture-free
+/// predicate pointer and a skipping flag; deferred until `next` and zero-allocation.
+pub struct SkipWhileIt<I, T> {
+    priv inner: I,
+    priv keep: fn(T) -> bool,
+    priv skipping: bool
+}
+
+impl<I: std.Iter<T>, T> std.Iter<T> for SkipWhileIt<I, T> {
+    fn next(mut s: SkipWhileIt<I, T>) -> Option<T> {
+        loop {
+            let x = std.Iter.next(mut s.inner)?
+            if s.skipping {
+                let f = s.keep
+                if !f(x) {
+                    s.skipping = false
+                    break .Some(x)
+                }
+            } else {
+                break .Some(x)
+            }
+        }
+    }
+}
+
+/// Skip leading elements while the capture-free read-borrow predicate holds
+/// (C# `SkipWhile`); after the first mismatch later elements are yielded
+/// without re-running the predicate, streaming and zero-allocation.
+pub fn Lazy.skip_while<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: fn(T) -> bool) -> Lazy<SkipWhileIt<I, T>, T> {
+    Lazy { inner: SkipWhileIt { inner: s.inner, keep: keep, skipping: true } }
+}
