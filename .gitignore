@@ -17,3 +17,6 @@
 
 # Built binaries
 /linq-blood-lang
+
+# GSD research cache
+.planning/research/.cache/
