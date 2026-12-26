@@ -1,0 +1,313 @@
+/// Typed INSERT/upsert builder over `@derive(sql.Table)` metadata (namespace `linq.sql`).
+namespace linq.sql
+
+/// Upsert conflict action mode for `InsertQ` (C# `ON CONFLICT` upsert analogue).
+@derive(Copy, Eq, Show)
+pub enum ConflictMode {
+    /// No upsert clause; plain `INSERT INTO <table> ...`.
+    None,
+    /// `ON CONFLICT (<target>) DO NOTHING` (C# `AddOrUpdate` no-op analogue).
+    DoNothing,
+    /// `ON CONFLICT (<target>) DO UPDATE SET <assignments>` (C# `AddOrUpdate` update analogue).
+    DoUpdate
+}
+
+/// Typed INSERT / upsert builder built from `@derive(sql.Table)` metadata (C# `Add`/insert
+/// builder analogue): single-row `set`, multi-row `set_many`, `default_values`, upsert conflict
+/// handling, `returning_star` and `with_prepare`. Move-chain mutators consume `move q`; read-borrow
+/// `to_query`/`to_query_for`/`build`/`to_sql` and execution `exec`/`returning_*` render only via
+/// `pkg/sql` `QueryBuilder`/`Query.build(dialect)`. Values bind as `sql.Val` parameters and errors
+/// are deferred (first error wins), surfacing at `build`/`to_query_for`/`exec`/`returning_*`.
+pub struct InsertQ<T> {
+    priv table: sql.Query,
+    priv cols: Vec<(sql.Query, Vec<sql.Val>)>,
+    priv col_names: Vec<str>,
+    priv row_count: Option<u64>,
+    priv default_values: bool,
+    priv conflict_cols: Vec<sql.Query>,
+    priv conflict_names: Vec<str>,
+    priv conflict_mode: ConflictMode,
+    priv upsert_assigns: Vec<(sql.Query, sql.Val)>,
+    priv assign_names: Vec<str>,
+    priv returning: bool,
+    priv prepare_mode: sql.PrepareMode,
+    priv err: Option<sql.Error>
+}
+
+/// Start a typed INSERT builder for the derived table `T` (C# `Add`/insert builder analogue);
+/// starts from `T.table()` and records all subsequent errors deferred (first error wins).
+pub fn insert<T: sql.Table>() -> InsertQ<T> {
+    InsertQ<T> {
+        table: T.table(),
+        cols: Vec.new<(sql.Query, Vec<sql.Val>)>(),
+        col_names: Vec.new<str>(),
+        row_count: Option<u64>.None,
+        default_values: false,
+        conflict_cols: Vec.new<sql.Query>(),
+        conflict_names: Vec.new<str>(),
+        conflict_mode: ConflictMode.None,
+        upsert_assigns: Vec.new<(sql.Query, sql.Val)>(),
+        assign_names: Vec.new<str>(),
+        returning: false,
+        prepare_mode: sql.PrepareMode.Auto,
+        err: Option<sql.Error>.None
+    }
+}
+
+priv fn insert_note_err<T>(move q: InsertQ<T>, e: sql.Error) -> InsertQ<T> {
+    let out: InsertQ<T> = move q
+    if out.err is Option.None {
+        out.err = Option.Some { value: e }
+    }
+    out
+}
+
+/// Set one typed column value for a single-row insert (C# object initializer analogue): `col` is
+/// a typed `sql.Col<U>` and `value` binds as a `sql.Val` parameter through `sql.ToVal.to_val`
+/// (never SQL text). Duplicate columns, mixing with `set_many` rows other than one, mixing with
+/// `default_values()` and `ToVal` failures (`u64 > i64::MAX`) record a deferred `sql.Error` on
+/// the builder (first error wins).
+pub fn InsertQ.set<T, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, value: U) -> InsertQ<T> {
+    let out: InsertQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    let name: str = sql.Col.name(col)
+    for i in 0u64..out.col_names.len() {
+        if out.col_names[i] == name { return insert_note_err(out, sql.Error.Usage) }
+    }
+    if out.default_values { return insert_note_err(out, sql.Error.Usage) }
+    match out.row_count {
+        Option.Some { value: rc } => {
+            if rc != 1u64 { return insert_note_err(out, sql.Error.Usage) }
+        },
+        Option.None => { out.row_count = Option.Some { value: 1u64 } }
+    }
+    let val: sql.Val = match (try sql.ToVal.to_val(value)) {
+        Result.Ok { value: ok_val } => ok_val,
+        Result.Err { error } => { return insert_note_err(out, error) }
+    }
+    let vals: Vec<sql.Val> = Vec.with_capacity<sql.Val>(1u64)
+    vals.push(val)
+    out.col_names.push(name)
+    out.cols.push((column_query(col), vals))
+    out
+}
+
+/// Insert one row using only SQL column defaults (`INSERT INTO <table> DEFAULT VALUES`; C#
+/// all-default `Add` analogue). Mixing with `set`/`set_many` records deferred `sql.Error.Usage`;
+/// repeated calls keep the flag.
+pub fn InsertQ.default_values<T>(move q: InsertQ<T>) -> InsertQ<T> {
+    let out: InsertQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    if out.cols.len() > 0u64 || out.row_count is Option.Some { .. } {
+        return insert_note_err(out, sql.Error.Usage)
+    }
+    out.default_values = true
+    out
+}
+
+/// Append `RETURNING *` to the INSERT (C# insert + fetch-back analogue); gated by
+/// `DialectCaps.has_returning` in `to_query_for`/`build`/`to_sql`/execution (MySQL fails with
+/// deferred `sql.Error.Usage`).
+pub fn InsertQ.returning_star<T>(move q: InsertQ<T>) -> InsertQ<T> {
+    let out: InsertQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    out.returning = true
+    out
+}
+
+/// Attach a `sql.PrepareMode` to the rendered `sql.Query` (C# prepared-statement strategy
+/// analogue); propagated through `to_query`/`to_query_for`/`build`/`to_sql`/`exec`/`returning_*`,
+/// including errored queries.
+pub fn InsertQ.with_prepare<T>(move q: InsertQ<T>, mode: sql.PrepareMode) -> InsertQ<T> {
+    let out: InsertQ<T> = move q
+    out.prepare_mode = mode
+    out
+}
+
+priv fn render_insert<T>(q: InsertQ<T>, default_cols: Option<Vec<str>>) -> sql.Query {
+    match q.err {
+        Option.Some { value } => { return error_query(value, q.prepare_mode) },
+        Option.None => ()
+    }
+    let b = sql.begin(16u64, 128u64)
+    b.lit("INSERT INTO ")
+    b.push_query(q.table)
+    if q.default_values {
+        b.lit(" DEFAULT VALUES")
+    } else {
+        if q.cols.len() == 0u64 || q.row_count is Option.None {
+            b.record_error(sql.Error.Usage)
+            return b.finish().with_prepare(q.prepare_mode)
+        }
+        b.lit(" (")
+        for c in 0u64..q.cols.len() {
+            if c > 0u64 { b.lit(", ") }
+            b.push_query(q.cols[c].0)
+        }
+        b.lit(") VALUES ")
+        let rows: u64 = match q.row_count {
+            Option.Some { value } => value,
+            Option.None => 1u64
+        }
+        for r in 0u64..rows {
+            if r > 0u64 { b.lit(", ") }
+            b.lit("(")
+            for c in 0u64..q.cols.len() {
+                if c > 0u64 { b.lit(", ") }
+                b.push_val(q.cols[c].1[r].clone())
+            }
+            b.lit(")")
+        }
+    }
+    match q.conflict_mode {
+        ConflictMode.None => (),
+        ConflictMode.DoNothing | ConflictMode.DoUpdate => {
+            if q.conflict_cols.len() == 0u64 {
+                b.record_error(sql.Error.Usage)
+                return b.finish().with_prepare(q.prepare_mode)
+            }
+            b.lit(" ON CONFLICT (")
+            for i in 0u64..q.conflict_cols.len() {
+                if i > 0u64 { b.lit(", ") }
+                b.push_query(q.conflict_cols[i])
+            }
+            b.lit(") ")
+            if q.conflict_mode is ConflictMode.DoNothing {
+                b.lit("DO NOTHING")
+            } else {
+                if q.upsert_assigns.len() == 0u64 {
+                    b.record_error(sql.Error.Usage)
+                    return b.finish().with_prepare(q.prepare_mode)
+                }
+                b.lit("DO UPDATE SET ")
+                for i in 0u64..q.upsert_assigns.len() {
+                    if i > 0u64 { b.lit(", ") }
+                    b.push_query(q.upsert_assigns[i].0)
+                    b.lit(" = ")
+                    b.push_val(q.upsert_assigns[i].1.clone())
+                }
+            }
+        }
+    }
+    if q.returning {
+        b.lit(" RETURNING *")
+    } else {
+        match default_cols {
+            Option.Some { value: cols } => {
+                if cols.len() == 0u64 {
+                    b.record_error(sql.Error.Usage)
+                    return b.finish().with_prepare(q.prepare_mode)
+                }
+                b.lit(" RETURNING ")
+                for i in 0u64..cols.len() {
+                    if i > 0u64 { b.lit(", ") }
+                    b.push_ident(cols[i])
+                }
+            },
+            Option.None => ()
+        }
+    }
+    b.finish().with_prepare(q.prepare_mode)
+}
+
+priv fn insert_query_for<T>(q: InsertQ<T>, dialect: sql.Dialect, default_cols: Option<Vec<str>>) -> sql.Query {
+    let rendered: sql.Query = render_insert(q, default_cols)
+    if !rendered.is_ok() { return rendered }
+    let caps: sql.DialectCaps = dialect.caps()
+    if !(q.conflict_mode is ConflictMode.None) && !caps.has_on_conflict {
+        return error_query(sql.Error.Usage, q.prepare_mode)
+    }
+    if (q.returning || default_cols is Option.Some { .. }) && !caps.has_returning {
+        return error_query(sql.Error.Usage, q.prepare_mode)
+    }
+    if rendered.param_count() > caps.max_bind_params {
+        return error_query(sql.Error.Usage, q.prepare_mode)
+    }
+    rendered
+}
+
+/// Render the INSERT builder into a dialect-neutral `sql.Query` (C# `ToQuery` preview analogue);
+/// read-borrows `q`, preserves `PrepareMode`, and does not apply dialect gates or the bind-limit
+/// check (documented preview/composition form — execution must use `to_query_for`/`build`).
+pub fn InsertQ.to_query<T>(q: InsertQ<T>) -> sql.Query {
+    render_insert(q, Option<Vec<str>>.None)
+}
+
+/// Render the INSERT builder as a dialect-native `sql.Query` for `dialect` (read-borrows `q`):
+/// applies `DialectCaps.has_on_conflict`/`has_returning` gates and the dialect bind-parameter
+/// limit (`max_bind_params`: SQLite 32,766 / PostgreSQL 32,767), returning an errored
+/// `sql.Query` preserving `PrepareMode` on failure so execution cannot bypass the limits.
+pub fn InsertQ.to_query_for<T>(q: InsertQ<T>, dialect: sql.Dialect) -> sql.Query {
+    insert_query_for(q, dialect, Option<Vec<str>>.None)
+}
+
+/// Build the INSERT statement for `dialect` returning SQL text and bound `sql.Val` parameters
+/// (C# `Build` analogue); read-borrows `q` and applies the same dialect gates and bind-limit
+/// check as `to_query_for`.
+pub fn InsertQ.build<T>(q: InsertQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error } {
+    let query: sql.Query = insert_query_for(q, dialect, Option<Vec<str>>.None)
+    query.build(dialect)?
+}
+
+/// Render the INSERT statement for `dialect` as SQL text only (C# preview/`ToSql` analogue);
+/// read-borrows `q` and applies the same gates/bind-limit as `build`.
+pub fn InsertQ.to_sql<T>(q: InsertQ<T>, dialect: sql.Dialect) -> str fails { sql.Error } {
+    let (s, _params) = q.build(dialect)?
+    s
+}
+
+/// Execute the INSERT against the ambient `sql.Db` dialect and return the affected row count
+/// (C# `ExecuteNonQuery`/`Add` analogue); deferred builder errors fail before any `Db` call and
+/// `sql.Error` propagates through `?`.
+pub fn InsertQ.exec<T>(q: InsertQ<T>) -> i64 needs { sql.Db } fails { sql.Error } {
+    match q.err {
+        Option.Some { value } => fail value,
+        Option.None => ()
+    }
+    let query: sql.Query = insert_query_for(q, sql.Db.dialect(), Option<Vec<str>>.None)
+    query.exec()?
+}
+
+/// Execute the INSERT for `sql.Db.dialect()` and decode the single returned row as `R: sql.Row`
+/// (C# insert + fetch-back analogue); defaults to `RETURNING <R.columns()>` (each column name
+/// validated/quoted through `push_ident`) unless `returning_star()` was called, requires
+/// `DialectCaps.has_returning`, fails `sql.Error.Usage` on empty `R.columns()`, and propagates
+/// `sql.Error`. Call with a binding annotation (`let row: T = q.returning_one()?`) because Blood
+/// 0.0.24 requires all type arguments on generic-receiver methods.
+pub fn InsertQ.returning_one<T, R: sql.Row>(q: InsertQ<T>) -> R needs { sql.Db } fails { sql.Error } {
+    match q.err {
+        Option.Some { value } => fail value,
+        Option.None => ()
+    }
+    let cols: Vec<str> = R.columns()
+    let query: sql.Query = insert_query_for(q, sql.Db.dialect(), Option<Vec<str>>.Some { value: cols })
+    query.returning_one<R>()?
+}
+
+/// Execute the INSERT for `sql.Db.dialect()` and decode zero or one returned row as
+/// `Option<R: sql.Row>`; defaults to `RETURNING <R.columns()>` (validated via `push_ident`) unless
+/// `returning_star()` was called, requires `DialectCaps.has_returning`, fails `sql.Error.Usage` on
+/// empty `R.columns()`, and propagates `sql.Error`. Annotate the binding (`let row: Option<T> = q.returning_opt()?`).
+pub fn InsertQ.returning_opt<T, R: sql.Row>(q: InsertQ<T>) -> Option<R> needs { sql.Db } fails { sql.Error } {
+    match q.err {
+        Option.Some { value } => fail value,
+        Option.None => ()
+    }
+    let cols: Vec<str> = R.columns()
+    let query: sql.Query = insert_query_for(q, sql.Db.dialect(), Option<Vec<str>>.Some { value: cols })
+    query.returning_opt<R>()?
+}
+
+/// Execute the INSERT for `sql.Db.dialect()` and decode every returned row as `Vec<R: sql.Row>`;
+/// defaults to `RETURNING <R.columns()>` (validated via `push_ident`) unless `returning_star()`
+/// was called, requires `DialectCaps.has_returning`, fails `sql.Error.Usage` on empty
+/// `R.columns()`, and propagates `sql.Error`. Annotate the binding (`let rows: Vec<T> = q.returning_all()?`).
+pub fn InsertQ.returning_all<T, R: sql.Row>(q: InsertQ<T>) -> Vec<R> needs { sql.Db } fails { sql.Error } {
+    match q.err {
+        Option.Some { value } => fail value,
+        Option.None => ()
+    }
+    let cols: Vec<str> = R.columns()
+    let query: sql.Query = insert_query_for(q, sql.Db.dialect(), Option<Vec<str>>.Some { value: cols })
+    query.returning_all<R>()?
+}
