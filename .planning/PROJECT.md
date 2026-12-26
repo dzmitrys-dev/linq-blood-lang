@@ -52,7 +52,7 @@ Give Blood developers one idiomatic, typed LINQ interface for data — from in-m
 - **Tech stack**: Blood 0.0.23 (текущий установленный toolchain), без форка/патча компилятора и языка.
 - **Package**: `package.blood` с именем `linq`, namespace `linq`; лицензия MIT.
 - **Naming**: Blood `snake_case` для операций (`where`, `select`, `order_by`, `group_by`, `aggregate`, …); соответствие C# System.Linq именам — в документации.
-- **SQL**: только `pkg/sql` (`sql.sqlite`, `sql.pg`); типизированный builder, без трансляции лямбд.
+- **SQL**: только `pkg/sql` (`sql.sqlite`, `sql.pg`); типизированный builder, без трансляции лямбд. `sql.pg` — поддерживаемый backend (исполнение через `sql.Db`) и test-only зависимость (golden SQL для PostgreSQL + live PG интеграция, когда сервер/CI доступен); runtime-зависимость пакета — только `pkg/sql`.
 - **Audience**: публичный пакет для Blood-сообщества (HOL / awesome-blood); ориентир на текущую версию Blood с отслеживанием обновлений pre-alpha.
 - **Quality**: `blood test` и `blood lint` без ошибок; для v1 обязательны документация, примеры и бенчмарки.
 
@@ -63,6 +63,7 @@ Give Blood developers one idiomatic, typed LINQ interface for data — from in-m
 | Гибридная модель: eager-операторы над коллекциями + ленивое ядро на `std.Iter`; SQL отдельным слоем | Blood не поддерживает `dyn` и хранение захватывающих замыканий; гибрид даёт практичный API сейчас и ленивость там, где язык позволяет | — Pending |
 | Query-выражения через method-chain DSL вместо нового синтаксиса | В Blood нет макросов/расширения синтаксиса; DSL остаётся чистой библиотекой | — Pending |
 | SQL-слой — типизированный builder → SQL поверх `pkg/sql` (`sqlite` + `pg`) | Нет expression trees для трансляции лямбд; builder даёт типобезопасность и переносимость | — Pending |
+| `sql.pg` — поддерживаемый backend + test-only зависимость (golden SQL + live PG при доступном сервере); runtime-dep остаётся `pkg/sql` | Пользователь требует использовать `sql.pg`; test-only добавление не тянет `.Net/.Fs/.Random` caps и TLS всем потребителям; live PG тесты — когда сервер/CI доступен | — Pending |
 | Имена операций в Blood `snake_case` + таблица соответствия C# System.Linq | Идиоматичность Blood и совместимость с naming-линтами; привычные C#-имена задокументированы | — Pending |
 | Все четыре формы API входят в v1; пакет `linq`, лицензия MIT | Закрыть пробел экосистемы полноценной библиотекой и опубликовать в HOL / awesome-blood | — Pending |
 

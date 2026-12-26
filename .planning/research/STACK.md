@@ -5,6 +5,8 @@
 **Researched:** 2026-12-26
 **Overall confidence:** HIGH — every element was checked against the installed Blood 0.0.23 toolchain (`blood guide`, local `std.sig` / `pkg.sig`) and exercised in throwaway probes in `/tmp/opencode/linq-probe`; HOL/registry and upstream docs corroborate. Items that rely only on web or `dev`-branch docs are tagged MEDIUM.
 
+> **Requirements override (2026-12-26, after research):** Per `REQUIREMENTS.md` (PKG-01, SQL-12) and the user's decision, `sql.pg` IS used in v1: it is the supported PostgreSQL backend (execution through `sql.Db`), and a **test-only** dependency (`test_deps`, not runtime `deps`) with golden SQL for PostgreSQL plus live PG integration when a server/CI is available (with its needed grants/caps). Runtime dependencies of the package remain `pkg/sql` only. Where this research snapshot says `sql.pg` is "never a dependency" or "consumer-supplied only", `REQUIREMENTS.md` supersedes it.
+
 ## TL;DR — the 2026 stack
 
 - **Toolchain:** Blood **0.0.23**, pinned with `toolchain: "0.0.23"` in `package.blood`; scaffold with `blood new ... --lib`; validate with `blood check`, `blood test`, `blood lint`, `blood bench`, `blood profile`, `blood pkg`, `blood map`, `blood show`. Host needs **Clang 16+**; no Node/Python/Rust build chain and no C sources in this repo.
