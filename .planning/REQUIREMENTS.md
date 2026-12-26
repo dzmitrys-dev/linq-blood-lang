@@ -68,10 +68,10 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Query DSL (`linq.query.from`)
 
-- [ ] **DSL-01**: `linq.query.from(...)` и клаузы `from`, `where`, `select`, `select_many` поверх общего eager-ядра, без изменения синтаксиса Blood
-- [ ] **DSL-02**: Клаузы `join`, `group_join`, `group_by` + `into`/`group_by_into`, `order_by`/`order_by_descending`/`then_by`/`then_by_descending`, `let_`/`with`, `distinct`/`distinct_by`, `into`
-- [ ] **DSL-03**: Терминалы `to_vec`, `count`, `any`, `all`, `first`, `each`, `aggregate`; parity-тесты с eager-результатами
-- [ ] **DSL-04**: Документировано, что DSL вычисляется eagerly/immediate поверх `Seq<T>` (без отложенного плана) и не дублирует реализацию операторов
+- [x] **DSL-01**: `linq.query.from(...)` и клаузы `from`, `where`, `select`, `select_many` поверх общего eager-ядра, без изменения синтаксиса Blood
+- [x] **DSL-02**: Клаузы `join`, `group_join`, `group_by` + `into`/`group_by_into`, `order_by`/`order_by_descending`/`then_by`/`then_by_descending`, `let_`/`with`, `distinct`/`distinct_by`, `into`
+- [x] **DSL-03**: Терминалы `to_vec`, `count`, `any`, `all`, `first`, `each`, `aggregate`; parity-тесты с eager-результатами
+- [x] **DSL-04**: Документировано, что DSL вычисляется eagerly/immediate поверх `Seq<T>` (без отложенного плана) и не дублирует реализацию операторов
 
 ### Typed SQL Builder (`linq.sql`)
 
@@ -211,10 +211,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LAZY-08 | Phase 3 | Complete |
 | LAZY-09 | Phase 3 | Complete |
 | LAZY-10 | Phase 3 | Complete |
-| DSL-01 | Phase 4 | Pending |
-| DSL-02 | Phase 4 | Pending |
-| DSL-03 | Phase 4 | Pending |
-| DSL-04 | Phase 4 | Pending |
+| DSL-01 | Phase 4 | Complete |
+| DSL-02 | Phase 4 | Complete |
+| DSL-03 | Phase 4 | Complete |
+| DSL-04 | Phase 4 | Complete |
 | SQL-01 | Phase 5 | Pending |
 | SQL-02 | Phase 5 | Pending |
 | SQL-03 | Phase 5 | Pending |
