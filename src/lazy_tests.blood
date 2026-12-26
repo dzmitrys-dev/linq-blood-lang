@@ -47,3 +47,85 @@ test "lazy take skip take_while skip_while" {
     let sw = linq.iter.from(0..6).skip_while({ x => x < 3 }).to_vec()
     std.test.assert_eq("skip_while", sw, sorted_u64([3, 4, 5]))
 }
+
+/// Non-fused source: yields Some(0), None, Some(2), None, Some(4), ...
+@derive(Copy, Show)
+pub struct LazyRevive {
+    pub at: u64
+}
+
+impl std.Iter<u64> for LazyRevive {
+    fn next(mut s: LazyRevive) -> Option<u64> {
+        let i = s.at
+        s.at += 1
+        if i % 2 == 0 {
+            .Some(i)
+        } else {
+            .None
+        }
+    }
+}
+
+test "lazy chain zip index fuse" {
+    let ch = linq.iter.from(0..3).chain(10..12).to_vec()
+    std.test.assert_eq("chain", ch, sorted_u64([0, 1, 2, 10, 11]))
+    let ch2 = linq.iter.from(0..2).chain(linq.iter.from(8..9)).to_vec()
+    std.test.assert_eq("chain lazy", ch2, sorted_u64([0, 1, 8]))
+
+    let z = linq.iter.from(0..3).zip(10..14).to_vec()
+    std.test.assert_eq("zip short", z.len(), 3)
+    std.test.assert_eq("zip first left", z[0].0, 0)
+    std.test.assert_eq("zip first right", z[0].1, 10)
+    std.test.assert_eq("zip second left", z[1].0, 1)
+    std.test.assert_eq("zip second right", z[1].1, 11)
+    let z2 = linq.iter.from(0..5).zip(0..2).to_vec()
+    std.test.assert_eq("zip shorter right", z2.len(), 2)
+
+    let ix = linq.iter.from(5..8).index().to_vec()
+    std.test.assert_eq("index pos", ix[0].0, 0)
+    std.test.assert_eq("index val", ix[0].1, 5)
+    std.test.assert_eq("index second pos", ix[1].0, 1)
+    std.test.assert_eq("index third pos", ix[2].0, 2)
+    std.test.assert_eq("index third val", ix[2].1, 7)
+
+    // non-fused source revives after None unless fused
+    let raw = linq.iter.from(LazyRevive { at: 0 })
+    let a = std.Iter.next(mut raw)
+    let b = std.Iter.next(mut raw)
+    let c = std.Iter.next(mut raw)
+    assert a is .Some(0)
+    assert b is .None
+    assert c is .Some(2)
+
+    let fused = linq.iter.from(LazyRevive { at: 0 }).fuse()
+    let fa = std.Iter.next(mut fused)
+    let fb = std.Iter.next(mut fused)
+    let fc = std.Iter.next(mut fused)
+    assert fa is .Some(0)
+    assert fb is .None
+    assert fc is .None
+}
+
+test "lazy one shot cursor" {
+    let it = linq.iter.from(0..3)
+    assert std.Iter.next(mut it) is .Some(0)
+    assert std.Iter.next(mut it) is .Some(1)
+    assert std.Iter.next(mut it) is .Some(2)
+    assert std.Iter.next(mut it) is .None
+    assert std.Iter.next(mut it) is .None
+
+    let it2 = linq.iter.from(0..3)
+    let out: Vec<u64> = []
+    for x in move it2 {
+        out.push(x)
+    }
+    std.test.assert_eq("for consumes", out, sorted_u64([0, 1, 2]))
+}
+
+test "lazy for over chained pipeline" {
+    let out: Vec<u64> = []
+    for x in linq.iter.from(0..6).where({ x => x % 2 == 0 }).select({ move x => x * 2 }) {
+        out.push(x)
+    }
+    std.test.assert_eq("for chain", out, sorted_u64([0, 4, 8]))
+}
