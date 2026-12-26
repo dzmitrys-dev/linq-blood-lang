@@ -15,7 +15,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 1: Foundation, Semantics Contract & Eager Core** - Package scaffold, naming/semantics contract, and minimal end-to-end `Seq<T>` pipeline (completed 2026-12-26)
 - [x] **Phase 2: Eager Operator Breadth & Native Sources** - Complete Form E operator families, `linq.Num`, fallible callbacks, and `[T]` helpers (completed 2026-12-26)
 - [x] **Phase 3: Lazy `std.Iter` Core** - Form L: lazy adapters, policy callbacks, terminals, sources, and zero-allocation proofs (completed 2026-12-26)
-- [ ] **Phase 4: Method-Chain Query DSL** - Form Q: `linq.query.from(...)` clauses and parity with eager results
+- [x] **Phase 4: Method-Chain Query DSL** - Form Q: `linq.query.from(...)` clauses and parity with eager results (completed 2026-12-26)
 - [ ] **Phase 5: Typed SQL Builder Core** - Form S build path: typed model, predicates, SELECT/joins/grouping, extended SQL, dialect rendering
 - [ ] **Phase 6: SQL Writes, Execution & Transactions** - Form S writes, execution, SQLite/PostgreSQL dialects, SQL test harness, and all four forms exposed
 - [ ] **Phase 7: Quality Gates, Docs & Publish Readiness** - Benchmark suite, operator docs and C# mapping, examples, full test/lint gates, release packaging
@@ -105,7 +105,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   2. The clause set `join`, `group_join`, `group_by` + `group_by_into`/`into`, `order_by`/`order_by_descending`/`then_by`/`then_by_descending`, `let_`/`with`, `distinct`/`distinct_by`, and `into` composes and produces the expected results.
   3. Terminals `to_vec`, `count`, `any`, `all`, `first`, `each`, and `aggregate` work, and parity tests show identical results to equivalent `Seq<T>` pipelines.
   4. Documentation states that the DSL evaluates eagerly/immediately over `Seq<T>` (no deferred in-memory plan) and delegates to the shared operators without duplicating implementation.
-**Plans**: 3/3 plans executed
+**Plans**: 3/3 plans complete
 - [x] 04-01-PLAN.md
 - [x] 04-02-PLAN.md
 - [x] 04-03-PLAN.md
@@ -162,7 +162,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 1. Foundation, Semantics Contract & Eager Core | 5/5 | Complete    | 2026-12-26 |
 | 2. Eager Operator Breadth & Native Sources | 6/6 | Complete    | 2026-12-26 |
 | 3. Lazy `std.Iter` Core | 6/6 | Complete    | 2026-12-26 |
-| 4. Method-Chain Query DSL | 3/3 | In Progress | - |
+| 4. Method-Chain Query DSL | 3/3 | Complete    | 2026-12-26 |
 | 5. Typed SQL Builder Core | 0/TBD | Not started | - |
 | 6. SQL Writes, Execution & Transactions | 0/TBD | Not started | - |
 | 7. Quality Gates, Docs & Publish Readiness | 0/TBD | Not started | - |
