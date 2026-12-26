@@ -96,7 +96,9 @@ Free functions over `[T]`: `where_slice_copy` (`T: std.Copy`), `where_slice_clon
 u64`, `any_where -> bool`, `all_where -> bool`, `position -> Option<u64>`) is
 implemented for `Vec<T>` and `[T]`. The layer is non-consuming; arrays auto-borrow for
 the free functions but need a `[T]` coercion for trait methods; closures passed to
-trait methods need typed literals; no `std` inherent names are reused.
+trait methods need typed literals, and non-`Copy` method-call predicates need an
+annotated parameter (e.g. `{ w: str => w.len() > 1u64 }`) or a typed local; no `std`
+inherent names are reused.
 
 > **Scope note.** The Phase 2 eager surface is complete: ordering (`order_by`/`then_by`
 > and the `Ordered<T>` builder), grouping (`group_by`, `to_lookup`), joins (`join`,
@@ -197,7 +199,7 @@ records differences from System.Linq; semantics are frozen in
 | `Range` | `range` | free function `linq.range(start, count)`; C# count semantics (`start..start+count-1`); `count == 0` empty; overflow of `start + count - 1` fails `std.Overflow` |
 | `Repeat` | `repeat` | free function `linq.repeat(value, count)`; requires `T: std.Clone`; count 0 empty |
 | `Empty` | `empty` | free function `linq.empty<T>()`; no bounds |
-| `Where`/`Select`/`Count`/`Any`/`All`/`FindIndex` over arrays | slice layer | free `where_slice_copy`, `where_slice_clone`, `select_slice`, `count_where_slice` plus scalar-only `CountExt<T>` (`count_where`, `any_where`, `all_where`, `position`); non-consuming `[T]`; arrays auto-borrow for free functions and need a `[T]` coercion for trait methods; typed literals required in trait-call closures |
+| `Where`/`Select`/`Count`/`Any`/`All`/`FindIndex` over arrays | slice layer | free `where_slice_copy`, `where_slice_clone`, `select_slice`, `count_where_slice` plus scalar-only `CountExt<T>` (`count_where`, `any_where`, `all_where`, `position`); non-consuming `[T]`; arrays auto-borrow for free functions and need a `[T]` coercion for trait methods; typed literals required in trait-call closures, and non-`Copy` method-call predicates need an annotated parameter or typed local |
 
 ## Explicit omissions
 

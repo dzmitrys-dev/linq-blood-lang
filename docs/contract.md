@@ -359,7 +359,10 @@ read-borrowed and the source stays readable after the call.
 - `Vec<T>` and fixed arrays auto-borrow for the free functions, but trait methods on a
   fixed array need a `[T]` coercion (`let s: [u64] = arr;`). Closures passed to
   `CountExt` methods need typed literals (e.g. `2u64` or a typed local) because
-  trait-call inference does not propagate `T` into the closure body.
+  trait-call inference does not propagate `T` into the closure body. For non-`Copy` `T`
+  that calls a method on the element, the typed literal alone is not enough: annotate the
+  closure parameter (e.g. `words.count_where { w: str => w.len() > 1u64 }`) or compare
+  against a typed local (`let needle: str = "bb"; w == needle`).
 
 ## Constructors: move or clone
 

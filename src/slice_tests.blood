@@ -56,3 +56,43 @@ test "count ext scalar methods on vec and slice" {
     std.test.assert_eq("empty count_where", empty.count_where { _x => true }, 0)
     assert empty.all_where { _x => false }
 }
+
+test "count ext non copy annotated predicates" {
+    let words = char_texts(["a", "bb", "ccc"])
+    std.test.assert_eq(
+        "vec str count_where annotated",
+        words.count_where { w: str => w.len() > 1u64 },
+        2
+    )
+    assert words.any_where { w: str => w.len() == 3u64 }
+    assert !words.any_where { w: str => w.len() == 4u64 }
+    assert words.all_where { w: str => w.len() > 0u64 }
+    assert !words.all_where { w: str => w.len() > 1u64 }
+    std.test.assert_eq(
+        "vec str position annotated",
+        words.position { w: str => w.len() == 2u64 },
+        Option<u64>.Some(1)
+    )
+    std.test.assert_eq(
+        "vec str position none",
+        words.position { w: str => w.len() == 4u64 },
+        Option<u64>.None
+    )
+    let needle: str = "bb"
+    std.test.assert_eq("vec str count_where typed local", words.count_where { w => w == needle }, 1)
+
+    let words_slice: [str] = words.view_of()
+    std.test.assert_eq(
+        "slice str count_where annotated",
+        words_slice.count_where { w: str => w.len() > 1u64 },
+        2
+    )
+    assert words_slice.any_where { w: str => w.len() == 2u64 }
+    assert words_slice.all_where { w: str => w.len() > 0u64 }
+    std.test.assert_eq(
+        "slice str position annotated",
+        words_slice.position { w: str => w.len() == 3u64 },
+        Option<u64>.Some(2)
+    )
+    std.test.assert_eq("non copy source intact", words.len(), 3)
+}
