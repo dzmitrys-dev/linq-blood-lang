@@ -1,0 +1,45 @@
+namespace linq
+
+test "lazy result items ok err collect_result" {
+    let ok_items: Vec<Result<u64, u64>> = [.Ok(1), .Ok(2)]
+    let collected = linq.iter.from_vec(ok_items).collect_result()
+    match move collected {
+        .Ok(v) => { std.test.assert_eq("collect_result ok", v, sorted_u64([1, 2])) }
+        .Err(_e) => assert false
+    }
+
+    let err_items: Vec<Result<u64, u64>> = [.Ok(1), .Err(7), .Ok(3)]
+    let stopped = linq.iter.from_vec(err_items).collect_result()
+    match move stopped {
+        .Ok(_v) => assert false
+        .Err(e) => { std.test.assert_eq("collect_result err", e, 7) }
+    }
+
+    let first_err_items: Vec<Result<u64, u64>> = [.Ok(1), .Err(8), .Err(9)]
+    let first_err = linq.iter.from_vec(first_err_items).collect_result()
+    match move first_err {
+        .Ok(_v) => assert false
+        .Err(e) => { std.test.assert_eq("collect_result first err", e, 8) }
+    }
+
+    let empty_items: Vec<Result<u64, u64>> = []
+    let empty_res = linq.iter.from_vec(move empty_items).collect_result()
+    match move empty_res {
+        .Ok(v) => { std.test.assert_eq("collect_result empty len", v.len(), 0) }
+        .Err(_e) => assert false
+    }
+
+    let ok_stream: Vec<Result<u64, u64>> = [.Ok(1), .Ok(2), .Err(9), .Ok(3)]
+    let ok_vals = linq.iter.from_vec(ok_stream).ok_values().to_vec()
+    std.test.assert_eq("ok_values", ok_vals, sorted_u64([1, 2, 3]))
+
+    let err_stream: Vec<Result<u64, u64>> = [.Ok(1), .Err(8), .Err(9)]
+    let err_vals = linq.iter.from_vec(err_stream).err_values().to_vec()
+    std.test.assert_eq("err_values", err_vals, sorted_u64([8, 9]))
+
+    let filter_items: Vec<Result<u64, u64>> = [.Ok(1), .Err(7), .Ok(3)]
+    let via_filter_map = linq.iter.from_vec(filter_items)
+        .filter_map({ move r => r.ok() })
+        .to_vec()
+    std.test.assert_eq("filter_map ok", via_filter_map, sorted_u64([1, 3]))
+}
