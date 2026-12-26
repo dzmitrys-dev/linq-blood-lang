@@ -1,0 +1,135 @@
+namespace linq
+
+/// Filter a slice without consuming it, copying matching `T: std.Copy` elements into an
+/// owned `Vec` in encounter order (C# `Where(...).ToList()` analogue over `[T]`).
+pub fn where_slice_copy<T: std.Copy>(xs: [T], keep: T -> bool) -> Vec<T> {
+    let out: Vec<T> = []
+    for x in xs {
+        if keep(x) {
+            out.push(move x)
+        }
+    }
+    out
+}
+
+/// Filter a slice without consuming it, cloning matching `T: std.Clone` elements into an
+/// owned `Vec` in encounter order (C# `Where(...).ToList()` analogue over `[T]`).
+pub fn where_slice_clone<T: std.Clone>(xs: [T], keep: T -> bool) -> Vec<T> {
+    let out: Vec<T> = []
+    for x in xs {
+        if keep(x) {
+            out.push(x.clone())
+        }
+    }
+    out
+}
+
+/// Project every element of a slice without consuming it into an owned `Vec`, preserving
+/// order. The callback receives each element by borrow (`T -> U from { xs, f }`) and must
+/// return an owned `U` (returning a borrow of the element is rejected by `view_escapes`).
+pub fn select_slice<T, U>(xs: [T], f: T -> U from { xs, f }) -> Vec<U> {
+    let out: Vec<U> = []
+    for x in xs {
+        out.push(f(x))
+    }
+    out
+}
+
+/// Count elements of a slice satisfying the predicate as `u64` without consuming it
+/// (C# `Count(predicate)` analogue over `[T]`); an empty slice returns `0`.
+pub fn count_where_slice<T>(xs: [T], keep: T -> bool) -> u64 {
+    let out: u64 = 0
+    for x in xs {
+        if keep(x) {
+            out += 1
+        }
+    }
+    out
+}
+
+/// Scalar-only extension trait over `Vec<T>` and `[T]` for non-consuming quantifier and
+/// search helpers. Methods are named `count_where`, `any_where`, `all_where` and `position`
+/// so they never collide with `std` inherent `Vec`/`[T]` names (`filter`, `map`, `find`,
+/// `count`, `contains`, `any`, `all`, `sort_by`, `for_each`), and they return scalars only
+/// (`u64`, `bool`, `Option<u64>`), never collections.
+pub trait CountExt<T> {
+    /// Number of elements satisfying the predicate as `u64` (C# `Count(predicate)`); returns `0` on empty.
+    fn count_where(s: Self, keep: T -> bool) -> u64 from {}
+    /// True when any element satisfies the predicate (C# `Any(predicate)`); stops at the
+    /// first match and returns `false` on empty.
+    fn any_where(s: Self, keep: T -> bool) -> bool from {}
+    /// True when every element satisfies the predicate (C# `All(predicate)`); stops at the
+    /// first mismatch and returns `true` vacuously on empty.
+    fn all_where(s: Self, keep: T -> bool) -> bool from {}
+    /// 0-based index of the first element satisfying the predicate as `.Some`, or `.None`
+    /// when none matches (C# `FindIndex` analogue returning `Option<u64>`).
+    fn position(s: Self, keep: T -> bool) -> Option<u64> from {}
+}
+
+impl<T> CountExt<T> for Vec<T> {
+    fn count_where(s: Vec<T>, keep: T -> bool) -> u64 {
+        count_where_slice(s.view_of(), keep)
+    }
+    fn any_where(s: Vec<T>, keep: T -> bool) -> bool {
+        for x in s {
+            if keep(x) {
+                break true
+            }
+        } else {
+            false
+        }
+    }
+    fn all_where(s: Vec<T>, keep: T -> bool) -> bool {
+        for x in s {
+            if !keep(x) {
+                break false
+            }
+        } else {
+            true
+        }
+    }
+    fn position(s: Vec<T>, keep: T -> bool) -> Option<u64> {
+        let i: u64 = 0
+        for x in s {
+            if keep(x) {
+                return .Some(i)
+            }
+            i += 1
+        }
+        .None
+    }
+}
+
+impl<T> CountExt<T> for [T] {
+    fn count_where(s: [T], keep: T -> bool) -> u64 {
+        count_where_slice(s, keep)
+    }
+    fn any_where(s: [T], keep: T -> bool) -> bool {
+        for x in s {
+            if keep(x) {
+                break true
+            }
+        } else {
+            false
+        }
+    }
+    fn all_where(s: [T], keep: T -> bool) -> bool {
+        for x in s {
+            if !keep(x) {
+                break false
+            }
+        } else {
+            true
+        }
+    }
+    fn position(s: [T], keep: T -> bool) -> Option<u64> {
+        let i: u64 = 0
+        for x in s {
+            if keep(x) {
+                return .Some(i)
+            }
+            i += 1
+        }
+        .None
+    }
+}
