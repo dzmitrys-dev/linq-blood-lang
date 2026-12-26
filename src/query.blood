@@ -83,6 +83,57 @@ pub fn Query.select_many<T, U>(move q: Query<T>, f: (move T) -> Vec<U>) -> Query
     Query { seq: q.seq.select_many(f) }
 }
 
+/// Inner join by key with a query inner source (C# `Join`); delegates immediately to the
+/// eager `Seq.join` and returns a new `Query<R>`. Outer order is primary and inner match
+/// order is secondary, duplicate keys yield cartesian matches, and `Option` keys compare
+/// with `std.Eq` (`None == None`). Requires `T: std.Clone` and `I: std.Clone`.
+pub fn Query.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>(
+    move q: Query<T>,
+    move inner: Query<I>,
+    outer_key: T -> K,
+    inner_key: I -> K,
+    result: (move T, move I) -> R,
+) -> Query<R> {
+    Query { seq: q.seq.join(inner.seq, outer_key, inner_key, result) }
+}
+
+/// Group join by key with a query inner source (C# `GroupJoin`); delegates immediately to
+/// the eager `Seq.group_join` and returns a new `Query<R>`. Emits one result per outer
+/// element in outer order with an owned `Vec<I>` bucket in inner order (empty when
+/// unmatched); requires only `I: std.Clone` (no `T: Clone`).
+pub fn Query.group_join<T, I: std.Clone, K: std.Eq + std.Hash, R>(
+    move q: Query<T>,
+    move inner: Query<I>,
+    outer_key: T -> K,
+    inner_key: I -> K,
+    result: (move T, move Vec<I>) -> R,
+) -> Query<R> {
+    Query { seq: q.seq.group_join(inner.seq, outer_key, inner_key, result) }
+}
+
+/// Keep the first occurrence of each element (C# `Distinct`), preserving first-occurrence
+/// order; delegates immediately to the eager `Seq.distinct` and returns a new `Query<T>`.
+pub fn Query.distinct<T: std.Eq + std.Hash>(move q: Query<T>) -> Query<T> {
+    Query { seq: q.seq.distinct() }
+}
+
+/// Keep the first occurrence per key (C# `DistinctBy`), preserving first-occurrence order;
+/// delegates immediately to the eager `Seq.distinct_by` and returns a new `Query<T>`.
+pub fn Query.distinct_by<T, K: std.Eq + std.Hash>(move q: Query<T>, key: T -> K) -> Query<T> {
+    Query { seq: q.seq.distinct_by(key) }
+}
+
+/// Preserve each element alongside a computed intermediate value (C# query `let`
+/// analogue): returns a `Query<(T, U)>` tuple projection of `(original, computed)` with no
+/// `T: Clone` bound; delegates immediately to `Seq.select` with an inline closure.
+/// `let_` is the canonical name and there is no `with` alias.
+pub fn Query.let_<T, U>(move q: Query<T>, f: T -> U) -> Query<(T, U)> {
+    Query { seq: q.seq.select({ move x =>
+        let u = f(x)
+        (x, u)
+    }) }
+}
+
 /// Materialize query elements into an owned `Vec<T>` (C# `ToList`); delegates immediately to
 /// `Seq.to_vec`.
 pub fn Query.to_vec<T>(move q: Query<T>) -> Vec<T> {
