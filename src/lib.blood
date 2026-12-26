@@ -134,6 +134,52 @@ pub fn Seq.select<T, U>(move s: Seq<T>, f: (move T) -> U) -> Seq<U> {
     Seq { items: out }
 }
 
+/// Keep only `.Some` results of a consuming callback, dropping `.None` in order.
+pub fn Seq.filter_map<T, U>(move s: Seq<T>, f: (move T) -> Option<U>) -> Seq<U> {
+    let out: Vec<U> = []
+    for x in move s.items {
+        if f(x) is .Some(v) {
+            out.push(v)
+        }
+    }
+    Seq { items: out }
+}
+
+/// Pair each element with its 0-based position in encounter order.
+pub fn Seq.index<T>(move s: Seq<T>) -> Seq<(u64, T)> {
+    let out: Vec<(u64, T)> = []
+    let i: u64 = 0
+    for x in move s.items {
+        out.push((i, x))
+        i += 1
+    }
+    Seq { items: out }
+}
+
+/// Keep at most the first `n` elements, preserving order; `n` above the length keeps all.
+pub fn Seq.take<T>(move s: Seq<T>, n: u64) -> Seq<T> {
+    let out: Vec<T> = []
+    for x in move s.items {
+        if out.len() < n {
+            out.push(x)
+        }
+    }
+    Seq { items: out }
+}
+
+/// Drop the first `n` elements, preserving the order of the rest; `n` above the length yields empty.
+pub fn Seq.skip<T>(move s: Seq<T>, n: u64) -> Seq<T> {
+    let out: Vec<T> = []
+    let i: u64 = 0
+    for x in move s.items {
+        if i >= n {
+            out.push(x)
+        }
+        i += 1
+    }
+    Seq { items: out }
+}
+
 /// Move the internal Vec out of the Seq without copying.
 pub fn Seq.to_vec<T>(move s: Seq<T>) -> Vec<T> {
     s.items
