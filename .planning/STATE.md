@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Eager Operator Breadth & Native Sources
 status: executing
-stopped_at: Completed 02-01-PLAN.md
-last_updated: "2026-12-26T16:07:34.007Z"
+stopped_at: Completed 02-02-PLAN.md
+last_updated: "2026-12-26T16:15:56.127Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 01 complete, transitioned to Phase 2
-state_head: 628f241587ad45e22f5c0df192b027eb4aae3ea7
+state_head: 6f76dd60e34ea474a5a52c3dc44596c638442350
 progress:
   total_phases: 7
   completed_phases: 1
   total_plans: 11
-  completed_plans: 6
+  completed_plans: 7
   percent: 14
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 02 (Eager Operator Breadth & Native Sources) — READY TO EXECUTE
-Plan: 2 of 6
+Plan: 3 of 6
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 01 complete, transitioned to Phase 2
 Progress: [█░░░░░░░░░] 14%
@@ -61,6 +61,7 @@ Progress: [█░░░░░░░░░] 14%
 | Phase 01 P04 | 3 min | 2 tasks | 3 files |
 | Phase 01 P05 | 2 min | 2 tasks | 3 files |
 | Phase 02 P01 | 4 min | 2 tasks | 5 files |
+| Phase 02 P02 | 4 min | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -96,6 +97,12 @@ Recent decisions affecting current work:
 - [Phase 02]: contains/sequence_equal use std.Eq with read-borrow comparisons, short-circuit and length+order, no Clone/Hash bounds (D-06)
 - [Phase 02]: docs/operators.md and docs/contract.md synced in the same task commits for ElementAt/ElementAtOrDefault, Single/SingleOrDefault, Contains, SequenceEqual and MultipleMatches (D-14)
 - [Phase 02]: TDD RED evidence recorded semantically for both tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching the Phase 1 precedent
+- [Phase 02]: group_by returns Map<K, Vec<T>> in first-appearance key order via Map.push_entry with encounter-order buckets; key selector read-borrows, no T bounds, empty->empty Map, NaN keys insert separately (std.Map limitation) (EAGER-10, D-02, D-12)
+- [Phase 02]: join has T: Clone + I: Clone with a local Map<K, Vec<I>> index and get_cloned(k) ?? Vec.new() buckets, outer-then-inner order with cartesian duplicate matches, Option keys match None == None; group_join requires only I: Clone with owned Vec<I> bucket and empty bucket on miss (EAGER-12, EAGER-13, D-03)
+- [Phase 02]: Set ops distinct*/union*/intersect*/except* keep first-occurrence order without duplicates using zero-clone Map<T, ()>/Map<K, T> + Set membership and collect_map_keys/collect_map_values over into_entries bound to a local; no Clone bounds, no Map.remove; NaN limitation asserted by tests (EAGER-17..20, D-05, D-12)
+- [Phase 02]: to_lookup (Phase 1) unchanged and re-verified against the shared group_by key-order and duplicate-append contract (EAGER-11)
+- [Phase 02]: TDD RED evidence recorded semantically for all three 02-02 tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1 and 02-01 precedent
+- [Phase 02]: Shared requirement EAGER-11 (also declared by 02-06) stayed blocked by the ready-ids gate; marked complete: EAGER-10, EAGER-12, EAGER-13, EAGER-17..20
 
 ### Pending Todos
 
@@ -118,6 +125,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T16:07:33.948Z
-Stopped at: Completed 02-01-PLAN.md
+Last session: 2026-12-26T16:15:56.071Z
+Stopped at: Completed 02-02-PLAN.md
 Resume file: None
