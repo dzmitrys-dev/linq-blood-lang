@@ -55,19 +55,15 @@ pub fn from_set<T: std.Clone + std.Storable>(move s: Set<T>) -> Lazy<VecIter<T>,
     Lazy { inner: VecIter { v: out } }
 }
 
-/// Owning `Option` iterator state machine yielding zero or one element; the
-/// `done` flag makes exhaustion sticky after the single `std.Option.take`.
+/// Owning `Option` iterator state machine yielding zero or one element;
+/// `std.Option.take` replaces `o` with `.None`, so exhaustion is sticky after
+/// the single take.
 pub struct OptionIter<T> {
-    priv o: Option<T>,
-    priv done: bool
+    priv o: Option<T>
 }
 
 impl<T: std.Storable> std.Iter<T> for OptionIter<T> {
     fn next(mut s: OptionIter<T>) -> Option<T> {
-        if s.done {
-            return .None
-        }
-        s.done = true
         std.Option.take(mut s.o)
     }
 }
@@ -76,7 +72,7 @@ impl<T: std.Storable> std.Iter<T> for OptionIter<T> {
 /// a nullable/lifted value analogue): moves the payload with no clone and
 /// requires `T: std.Storable`.
 pub fn from_option<T: std.Storable>(move o: Option<T>) -> Lazy<OptionIter<T>, T> {
-    Lazy { inner: OptionIter { o: o, done: false } }
+    Lazy { inner: OptionIter { o: o } }
 }
 
 /// Own copied Unicode scalar values from a `str` as a one-shot `Lazy` source

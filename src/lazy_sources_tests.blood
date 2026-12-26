@@ -27,6 +27,15 @@ test "lazy converters vec slice map set option" {
 
     std.test.assert_eq("from_option some", linq.iter.from_option(Option<u64>.Some(9)).to_vec(), sorted_u64([9]))
     std.test.assert_eq("from_option none", linq.iter.from_option(Option<u64>.None).to_vec().len(), 0)
+
+    // OptionIter exhaustion is sticky via Option::take alone (no extra flag).
+    let some_once = linq.iter.from_option(Option<u64>.Some(5))
+    assert std.Iter.next(mut some_once) is .Some(5)
+    assert std.Iter.next(mut some_once) is .None
+    assert std.Iter.next(mut some_once) is .None
+    let none_once = linq.iter.from_option(Option<u64>.None)
+    assert std.Iter.next(mut none_once) is .None
+    assert std.Iter.next(mut none_once) is .None
 }
 
 /// Custom source counting down from its current value to 1.
