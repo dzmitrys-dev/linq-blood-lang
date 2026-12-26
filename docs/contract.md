@@ -3,13 +3,14 @@
 This document freezes the observable semantics of the `linq` package for Blood 0.0.23.
 It covers the complete Phase 2 eager surface (`Seq<T>`, the `from_*` source
 constructors, the ordered builder `Ordered<T>`, the pipeline operators, the terminals,
-the free generators and the borrowed-slice helpers) and the Phase 3 Form L lazy
+the free generators and the borrowed-slice helpers), the Phase 3 Form L lazy
 `linq.iter` surface (the one-shot `Lazy<I, T>` cursor, streaming/buffering adapters,
-policy callbacks, owning sources and Result items) listed in
-[`docs/operators.md`](operators.md). Every later form (the method-chain query DSL and
-the typed SQL builder) must obey the rules recorded here. Phase 2 decisions D-01..D-14
-(eager sections) and Phase 3 decisions D-01..D-10 (Form L section) are referenced where
-a rule was fixed.
+policy callbacks, owning sources and Result items) and the Phase 4 Form Q method-chain
+query DSL surface (`linq.query`) listed in
+[`docs/operators.md`](operators.md). Every later form (the typed SQL builder) must obey
+the rules recorded here. Phase 2 decisions D-01..D-14 (eager sections), Phase 3
+decisions D-01..D-10 (Form L section) and Phase 4 decisions D-01..D-08 (Form Q
+section) are referenced where a rule was fixed.
 
 ## Ownership
 
@@ -652,3 +653,130 @@ empty/ties/NaN/overflow/error rules:
   (eager `concat` stays).
 - `zip` stops at the shorter side; `index` yields `(u64, T)` starting at zero; `fuse`
   makes `.None` sticky.
+
+## Query DSL (Form Q)
+
+The method-chain query DSL lives in namespace `linq.query` and wraps the shared eager
+core in two opaque move-only values: `Query<T>` over `Seq<T>` and `OrderedQuery<T>`
+over `Ordered<T>`. Every rule below is pinned to the Phase 4 decisions (D-01..D-08)
+and mirrors the Phase 2 eager contract; the full Form Q vocabulary and the C# query
+syntax mapping live in
+[`docs/operators.md`](operators.md#form-q-query-dsl-vocabulary-linqquery).
+
+### Entry and wrapper (D-01)
+
+- `linq.query.from(move s: linq.Seq<T>) -> Query<T>` is the single wrap entry. The
+  source builders `linq.query.from_vec`, `linq.query.from_slice`,
+  `linq.query.from_map`, `linq.query.from_set`, `linq.query.from_option`,
+  `linq.query.from_str`, `linq.query.from_range` and
+  `linq.query.from_range_inclusive` delegate to the matching `linq.from_*` eager
+  constructors and wrap the result, so constructor ownership, clone rules and element
+  order are exactly the eager ones (D-01).
+- `Query<T>` is an opaque, move-only, single-use wrapper holding an owned
+  `linq.Seq<T>` (`priv seq`). There are no accessors, no `@derive(Copy)` and no stored
+  closures; every method consumes `move q: Query<T>`, so reusing a consumed query is a
+  `use_after_move` compile error, exactly like `Seq<T>` (D-01).
+- `OrderedQuery<T>` (see Ordering) is the same kind of opaque move-only wrapper around
+  `linq.Ordered<T>`.
+
+### Immediate evaluation and no duplication (D-02, D-08, DSL-04)
+
+- There is **no deferred in-memory plan**: every clause executes immediately at call
+  time against the owned `Seq<T>` / `Ordered<T>` and returns a new `Query` /
+  `OrderedQuery`. `Query` holds no operation list, no key selector and no callback.
+- Clauses delegate to the shared eager `Seq` / `Ordered` core with **no duplicated operator implementations**: each clause is a thin wrapper around the public eager method and inherits its ordering, tie, NaN, error, overflow and bound semantics.
+- Capturing inline closures are allowed in Form Q because they execute immediately:
+  side effects are observable before the next call or terminal runs (for example a
+  counter incremented inside a `where` predicate reaches its final value as soon as
+  the clause returns, before `to_vec()`).
+- Fallible `where`, `select`, `each` and `aggregate` carry the implicit `fails E`
+  row and propagate the first failure via `?`, stopping traversal; infallible
+  callbacks need no failure row or `?`. `join` and `group_join` result selectors are
+  infallible (`(move T, move I) -> R` and `(move T, move Vec<I>) -> R`), and
+  `first` declares `fails { std.NotFound }`. Callback conventions (`T -> bool` read
+  borrow, `(move T) -> U`, `(move T) -> Vec<U>`, `(move A, move T) -> A`) and trait
+  bounds are inherited unchanged from the eager core.
+
+### Clauses (D-02..D-06)
+
+- **Filtering and projection (D-02):** `where(keep)` keeps matching elements in order
+  (`T -> bool fails E`); `select(f)` projects each element (`(move T) -> U fails E`);
+  `select_many(f)` flattens each projected `Vec<U>` in order
+  (`(move T) -> Vec<U>`).
+- **Joins (D-03):** `join(inner, outer_key, inner_key, result)` takes an inner
+  `Query<I>` and is an inner join in outer-then-inner order with cartesian matches for
+  duplicate keys; it requires `T: std.Clone + I: std.Clone`, `K: std.Eq + std.Hash`
+  and an infallible result selector `(move T, move I) -> R`.
+  `group_join(inner, outer_key, inner_key, result)` emits one owned `Vec<I>` bucket
+  per outer element in outer order (empty when unmatched); it requires only
+  `I: std.Clone` (no `T: Clone`) and an infallible result selector
+  `(move T, move Vec<I>) -> R`. `Option` keys match `None == None` in memory (the
+  SQL `NULL` caveat stays).
+- **Set operators (D-06):** `distinct()` keeps the first occurrence of each element
+  and `distinct_by(key)` the first occurrence per key, both in first-occurrence order,
+  delegating to the eager `Seq` operators (`T: std.Eq + std.Hash` or
+  `K: std.Eq + std.Hash`, no `T: Clone`).
+- **`let_` (D-06):** `let_(f)` computes an intermediate value while preserving the
+  original element and returns `Query<(T, U)>` — the tuple projection
+  `(original, computed)` replacing C# range-variable binding. The callback is
+  `T -> U` (read borrow, no `T: Clone` bound). `let_` is the canonical name because
+  `let` is a Blood keyword; there is no `with` alias.
+- **Grouping (D-04):** `group_by(key)` returns `Map<K, Vec<T>>` with keys in
+  first-appearance order and encounter-order buckets — exact eager parity.
+  `group_by_into(key, f)` is the single fixed continuation form (form C):
+  `f: (move Query<(K, Vec<T>)>) -> Query<U>` receives a query over the grouped
+  `(K, Vec<T>)` entries and returns `Query<U>`.
+- **Continuations (D-04):** `into(f)` applies an infallible immediate continuation
+  `(move Query<T>) -> Query<U>` and returns its result unchanged. Both `into` and
+  `group_by_into` invoke the inline closure immediately and never store it, so
+  capturing closures are allowed. Because forwarding failures from a continuation is
+  rejected by the compiler, fallible operations inside a continuation must be handled
+  inside the closure (for example with `try`/`match`) or outside it; there is no
+  fallible continuation variant.
+
+### Ordering (D-05)
+
+- `order_by(key)` / `order_by_descending(key)` return `OrderedQuery<T>` over
+  `linq.Ordered<T>` (`K: std.Ord`, borrowing key selector) carrying tie-group
+  metadata.
+- `then_by(key)` / `then_by_descending(key)` refine ties only and stay stably sorted;
+  `order_by` / `order_by_descending` on an `OrderedQuery` re-sort the query and discard
+  the prior tie metadata, returning a fresh `OrderedQuery<T>`.
+- NaN follows `std.Ord`: NaN keys sort last ascending and first descending.
+- Every non-ordering clause on `OrderedQuery` (`where`, `select`, `select_many`,
+  `join`, `group_join`, `distinct`, `distinct_by`, `let_`) delegates to the eager
+  `Ordered` operator and returns a plain `Query` — tie metadata is dropped exactly
+  like eager `Ordered`; `group_by` returns `Map`. `into` and `group_by_into` exist on
+  `Query` only.
+
+### Terminals (D-07)
+
+`to_vec`, `count`, `count_where`, `any`, `any_where`, `all_where`, `first`,
+`first_opt`, `first_or_default`, `each` and `aggregate` are available on both
+`Query<T>` and `OrderedQuery<T>` and delegate to the matching eager terminal with
+inherited empty/error/overflow/ties semantics:
+
+- `to_vec` materializes an owned `Vec<T>`; `count` returns `u64`;
+  `count_where(pred)` counts read-borrow matches.
+- `any()` / `any_where(pred)` short-circuit at the first match and return `false` on
+  empty; `all_where(pred)` short-circuits at the first mismatch and is vacuously
+  `true` on empty; there is no predicate-less `all()`.
+- `first` fails `std.NotFound` on empty; `first_opt` returns `Option<T>`;
+  `first_or_default` requires the explicit `T: std.Default` bound.
+- `each(f)` (`(move T) -> () fails E`) visits in order with zero calls on empty;
+  `aggregate(init, f)` is a left fold `(move A, move T) -> A fails E` returning `init`
+  on empty. Both propagate the first failure via `?`.
+
+### Limitations (carried D-12)
+
+- `group_by`, `group_by_into`, `join`, `group_join`, `distinct` and `distinct_by`
+  inherit the unseeded `std.Map` / `std.Set` hashing surface and its HashDoS warning
+  for untrusted keys (the future untrusted-key path remains `std.SecureMap` or
+  sort-based grouping), plus the `NaN != NaN` limitation with no runtime guard
+  (repeated NaN keys insert separately and a NaN lookup misses).
+- Inputs are caller-sized in-memory collections: Form Q is eager with no hidden
+  deferred buffering, so allocation and join/cartesian match counts are determined by
+  the caller's input sizes.
+- Form Q is in-memory only: there is no compiler query syntax, no macros, no stored
+  closures and no SQL translation from `linq.query`; the typed SQL builder is a
+  separate later form.

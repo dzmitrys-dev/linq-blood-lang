@@ -1,13 +1,14 @@
 # linq operator vocabulary and C# mapping (Blood 0.0.23)
 
-This document freezes the Phase 2 eager operator vocabulary (`Seq<T>`) and the Phase 3
-Form L lazy `linq.iter` vocabulary, plus the C# System.Linq mapping table, for the
-`linq` package on Blood 0.0.23. The lazy surface is part of the shipped surface while
-the query DSL (`linq.query`) and SQL (`linq.sql`) remain later roadmap phases.
+This document freezes the Phase 2 eager Form E operator vocabulary (`Seq<T>`), the
+Phase 3 Form L lazy `linq.iter` vocabulary and the Phase 4 Form Q method-chain query
+DSL `linq.query` vocabulary, plus the C# System.Linq mapping table, for the `linq`
+package on Blood 0.0.23. The lazy and query-DSL surfaces are part of the shipped
+surface while SQL (`linq.sql`) remains a later roadmap phase.
 Semantic details — ownership, empty sequences, ties/ordering/NaN, errors, numeric
-policy, untrusted keys, borrowed-slice helpers and the lazy one-shot/buffering rules —
-live in the semantic contract at [docs/contract.md](contract.md); the rules below
-reference it.
+policy, untrusted keys, borrowed-slice helpers, the lazy one-shot/buffering rules and
+the Form Q eager/immediate rules — live in the semantic contract at
+[docs/contract.md](contract.md); the rules below reference it.
 
 ## Canonical vocabulary (Phase 2 eager surface)
 
@@ -109,9 +110,9 @@ inherent names are reused.
 > partitioning and combining operators, generation (`range`/`repeat`/`empty`),
 > `linq.Num`/`sum`/`average`, fallible callbacks with `collect_result`, and the
 > borrowed `[T]` helpers with `CountExt<T>` are part of the Phase 2 eager surface. The
-> Form L lazy (`linq.iter`) surface is documented below and is part of the shipped
-> surface; the query DSL (`linq.query`) and SQL (`linq.sql`) forms remain later roadmap
-> phases.
+> Form L lazy (`linq.iter`) surface and the Form Q method-chain query DSL
+> (`linq.query`) surface are documented below and are part of the shipped surface; the
+> SQL (`linq.sql`) form remains a later roadmap phase.
 
 ## Form L lazy vocabulary (linq.iter)
 
@@ -291,6 +292,85 @@ let out = linq.iter.from(0..10)
   (not a comparator overload; the eager comparator overload remains omitted per
   CONV-01).
 
+## Form Q query DSL vocabulary (linq.query)
+
+The Form Q method-chain query DSL wraps the shared eager core in the namespace
+`linq.query`. Every clause evaluates eagerly/immediately over the owned `Seq<T>` /
+`Ordered<T>` and delegates to the shared eager operator (see
+[docs/contract.md](contract.md#query-dsl-form-q)); there is no deferred plan and no
+duplicated operator implementation. The full vocabulary is frozen below.
+
+### Entry and wrappers
+
+- `linq.query.from(move s: linq.Seq<T>) -> Query<T>` — wrap an owned eager `Seq<T>`
+  (C# `AsQueryable` analogue; the only entry that takes `Seq<T>`).
+- Source builders (free functions, fully qualified; each delegates to `linq.from_*`):
+  `linq.query.from_vec`, `linq.query.from_slice`, `linq.query.from_map`,
+  `linq.query.from_set`, `linq.query.from_option`, `linq.query.from_str`,
+  `linq.query.from_range`, `linq.query.from_range_inclusive`.
+- `Query<T>` — opaque, move-only, single-use wrapper holding an owned `linq.Seq<T>`
+  (no accessor, no stored closure). `OrderedQuery<T>` — opaque move-only wrapper
+  holding a `linq.Ordered<T>` carrying tie-group metadata.
+- Attached constructors such as `Query.from(...)` / `q.from(...)` do not exist: the
+  entry points are the free `linq.query.from*` functions only.
+
+### Query clauses (declared on `Query<T>`)
+
+| Clause | Delegates to | Bounds / behaviour |
+|---|---|---|
+| `where(keep)` | `Seq.where` | `T -> bool fails E`; order preserved; implicit `?` propagation |
+| `select(f)` | `Seq.select` | `(move T) -> U fails E`; order preserved; implicit `?` propagation |
+| `select_many(f)` | `Seq.select_many` | `(move T) -> Vec<U>`; flattens in order |
+| `join(inner, outer_key, inner_key, result)` | `Seq.join` | `inner: Query<I>`; `T: Clone + I: Clone`, `K: Eq + Hash`; outer-then-inner order, cartesian duplicate matches, `None == None` in memory; infallible `(move T, move I) -> R` |
+| `group_join(inner, outer_key, inner_key, result)` | `Seq.group_join` | `inner: Query<I>`; `I: Clone` only; owned `Vec<I>` bucket (empty when unmatched); infallible `(move T, move Vec<I>) -> R` |
+| `distinct()` | `Seq.distinct` | `T: Eq + Hash`; first-occurrence order |
+| `distinct_by(key)` | `Seq.distinct_by` | `K: Eq + Hash`; first-occurrence order |
+| `let_(f)` | `Seq.select` | `T -> U`; returns `Query<(T, U)>` `(original, computed)`; no `T: Clone`; canonical `let_`, no `with` alias |
+| `group_by(key)` | `Seq.group_by` | `K: Eq + Hash`; returns `Map<K, Vec<T>>` in first-appearance key order with encounter-order buckets |
+| `group_by_into(key, f)` | `Seq.group_by` + `Map.into_entries` | single form C: `f: (move Query<(K, Vec<T>)>) -> Query<U>` invoked immediately |
+| `into(f)` | inline call | infallible `(move Query<T>) -> Query<U>` invoked immediately; no stored closure |
+| `order_by(key)` / `order_by_descending(key)` | `Seq.order_by*` | `K: Ord`; returns `OrderedQuery<T>` |
+
+### Ordered clauses (declared on `OrderedQuery<T>`)
+
+- Ordering refinements returning `OrderedQuery<T>`: `then_by(key)` and
+  `then_by_descending(key)` refine ties stably; `order_by(key)` and
+  `order_by_descending(key)` re-sort and discard prior tie metadata.
+- Tie metadata drop: every non-ordering clause delegates to `Ordered.*` and returns a
+  plain `Query` — `where`, `select`, `select_many`, `join`, `group_join`, `distinct`,
+  `distinct_by`, `let_`; `group_by` returns `Map<K, Vec<T>>`. A following `then_by*`
+  is unavailable after these clauses (compile-time). `into` / `group_by_into` are
+  `Query`-only.
+- NaN ordering follows `std.Ord` (last ascending, first descending).
+
+### Terminals (on both `Query<T>` and `OrderedQuery<T>`)
+
+`to_vec`, `count`, `count_where`, `any`, `any_where`, `all_where`, `first`,
+`first_opt`, `first_or_default`, `each`, `aggregate` — each delegates immediately to
+the matching eager terminal with inherited empty/error/overflow/ties semantics:
+`first` fails `std.NotFound` on empty; `first_opt` returns `Option<T>`;
+`first_or_default` requires `T: std.Default`; `all_where` is vacuously `true` on
+empty; `aggregate` is a left fold returning `init` on empty; `each` and `aggregate`
+propagate implicit `fails E` via `?`; there is no predicate-less `all()`.
+
+### Form Q naming rules
+
+- `let_` is the canonical name for the C# query `let` clause (no with alias).
+  `let` is a Blood keyword, so the trailing underscore is part of the name; the
+  result is the `(T, U)` tuple projection because Blood has no query range variables.
+- `all_where` is the canonical predicate terminal and a predicate-less `all()` is
+  absent; `_where` remains the predicate-terminal suffix.
+- `group_by_into` has one fixed form (form C) and there is no fallible continuation
+  variant.
+- `q.from(...)` attached constructors do not exist; the entry is the free
+  `linq.query.from*` function family.
+- No aliases: no `filter`, `map`, `fold`, `reduce` or `first_or` aliases exist in
+  Form Q.
+- No `filter_map`, `index`, `take`, `skip`, `zip`, `concat`, `reverse` or set-operation
+  clauses, and no `to_map`, `to_lookup`, `sum`, `average`, `single*`, `contains` or
+  `sequence_equal` terminals in the DSL. Form Q is eager/immediate with no deferred
+  in-memory plan; Form L covers lazy pipelines.
+
 ## Naming rules
 
 - One canonical `snake_case` operator per operation ported from System.Linq (PKG-03).
@@ -333,10 +413,11 @@ let out = linq.iter.from(0..10)
 
 ## C# System.Linq mapping
 
-The table covers the Phase 1 and Phase 2 eager surface; the Form L lazy rows follow in
-[Form L mapping](#form-l-mapping). Phase 7 (QUAL-01) extends the table with the
-query-DSL and SQL forms and reviews it in full. The `Notes` column records differences
-from System.Linq; semantics are frozen in [docs/contract.md](contract.md).
+The table covers the Phase 1 and Phase 2 eager Form E surface; the Form L lazy rows
+follow in [Form L mapping](#form-l-mapping) and the Form Q query-DSL rows follow in
+[Form Q mapping](#form-q-mapping). Phase 7 (QUAL-01) extends the table with the SQL
+form and reviews it in full. The `Notes` column records differences from System.Linq;
+semantics are frozen in [docs/contract.md](contract.md).
 
 | C# System.Linq | linq (Blood 0.0.23) | Notes |
 |---|---|---|
@@ -419,6 +500,40 @@ zero-allocation; buffering adapters allocate and are noted below.
 | `FindIndex` | `position` | returns `Option<u64>` 0-based index; short-circuits; `Option`, not `int` |
 | *(no C# analogue)* | `collect_result` / `ok_values` / `err_values` | Result-item core: `collect_result` returns `Result<Vec<T>, E>` short-circuiting at the first `.Err`; `ok_values`/`err_values` stream only `.Ok`/`.Err` payloads; stored lazy callbacks stay infallible |
 
+### Form Q mapping
+
+The Form Q method-chain DSL mirrors C# query-syntax clauses over in-memory collections.
+Every clause evaluates eagerly/immediately at call time with no deferred plan and
+delegates to the shared eager core without duplicating operator implementations;
+semantic rules are frozen in [docs/contract.md](contract.md). On `OrderedQuery<T>`,
+every non-ordering clause (`where`, `select`, `select_many`, `join`, `group_join`,
+`distinct`, `distinct_by`, `let_`) returns a plain `Query` and drops tie metadata;
+`group_by` returns `Map`. Notes below record the `let_` no `with` alias rule and the
+inherited unseeded `std.Map`/`std.Set` hash/HashDoS surface and `NaN != NaN`
+limitation.
+
+| C# System.Linq query syntax / operator | linq Form Q (`linq.query`) | Notes |
+|---|---|---|
+| `from x in source` | `linq.query.from(...)` / `linq.query.from_*` | entry/wrapper and eight `from_*` source builders over `Seq<T>`; eager/immediate |
+| `where` | `.where(...)` | `T -> bool fails E`; delegates to `Seq.where`; implicit `?` propagation |
+| `select` | `.select(...)` | `(move T) -> U fails E`; delegates to `Seq.select` |
+| multiple `from` / `SelectMany` | `.select_many(...)` | `(move T) -> Vec<U>`; flattens in order; delegates to `Seq.select_many` |
+| `join ... on ... equals ...` | `.join(inner, outer_key, inner_key, result)` | `inner: Query<I>`; `T: Clone + I: Clone`; outer-then-inner order, cartesian duplicate matches; infallible result selector |
+| `join ... into` | `.group_join(...)` | `inner: Query<I>`; `I: Clone` only; owned `Vec<I>` bucket (empty when unmatched) |
+| `group ... by ...` | `.group_by(key)` | returns `Map<K, Vec<T>>` in first-appearance key order with encounter-order buckets; eager parity |
+| `group ... by ... into g` | `.group_by_into(key, f)` | single form C: `f: (move Query<(K, Vec<T>)>) -> Query<U>` invoked immediately |
+| `let x = ...` | `.let_(f)` | tuple projection `(original, computed)` as `Query<(T, U)>`; canonical `let_` with no `with` alias; no `T: Clone` |
+| `orderby` ascending / descending | `.order_by(...)` / `.order_by_descending(...)` | returns `OrderedQuery<T>`; stable; NaN last ascending / first descending per `std.Ord` |
+| multi-key `orderby a, b descending` | `.order_by(a).then_by_descending(b)` | `OrderedQuery` tie refinement; re-sort via `order_by_descending` discards prior tie metadata |
+| `into` query continuation | `.into(f)` | infallible immediate `(move Query<T>) -> Query<U>`; closure invoked at call time, never stored |
+| `Distinct` / `DistinctBy` | `.distinct()` / `.distinct_by(key)` | first-occurrence order; `T`/`K: Eq + Hash`; delegates to eager `Seq.distinct*` |
+| `ToList` | `.to_vec()` | materializes an owned `Vec<T>`; delegates to `Seq.to_vec` |
+| `Count` | `.count()` / `.count_where(pred)` | `u64`; empty is `0`; delegates to eager `Seq.count*` |
+| `Any` / `All` | `.any()` / `.any_where(pred)` / `.all_where(pred)` | short-circuit; empty `all_where` is `true`; no predicate-less `all()` |
+| `First` / `FirstOrDefault` | `.first()` / `.first_opt()` / `.first_or_default()` | `first` fails `std.NotFound` on empty; `first_opt` returns `Option<T>`; `first_or_default` requires `T: std.Default` |
+| `ForEach` | `.each(f)` | `(move T) -> () fails E`; zero calls on empty; delegates to `Seq.each` |
+| `Aggregate` | `.aggregate(init, f)` | left fold `(move A, move T) -> A fails E`; returns `init` on empty; delegates to `Seq.aggregate` |
+
 ## Explicit omissions
 
 | C# System.Linq | Omission reason |
@@ -445,3 +560,13 @@ zero-allocation; buffering adapters allocate and are noted below.
 | `all()` (predicate-less) | No meaningful generic semantics for arbitrary `T`; use `any()` / `any_where(pred)` and `all_where(pred)` (D-16) |
 | `from(...)` (single entry) | Blood has no overloads; the entry is the `from_*` family (D-01) |
 | both-move `to_map` selectors | Two `(move T)` selectors fail `use_after_move`; the frozen form is key-borrow + value-move (D-14) |
+| DSL `with` alias for `let_` | `let_` is canonical; no with alias exists (use `let_`; `let` is a Blood keyword) |
+| DSL predicate-less `all()` | Use `all_where(pred)` / `any()` / `any_where(pred)`; no meaningful generic semantics for arbitrary `T` |
+| DSL `deferred in-memory plan` or lazy DSL layer | Form Q is eager/immediate over `Seq<T>` with no deferred plan; Form L covers lazy pipelines |
+| compiler query syntax/macros and SQL translation from `linq.query` | Blood has no macros or syntax extension; Form Q is an in-memory method chain and generates no SQL |
+| DSL `filter_map`/`index`/`take`/`skip`/`zip`/`concat`/`reverse`/set-op clauses | Not part of the frozen Form Q clause vocabulary; eager `Seq` and Form L cover them |
+| DSL `to_map`/`to_lookup`/`sum`/`average`/`single*`/`contains`/`sequence_equal` terminals | Not part of the frozen Form Q terminal set; use the eager terminals on `Seq` |
+| alternate `group_by_into` callback forms | Single fixed form C `f: (move Query<(K, Vec<T>)>) -> Query<U>`; form C only, no overloads |
+| fallible continuation variant | `into` / `group_by_into` are infallible; forwarding failures from a continuation is rejected by the compiler |
+| `Query` associated constructors | Entry is the free `linq.query.from*` function family only; there is no `q.from(...)` attached constructor |
+| `then_by` after a non-ordering clause | Non-ordering `OrderedQuery` clauses return `Query` and drop tie metadata; re-order with `order_by*` first |
