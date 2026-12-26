@@ -1,0 +1,64 @@
+namespace linq
+
+test "where preserves order and captures" {
+    let threshold = 1u64
+    let out = from_vec(sorted_u64([5u64, 1, 4, 2, 3])).where { x => x > threshold }.to_vec()
+    std.test.assert_eq("where", out, sorted_u64([5, 4, 2, 3]))
+}
+
+test "filter_map keeps Some order" {
+    let out = from_vec(sorted_u64([1u64, 2, 3, 4])).filter_map { move x =>
+        if x % 2 == 0 { .Some(x / 2) } else { .None }
+    }.to_vec()
+    std.test.assert_eq("filter_map", out, sorted_u64([1, 2]))
+}
+
+test "select projects owned items" {
+    let out = from_vec(sorted_u64([1u64, 2, 3])).select { move x => x * 10 }.to_vec()
+    std.test.assert_eq("select", out, sorted_u64([10, 20, 30]))
+    let pairs = from_vec(sorted_u64([2u64, 3])).select { move x => (x, x + 1) }.to_vec()
+    std.test.assert_eq("pair0", pairs[0].0, 2)
+    std.test.assert_eq("pair0b", pairs[0].1, 3)
+    let bias = 5u64
+    let shifted = from_vec(sorted_u64([1u64, 2])).select { move x => x + bias }.to_vec()
+    std.test.assert_eq("select capture", shifted, sorted_u64([6, 7]))
+}
+
+test "index yields u64 positions" {
+    let out = from_vec(sorted_u64([10u64, 20])).index().to_vec()
+    std.test.assert_eq("len", out.len(), 2)
+    std.test.assert_eq("i0", out[0].0, 0)
+    std.test.assert_eq("v0", out[0].1, 10)
+    std.test.assert_eq("i1", out[1].0, 1)
+    std.test.assert_eq("v1", out[1].1, 20)
+}
+
+test "take and skip edges" {
+    std.test.assert_eq("take0", from_vec(sorted_u64([1u64, 2])).take(0).to_vec(), sorted_u64([]))
+    std.test.assert_eq("take1", from_vec(sorted_u64([1u64, 2, 3])).take(1).to_vec(), sorted_u64([1]))
+    std.test.assert_eq("take len", from_vec(sorted_u64([1u64, 2])).take(2).to_vec(), sorted_u64([1, 2]))
+    std.test.assert_eq("take beyond", from_vec(sorted_u64([1u64, 2])).take(9).to_vec(), sorted_u64([1, 2]))
+    std.test.assert_eq("take max", from_vec(sorted_u64([1u64, 2])).take(std.u64.MAX).to_vec(), sorted_u64([1, 2]))
+    std.test.assert_eq("skip0", from_vec(sorted_u64([1u64, 2])).skip(0).to_vec(), sorted_u64([1, 2]))
+    std.test.assert_eq("skip1", from_vec(sorted_u64([1u64, 2, 3])).skip(1).to_vec(), sorted_u64([2, 3]))
+    std.test.assert_eq("skip len", from_vec(sorted_u64([1u64, 2])).skip(2).to_vec(), sorted_u64([]))
+    std.test.assert_eq("skip beyond", from_vec(sorted_u64([1u64, 2])).skip(9).to_vec(), sorted_u64([]))
+    std.test.assert_eq("skip max", from_vec(sorted_u64([1u64, 2])).skip(std.u64.MAX).to_vec(), sorted_u64([]))
+    std.test.assert_eq("skip then take", from_vec(sorted_u64([1u64, 2, 3, 4])).skip(1).take(2).to_vec(), sorted_u64([2, 3]))
+    std.test.assert_eq("take then skip", from_vec(sorted_u64([1u64, 2, 3, 4])).take(3).skip(1).to_vec(), sorted_u64([2, 3]))
+    let empty: Vec<u64> = []
+    std.test.assert_eq("empty take", from_vec(move empty).take(3).to_vec().len(), 0)
+    let empty2: Vec<u64> = []
+    std.test.assert_eq("empty skip", from_vec(move empty2).skip(3).to_vec().len(), 0)
+}
+
+test "pipeline operators work on non copy str" {
+    let out = from_vec(std.slice.to_vec(["a", "bb", "ccc"])).where { x => x.len() > 1 }.to_vec()
+    std.test.assert_eq("where str", out, char_texts(["bb", "ccc"]))
+    let mapped = from_vec(std.slice.to_vec(["a", "bb", "ccc"])).filter_map { move x =>
+        if x.len() > 1 { .Some(x) } else { .None }
+    }.to_vec()
+    std.test.assert_eq("filter_map str", mapped, char_texts(["bb", "ccc"]))
+    let selected = from_vec(std.slice.to_vec(["a", "bb", "ccc"])).select { move x => x.len() }.to_vec()
+    std.test.assert_eq("select str", selected, sorted_u64([1, 2, 3]))
+}
