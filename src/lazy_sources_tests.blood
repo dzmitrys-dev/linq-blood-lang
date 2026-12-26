@@ -1,0 +1,30 @@
+namespace linq
+
+test "lazy converters vec slice map set option" {
+    std.test.assert_eq("from_vec", linq.iter.from_vec(sorted_u64([1, 2, 3])).to_vec(), sorted_u64([1, 2, 3]))
+    let empty_vec: Vec<u64> = []
+    std.test.assert_eq("from_vec empty", linq.iter.from_vec(move empty_vec).to_vec().len(), 0)
+
+    let words = char_texts(["a", "bb"])
+    std.test.assert_eq("from_slice", linq.iter.from_slice(words).to_vec(), char_texts(["a", "bb"]))
+    std.test.assert_eq("from_slice source intact", words.len(), 2)
+
+    let m: Map<u64, str> = Map.new()
+    m.insert(2u64, "two")
+    m.insert(1u64, "one")
+    let entries = linq.iter.from_map(move m).to_vec()
+    std.test.assert_eq("from_map len", entries.len(), 2)
+    std.test.assert_eq("from_map key0", entries[0].0, 2)
+    std.test.assert_eq("from_map val0", entries[0].1, "two")
+    std.test.assert_eq("from_map key1", entries[1].0, 1)
+    std.test.assert_eq("from_map val1", entries[1].1, "one")
+
+    let st: Set<u64> = Set.new()
+    st.insert(3u64)
+    st.insert(1u64)
+    st.insert(3u64)
+    std.test.assert_eq("from_set", linq.iter.from_set(move st).to_vec(), sorted_u64([3, 1]))
+
+    std.test.assert_eq("from_option some", linq.iter.from_option(Option<u64>.Some(9)).to_vec(), sorted_u64([9]))
+    std.test.assert_eq("from_option none", linq.iter.from_option(Option<u64>.None).to_vec().len(), 0)
+}
