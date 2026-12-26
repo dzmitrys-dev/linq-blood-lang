@@ -135,6 +135,8 @@ test "to_map and duplicate key error" {
     let m = from_vec(sorted_u64([1, 2, 3])).to_map({ x => x }, { move x => x * 10 })?
     std.test.assert_eq("map len", m.len(), 3)
     std.test.assert_eq("map value", m.get(2) ?? 0, 20)
+    let ordered_map = from_vec(sorted_u64([2, 1])).to_map({ x => x }, { move x => x })?
+    std.test.assert_eq("to_map key order", ordered_map.keys(), sorted_u64([2, 1]))
     let bad = try from_vec(sorted_u64([1, 2, 3])).to_map({ x => x % 2 }, { move x => x })
     match move bad {
         .Err(e) => { assert e == Error.DuplicateKey }
@@ -153,6 +155,8 @@ test "to_set and to_lookup" {
     let st = from_vec(sorted_u64([1, 2, 1, 3, 2])).to_set()
     std.test.assert_eq("set len", st.len(), 3)
     assert st.contains(3)
+    let ordered_set = from_vec(sorted_u64([3, 1, 3])).to_set()
+    std.test.assert_eq("to_set order", ordered_set.items(), sorted_u64([3, 1]))
     std.test.assert_eq("empty set len", from_vec(sorted_u64([])).to_set().len(), 0)
     let l = from_vec(sorted_u64([1, 2, 3, 4])).to_lookup({ x => x % 2 }, { move x => x * 10 })
     std.test.assert_eq("lookup keys", l.len(), 2)

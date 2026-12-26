@@ -75,6 +75,7 @@ test "from_set yields unique items" {
     std.test.assert_eq("len", out.len(), 2)
     assert out.contains(1)
     assert out.contains(3)
+    std.test.assert_eq("from_set order", out, sorted_u64([3, 1]))
 }
 
 test "from_option both cases" {
@@ -96,6 +97,7 @@ test "range and inclusive range" {
     std.test.assert_eq("empty range", from_range(std.iter.range(5, 5)).to_vec().len(), 0)
     std.test.assert_eq("incl", from_range_inclusive(std.iter.range_inclusive(2, 5)).to_vec(), sorted_u64([2, 3, 4, 5]))
     std.test.assert_eq("one incl", from_range_inclusive(std.iter.range_inclusive(2, 2)).to_vec(), sorted_u64([2]))
+    std.test.assert_eq("incl max", from_range_inclusive(std.iter.range_inclusive(std.u64.MAX - 1, std.u64.MAX)).to_vec(), sorted_u64([std.u64.MAX - 1, std.u64.MAX]))
 }
 
 test "empty sources construct empty seqs" {

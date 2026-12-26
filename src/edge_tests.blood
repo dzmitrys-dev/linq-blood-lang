@@ -185,6 +185,7 @@ test "constructor ownership and order table" {
     std.test.assert_eq("from_set len", set_items.len(), 2)
     assert set_items.contains(1)
     assert set_items.contains(3)
+    std.test.assert_eq("from_set order", set_items, sorted_u64([3, 1]))
     std.test.assert_eq("from_option", from_option(Option<u64>.Some(42)).to_vec(), sorted_u64([42]))
     std.test.assert_eq("to_vec moves", from_vec(sorted_u64([7, 8])).to_vec(), sorted_u64([7, 8]))
 }
