@@ -1,0 +1,33 @@
+/// Policy traits for stateful lazy callbacks (namespace `linq`).
+namespace linq
+
+/// Stateful predicate policy for lazy `where_with`, `take_while_with` and
+/// `skip_while_with` (C# `Where`/`TakeWhile`/`SkipWhile` with captured state
+/// expressed as a struct). Implement on a struct that carries the immutable
+/// predicate state; `check` read-borrows the policy (`p: Self`) and the item
+/// on every call and returns an owned `bool` (`from {}`) — no stored closure
+/// or effect is involved. Keep the state immutable: mutable aggregation
+/// belongs in terminal inline closures.
+pub trait Pred<T> {
+    fn check(p: Self, x: T) -> bool from {}
+}
+
+/// Stateful projection policy for lazy `select_with` and buffering key
+/// selectors (C# `Select` with captured state expressed as a struct). `apply`
+/// read-borrows the policy (`m: Self`) and the item on every call and returns
+/// an owned `U` (`from {}`) — no stored closure or effect is involved. Keep
+/// the state immutable: mutable aggregation belongs in terminal inline
+/// closures.
+pub trait MapFn<T, U> {
+    fn apply(m: Self, x: T) -> U from {}
+}
+
+/// Stateful option-returning projection policy for lazy `filter_map_with`
+/// (C# `Where` + `Select` fusion with captured state expressed as a struct).
+/// `apply` read-borrows the policy (`m: Self`) and the item on every call and
+/// returns an owned `Option<U>` (`from {}`) — no stored closure or effect is
+/// involved. Keep the state immutable: mutable aggregation belongs in terminal
+/// inline closures.
+pub trait FilterMapper<T, U> {
+    fn apply(m: Self, x: T) -> Option<U> from {}
+}

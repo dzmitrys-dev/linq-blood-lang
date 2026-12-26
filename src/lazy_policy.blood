@@ -1,0 +1,157 @@
+/// Stateful policy (`_with`) streaming adapters (namespace `linq.iter`).
+namespace linq.iter
+
+/// Streaming `where_with` adapter state machine holding a `linq.Pred<T>`
+/// policy (the policy form of `where`); `P` is moved into the adapter once
+/// and read-borrowed on each item, deferred until `next`, zero-allocation.
+pub struct WhereP<I, P, T> {
+    priv inner: I,
+    priv p: P
+}
+
+impl<I: std.Iter<T>, P: linq.Pred<T>, T> std.Iter<T> for WhereP<I, P, T> {
+    fn next(mut s: WhereP<I, P, T>) -> Option<T> {
+        loop {
+            let x = std.Iter.next(mut s.inner)?
+            if linq.Pred.check(s.p, x) {
+                break .Some(x)
+            }
+        }
+    }
+}
+
+/// Keep only elements satisfying a `linq.Pred<T>` policy (the policy form of
+/// `where`; C# `Where` with a stateful predicate). `P` is moved into the
+/// adapter once and read-borrowed on each item; streaming and zero-allocation,
+/// preserving encounter order.
+pub fn Lazy.where_with<I: std.Iter<T>, P: linq.Pred<T>, T>(move s: Lazy<I, T>, move p: P) -> Lazy<WhereP<I, P, T>, T> {
+    Lazy { inner: WhereP { inner: s.inner, p: p } }
+}
+
+/// Streaming `select_with` adapter state machine holding a `linq.MapFn<T, U>`
+/// policy (the policy form of `select`); `P` is moved into the adapter once
+/// and read-borrowed on each item, deferred until `next`, zero-allocation.
+pub struct MapP<I, P, T, U> {
+    priv inner: I,
+    priv p: P
+}
+
+impl<I: std.Iter<T>, P: linq.MapFn<T, U>, T, U> std.Iter<U> for MapP<I, P, T, U> {
+    fn next(mut s: MapP<I, P, T, U>) -> Option<U> {
+        let x = std.Iter.next(mut s.inner)?
+        .Some(linq.MapFn.apply(s.p, x))
+    }
+}
+
+/// Project each element with a `linq.MapFn<T, U>` policy (the policy form of
+/// `select`; C# `Select` with a stateful projection). `P` is moved into the
+/// adapter once and read-borrowed on each item; streaming and zero-allocation,
+/// preserving encounter order.
+pub fn Lazy.select_with<I: std.Iter<T>, P: linq.MapFn<T, U>, T, U>(move s: Lazy<I, T>, move p: P) -> Lazy<MapP<I, P, T, U>, U> {
+    Lazy { inner: MapP { inner: s.inner, p: p } }
+}
+
+/// Streaming `filter_map_with` adapter state machine holding a
+/// `linq.FilterMapper<T, U>` policy (the policy form of `filter_map`); `P` is
+/// moved into the adapter once and read-borrowed on each item, deferred until
+/// `next`, zero-allocation.
+pub struct FilterMapP<I, P, T, U> {
+    priv inner: I,
+    priv p: P
+}
+
+impl<I: std.Iter<T>, P: linq.FilterMapper<T, U>, T, U> std.Iter<U> for FilterMapP<I, P, T, U> {
+    fn next(mut s: FilterMapP<I, P, T, U>) -> Option<U> {
+        loop {
+            let x = std.Iter.next(mut s.inner)?
+            let r: Option<U> = linq.FilterMapper.apply(s.p, x)
+            match move r {
+                .Some(v) => { break .Some(v) }
+                .None => {}
+            }
+        }
+    }
+}
+
+/// Keep only `.Some` results of a `linq.FilterMapper<T, U>` policy (the policy
+/// form of `filter_map`; C# `Where` + `Select` fusion with state). `P` is
+/// moved into the adapter once and read-borrowed on each item; streaming and
+/// zero-allocation, preserving encounter order and skipping `.None`.
+pub fn Lazy.filter_map_with<I: std.Iter<T>, P: linq.FilterMapper<T, U>, T, U>(move s: Lazy<I, T>, move p: P) -> Lazy<FilterMapP<I, P, T, U>, U> {
+    Lazy { inner: FilterMapP { inner: s.inner, p: p } }
+}
+
+/// Streaming `take_while_with` adapter state machine holding a
+/// `linq.Pred<T>` policy and a done flag (the policy form of `take_while`);
+/// `P` is moved into the adapter once and read-borrowed on each item, deferred
+/// until `next`, zero-allocation.
+pub struct TakeWhileP<I, P, T> {
+    priv inner: I,
+    priv p: P,
+    priv done: bool
+}
+
+impl<I: std.Iter<T>, P: linq.Pred<T>, T> std.Iter<T> for TakeWhileP<I, P, T> {
+    fn next(mut s: TakeWhileP<I, P, T>) -> Option<T> {
+        if s.done {
+            return .None
+        }
+        match std.Iter.next(mut s.inner) {
+            .Some(x) => {
+                if linq.Pred.check(s.p, x) {
+                    .Some(x)
+                } else {
+                    s.done = true
+                    .None
+                }
+            }
+            .None => {
+                s.done = true
+                .None
+            }
+        }
+    }
+}
+
+/// Keep elements while a `linq.Pred<T>` policy holds (the policy form of
+/// `take_while`; C# `TakeWhile` with a stateful predicate). `P` is moved into
+/// the adapter once and read-borrowed on each item; stops at the first
+/// mismatch and stays exhausted, streaming and zero-allocation.
+pub fn Lazy.take_while_with<I: std.Iter<T>, P: linq.Pred<T>, T>(move s: Lazy<I, T>, move p: P) -> Lazy<TakeWhileP<I, P, T>, T> {
+    Lazy { inner: TakeWhileP { inner: s.inner, p: p, done: false } }
+}
+
+/// Streaming `skip_while_with` adapter state machine holding a `linq.Pred<T>`
+/// policy and a skipping flag (the policy form of `skip_while`); `P` is moved
+/// into the adapter once and read-borrowed on each item, deferred until
+/// `next`, zero-allocation.
+pub struct SkipWhileP<I, P, T> {
+    priv inner: I,
+    priv p: P,
+    priv skipping: bool
+}
+
+impl<I: std.Iter<T>, P: linq.Pred<T>, T> std.Iter<T> for SkipWhileP<I, P, T> {
+    fn next(mut s: SkipWhileP<I, P, T>) -> Option<T> {
+        loop {
+            let x = std.Iter.next(mut s.inner)?
+            if s.skipping {
+                if !linq.Pred.check(s.p, x) {
+                    s.skipping = false
+                    break .Some(x)
+                }
+            } else {
+                break .Some(x)
+            }
+        }
+    }
+}
+
+/// Skip leading elements while a `linq.Pred<T>` policy holds (the policy form
+/// of `skip_while`; C# `SkipWhile` with a stateful predicate). `P` is moved
+/// into the adapter once and read-borrowed on each item; after the first
+/// mismatch later elements are yielded without re-running the policy,
+/// streaming and zero-allocation.
+pub fn Lazy.skip_while_with<I: std.Iter<T>, P: linq.Pred<T>, T>(move s: Lazy<I, T>, move p: P) -> Lazy<SkipWhileP<I, P, T>, T> {
+    Lazy { inner: SkipWhileP { inner: s.inner, p: p, skipping: true } }
+}
