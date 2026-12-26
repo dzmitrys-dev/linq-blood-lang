@@ -8,3 +8,131 @@ pub fn Lazy.to_vec<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Vec<T> {
     out.extend(move s)
     out
 }
+
+/// Left fold in encounter order (C# `Aggregate`): applies `f` to the
+/// accumulator and each element starting from `init`; an empty pipeline
+/// returns `init`. `f` may fail (`fails E`) and the first failure propagates
+/// via `?`, stopping the traversal; an infallible callback unifies with no
+/// failure row on the caller. Inline closures (including capturing ones) are
+/// accepted because the terminal executes immediately; stored lazy adapter
+/// callbacks remain capture-free `fn` pointers.
+pub fn Lazy.aggregate<I: std.Iter<T>, T, A>(move s: Lazy<I, T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
+    let acc = move init
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        acc = f(acc, x)?
+    }
+    acc
+}
+
+/// Number of elements as `u64` (C# `Count()`); drains the pipeline and returns
+/// `0` on an empty pipeline.
+pub fn Lazy.count<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> u64 {
+    let n: u64 = 0
+    let it = move s
+    while std.Iter.next(mut it) is .Some(_x) {
+        n += 1
+    }
+    n
+}
+
+/// Number of elements satisfying the predicate as `u64` (C# `Count(predicate)`):
+/// the predicate read-borrows each element, inline capturing closures are
+/// accepted because the terminal executes immediately, and an empty pipeline
+/// returns `0`.
+pub fn Lazy.count_where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> u64 {
+    let n: u64 = 0
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        if keep(x) {
+            n += 1
+        }
+    }
+    n
+}
+
+/// Visit every element in encounter order (C# `ForEach`): `f` consumes each
+/// element; an empty pipeline performs zero calls. `f` may fail (`fails E`)
+/// and the first failure stops the traversal and propagates via `?`; an
+/// infallible callback unifies with no failure row on the caller. Inline
+/// closures (including capturing ones) are accepted because the terminal
+/// executes immediately; stored lazy adapter callbacks stay capture-free `fn`
+/// pointers.
+pub fn Lazy.each<I: std.Iter<T>, T>(move s: Lazy<I, T>, f: (move T) -> () fails E) fails E {
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        f(x)?
+    }
+}
+
+/// Materialize a `Map` from a borrowing key selector (`T -> K`) and a
+/// consuming value selector (`(move T) -> V`) (C# `ToDictionary`): the key is
+/// computed first, and a duplicate key fails `linq.Error.DuplicateKey` before
+/// the value selector runs, so `val` is not called on the duplicate. Entries
+/// keep key insertion order, an empty pipeline returns an empty `Map`, no
+/// `T: std.Clone` bound is required, and inline capturing closures are
+/// accepted at the terminal.
+pub fn Lazy.to_map<I: std.Iter<T>, T, K: std.Eq + std.Hash, V>(move s: Lazy<I, T>, key: T -> K, val: (move T) -> V) -> Map<K, V> fails { linq.Error } {
+    let out: Map<K, V> = Map.new()
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        let k = key(x)
+        if out.contains(k) {
+            fail linq.Error.DuplicateKey
+        }
+        out.insert(k, val(x))
+    }
+    out
+}
+
+/// Collect unique elements into a `Set` (`T: std.Eq + std.Hash`) (C# `ToHashSet`),
+/// collapsing equal values in encounter order; an empty pipeline returns an
+/// empty `Set` and no `T: std.Clone` bound is required.
+pub fn Lazy.to_set<I: std.Iter<T>, T: std.Eq + std.Hash>(move s: Lazy<I, T>) -> Set<T> {
+    let out: Set<T> = Set.new()
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        out.insert(x)
+    }
+    out
+}
+
+/// True when the pipeline has at least one element (C# `Any()`): pulls at most
+/// one element and returns `false` on an empty pipeline (short-circuits).
+pub fn Lazy.any<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> bool {
+    let it = move s
+    match std.Iter.next(mut it) {
+        .Some(_x) => true,
+        .None => false
+    }
+}
+
+/// True when any element satisfies the predicate (C# `Any(predicate)`):
+/// short-circuits at the first match and returns `false` on an empty pipeline.
+/// The predicate read-borrows each element; inline capturing closures are
+/// accepted because the terminal executes immediately while stored lazy
+/// adapter callbacks remain capture-free `fn` pointers.
+pub fn Lazy.any_where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> bool {
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        if keep(x) {
+            return true
+        }
+    }
+    false
+}
+
+/// True when every element satisfies the predicate (C# `All(predicate)`):
+/// short-circuits on the first mismatch and is vacuously `true` on an empty
+/// pipeline. The predicate read-borrows each element; inline capturing
+/// closures are accepted because the terminal executes immediately while
+/// stored lazy adapter callbacks remain capture-free `fn` pointers.
+pub fn Lazy.all_where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> bool {
+    let it = move s
+    while std.Iter.next(mut it) is .Some(x) {
+        if !keep(x) {
+            return false
+        }
+    }
+    true
+}
