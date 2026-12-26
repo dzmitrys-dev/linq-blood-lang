@@ -1,14 +1,15 @@
 # linq operator vocabulary and C# mapping (Blood 0.0.24)
 
 This document freezes the Phase 2 eager Form E operator vocabulary (`Seq<T>`), the
-Phase 3 Form L lazy `linq.iter` vocabulary and the Phase 4 Form Q method-chain query
-DSL `linq.query` vocabulary, plus the C# System.Linq mapping table, for the `linq`
-package on Blood 0.0.24. The lazy and query-DSL surfaces are part of the shipped
-surface while SQL (`linq.sql`) remains a later roadmap phase.
-Semantic details — ownership, empty sequences, ties/ordering/NaN, errors, numeric
-policy, untrusted keys, borrowed-slice helpers, the lazy one-shot/buffering rules and
-the Form Q eager/immediate rules — live in the semantic contract at
-[docs/contract.md](contract.md); the rules below reference it.
+Phase 3 Form L lazy `linq.iter` vocabulary, the Phase 4 Form Q method-chain query
+DSL `linq.query` vocabulary and the Phase 5 Form S typed SQL builder `linq.sql`
+vocabulary, plus the C# System.Linq mapping table, for the `linq` package on
+Blood 0.0.24. All four surfaces are part of the shipped surface. Semantic
+details — ownership, empty sequences, ties/ordering/NaN, errors, numeric policy,
+untrusted keys, borrowed-slice helpers, the lazy one-shot/buffering rules, the
+Form Q eager/immediate rules and the Form S build-only SQL semantics — live in
+the semantic contract at [docs/contract.md](contract.md); the rules below
+reference it.
 
 ## Canonical vocabulary (Phase 2 eager surface)
 
@@ -110,9 +111,9 @@ inherent names are reused.
 > partitioning and combining operators, generation (`range`/`repeat`/`empty`),
 > `linq.Num`/`sum`/`average`, fallible callbacks with `collect_result`, and the
 > borrowed `[T]` helpers with `CountExt<T>` are part of the Phase 2 eager surface. The
-> Form L lazy (`linq.iter`) surface and the Form Q method-chain query DSL
-> (`linq.query`) surface are documented below and are part of the shipped surface; the
-> SQL (`linq.sql`) form remains a later roadmap phase.
+> Form L lazy (`linq.iter`) surface, the Form Q method-chain query DSL
+> (`linq.query`) surface and the Form S typed SQL builder (`linq.sql`) build-path
+> surface are documented below and are part of the shipped surface.
 
 ## Form L lazy vocabulary (linq.iter)
 
@@ -371,6 +372,79 @@ propagate implicit `fails E` via `?`; there is no predicate-less `all()`.
   `sequence_equal` terminals in the DSL. Form Q is eager/immediate with no deferred
   in-memory plan; Form L covers lazy pipelines.
 
+## Form S typed SQL vocabulary (linq.sql)
+
+The Form S typed SQL builder lives in namespace `linq.sql` and builds
+`sql.Query` values over `pkg/sql` without a database; writes, execution and
+transactions belong to Phase 6. The full guide is
+[docs/sql-builder.md](sql-builder.md) and the semantic contract is
+[docs/contract.md](contract.md#typed-sql-builder-form-s).
+
+### Typed model handles
+
+- `@derive(sql.Table)` / `@sql.Table(name: "...")` from `pkg/sql`;
+  `T.c()`, `T.pk()`, `T.table()`, `T.cols()`, `T.cols_as(alias)`,
+  `T.table_name()`, `T.pk_column()`, `T.column_defs()`,
+  `T.create_table_sql(dialect)`, `sql.Col<T>`.
+- `linq.sql.col(c)` (bare `"name"`), `linq.sql.col_as(c, alias)`
+  (`"alias"."name"`), `sql.Col.of(c, alias)`; `linq.sql.val(x)` bound scalar.
+
+### Predicates
+
+`eq`, `ne`, `lt`, `le`, `gt`, `ge`, `like`, `not_like`, `is_null`,
+`is_not_null`, `in_list`, `not_in_list`, `between`, `and`, `or`, `not`, `opt`,
+`where_if` — typed by `ColumnRef<T>` / `Operand<T>`; column-to-column via
+`col_as` or `sql.Col<T>` / `Expr<T>` operands.
+
+### SELECT builder functions
+
+`linq.sql.from`, `from_as`, `from_query`, `from_cte`, `from_subquery`,
+`select`, `select_as`, `select_query`, `distinct`, `where`, `where_if`,
+`order_by`, `asc`, `desc`, `order`, `limit`, `offset`, `first`, `count`.
+
+### Joins
+
+`join` (canonical `INNER JOIN` with typed `ON` predicate and aliases),
+`left_join` (`LEFT JOIN`).
+
+### Grouping and aggregates
+
+`group_by`, `having`, `count_all`, `count`, `sum`, `avg`, `min`, `max`
+(typed `Expr<u64>` / `Expr<T>` / `Expr<f64>` aggregates usable in projections,
+`having` and `order_by`).
+
+### Extended SQL
+
+`cte`, `with`, `exists`, `in_subquery`, `union`, `union_all`, `intersect`,
+`intersect_all`, `except`, `except_all`.
+
+### Scalar expressions
+
+`add`, `sub`, `mul`, `div`, `lower`, `upper`, `coalesce`, `case_of`,
+`case_when` with `.when` / `.else_` / `.end()` and `Expr.to_query` /
+`Expr.build` / `Expr.to_sql`.
+
+### Rendering
+
+`to_query`, `to_query_for`, `with_prepare`, `build`, `to_sql`.
+
+### Form S naming rules
+
+- `join` is the canonical inner join and always renders `INNER JOIN`; there is
+  no second inner-join alias (`inner_join`). `left_join` renders `LEFT JOIN`.
+- Names mirror SQL clauses in `snake_case`: `select`, `select_as`,
+  `select_query`, `distinct`, `where`, `where_if`, `order_by` (with `asc`,
+  `desc`, `order`), `limit`, `offset`, `group_by`, `having`, `join`,
+  `left_join`, `with`, `union` / `union_all` / `intersect` / `intersect_all` /
+  `except` / `except_all`.
+- `count_all()` is the `COUNT(*)` aggregate expression; `count(col)` is the
+  `COUNT(col)` aggregate expression; `SelectQ.count()` is the query helper
+  projecting `COUNT(*) AS "count"` and clearing distinct/order/limit/offset.
+- `first()` is the `LIMIT 1` helper; `val` / `col` / `col_as` are the typed
+  expression entries.
+- No aliases beyond the frozen set: no `inner_join`, `right_join`,
+  `full_join`, `fetch` or SQL-specific suffix aliases exist.
+
 ## Naming rules
 
 - One canonical `snake_case` operator per operation ported from System.Linq (PKG-03).
@@ -414,10 +488,10 @@ propagate implicit `fails E` via `?`; there is no predicate-less `all()`.
 ## C# System.Linq mapping
 
 The table covers the Phase 1 and Phase 2 eager Form E surface; the Form L lazy rows
-follow in [Form L mapping](#form-l-mapping) and the Form Q query-DSL rows follow in
-[Form Q mapping](#form-q-mapping). Phase 7 (QUAL-01) extends the table with the SQL
-form and reviews it in full. The `Notes` column records differences from System.Linq;
-semantics are frozen in [docs/contract.md](contract.md).
+follow in [Form L mapping](#form-l-mapping), the Form Q query-DSL rows follow in
+[Form Q mapping](#form-q-mapping) and the Form S typed SQL builder rows follow in
+[Form S mapping](#form-s-mapping). The `Notes` column records differences from
+System.Linq; semantics are frozen in [docs/contract.md](contract.md).
 
 | C# System.Linq | linq (Blood 0.0.24) | Notes |
 |---|---|---|
@@ -534,6 +608,37 @@ limitation.
 | `ForEach` | `.each(f)` | `(move T) -> () fails E`; zero calls on empty; delegates to `Seq.each` |
 | `Aggregate` | `.aggregate(init, f)` | left fold `(move A, move T) -> A fails E`; returns `init` on empty; delegates to `Seq.aggregate` |
 
+### Form S mapping
+
+The Form S typed SQL builder maps C# query concepts to build-only SQL
+constructs over `pkg/sql` (`namespace linq.sql`); writes and execution belong
+to Phase 6. Notes record the build-only status, canonical `join` =
+`INNER JOIN` with no second alias, strict `Option` typing, empty `IN`/`NOT IN`
+semantics and SQL `NULL` differences; semantic rules are frozen in
+[docs/contract.md](contract.md#typed-sql-builder-form-s).
+
+| C# System.Linq query syntax / operator | linq Form S (`linq.sql`) | Notes |
+|---|---|---|
+| `from x in source` | `linq.sql.from<T>()` / `from_as` / `from_query` / `from_cte` / `from_subquery` | typed `@derive(sql.Table)` source; aliases validated by `pkg/sql` |
+| `Where` | `where` / `where_if` | typed predicates; strict `Option` typing (`eq(..., None)` -> `IS NULL`, `ne(..., None)` -> `IS NOT NULL`); empty `IN` -> `1 = 0`, empty `NOT IN` -> `1 = 1`; SQL `NULL` 3VL differs from in-memory `None == None`; LIKE case-sensitivity caveat |
+| `Select` / `SelectAs` | `select` / `select_as` / `select_query` | first explicit projection replaces default columns; `select_query` is a trusted raw escape hatch |
+| `OrderBy` / `ThenBy` | `order_by` items (`asc` / `desc` / `order`) | default explicit `NULLS LAST`; `order` selects `sql.Dir`/`sql.Nulls`; tie stability needs a tie-breaker |
+| `OrderByDescending` | `order_by(desc(...))` / `order(..., .Desc, ...)` | explicit `NULLS LAST` default |
+| `GroupBy` | `group_by` (+ `having`) | builder does not validate grouped columns; aggregate `NULL`/empty semantics documented |
+| `Join` (inner) | `join` | canonical `INNER JOIN` with typed `ON` and aliases; no second inner-join alias |
+| `GroupJoin` / left outer | `left_join` | approximation: flat `LEFT JOIN` rows, not in-memory grouped buckets |
+| `Distinct` | `distinct` | `SELECT DISTINCT` |
+| `Take` / `Skip` | `limit` / `offset` | `u64` bound parameters; offset-only dialect forms (`LIMIT -1 OFFSET ?` SQLite, `OFFSET $n` PostgreSQL) |
+| `First` | `first()` | sets/overrides `LIMIT 1` as a bound parameter |
+| `Count` | `count()` / `count_all()` / `count(col)` | query helper projects `COUNT(*) AS "count"` and clears distinct/order/limit/offset; aggregates are typed `Expr` values (`COUNT(*)` counts rows, `COUNT(col)` ignores NULLs) |
+| `Sum` / `Average` / `Min` / `Max` | `sum` / `avg` / `min` / `max` | aggregate expressions; ignore NULLs and return SQL NULL on empty/all-NULL input; PostgreSQL `SUM`/`AVG` NUMERIC decoded as `Val.Text` (Phase 6 decode caveat) |
+| `Any` | `exists(sub)` | SQL `EXISTS` subquery (correlated via `col_as` outer alias) |
+| `Contains` | `in_list` / `in_subquery` | values bind as parameters; empty `in_list` -> `1 = 0`; `NULL` elements follow 3VL |
+| `Concat` / `Union` | `union` / `union_all` | compound arms; outer tail applies to the whole compound; `UNION ALL` works on both dialects |
+| `Intersect` / `Except` | `intersect` / `except` (+ `intersect_all` / `except_all`) | SQLite `INTERSECT ALL`/`EXCEPT ALL` gated (`sql.Error.Usage`); PostgreSQL renders; mixed set-op precedence differs (wrap in subquery) |
+| `DefaultIfEmpty` / `SelectMany` | join / subquery caveats | no direct SQL equivalent; use `left_join`, `from_subquery`, `exists`, `in_subquery` or explicit compound arms |
+| *(no C# analogue)* | `to_query` / `to_query_for` / `with_prepare` / `build` / `to_sql` | build-only (execution Phase 6); dialect-aware rendering; bind limit gate (`32,766` SQLite, `32,767` PostgreSQL) |
+
 ## Explicit omissions
 
 | C# System.Linq | Omission reason |
@@ -570,3 +675,13 @@ limitation.
 | fallible continuation variant | `into` / `group_by_into` are infallible; forwarding failures from a continuation is rejected by the compiler |
 | `Query` associated constructors | Entry is the free `linq.query.from*` function family only; there is no `q.from(...)` attached constructor |
 | `then_by` after a non-ordering clause | Non-ordering `OrderedQuery` clauses return `Query` and drop tie metadata; re-order with `order_by*` first |
+| Form S INSERT/UPDATE/DELETE/upsert/returning/execution/transactions | Phase 6 scope; Phase 5 is the build path only |
+| Form S right/full joins | Out of v1 (SQLX-01); only `join` (`INNER JOIN`) and `left_join` (`LEFT JOIN`) exist |
+| Form S `distinct_on` / `ilike` / `for_update` / JSON / MySQL/DuckDB support | Out of v1 (SQLX-01, FUT-02); MySQL/DuckDB rendering is best-effort and untested in Phase 5 |
+| Form S typed projection structs / compile-time dialect markers / `sql.Batch` / `sql.Template` | Deferred (SQLX-02) |
+| Form S `WITH RECURSIVE` / CTE column lists | Not supported in v1 |
+| Form S second inner-join alias | No `inner_join` alias; `join` is the single canonical inner join |
+| Form S LIKE escaping helpers (`contains` / `starts_with` / `ends_with`) | Not in Phase 5; `%`/`_` in bound patterns are not escaped; no `ilike` |
+| Form S in-query IN chunking | No fake chunking; bind-limit overflow fails at build, larger sets need Phase 6 chunked execution or multiple queries |
+| Form S MySQL/DuckDB runtime testing | Untested in Phase 5; rendering is best-effort only |
+| Form S lambda-to-SQL / expression trees | Blood has no expression trees; Form S is a typed builder, not lambda translation |

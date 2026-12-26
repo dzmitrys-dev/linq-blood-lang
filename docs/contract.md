@@ -780,3 +780,159 @@ inherited empty/error/overflow/ties semantics:
 - Form Q is in-memory only: there is no compiler query syntax, no macros, no stored
   closures and no SQL translation from `linq.query`; the typed SQL builder is a
   separate later form.
+
+## Typed SQL builder (Form S)
+
+The typed SQL builder lives in namespace `linq.sql` (`src/sql_expr.blood` and
+`src/sql_select.blood`) and builds `sql.Query` values over the runtime
+dependency `pkg/sql`. Every rule below is pinned to the Phase 5 decisions
+(D-01..D-10); the full build guide is
+[docs/sql-builder.md](sql-builder.md) and the vocabulary, naming rules and
+mapping live in
+[docs/operators.md](operators.md#form-s-typed-sql-vocabulary-linqsql). Phase 5
+covers the build path only: writes, execution and transactions are Phase 6.
+
+### Deferred error build model (D-02, D-08)
+
+- Builder and predicate methods are infallible: the first `sql.Error` is
+  recorded and later appends are no-ops (**first error wins**). The error
+  surfaces when the query is built (`build(dialect)` / `to_sql(dialect)`), or
+  is inspected without building via `to_query().is_ok()`.
+- An **errored query is never treated as empty**: `where`, `having`,
+  `where_if` and `not` preserve an errored predicate so its deferred error is
+  never silently dropped (empty ok predicates are the only omitted case).
+- Invalid identifiers and aliases, `u64` values above `i64::MAX`, `None`
+  operands in ordering or `between`, empty `from_query` sources,
+  empty/errored join `ON` predicates, SQLite `INTERSECT ALL` / `EXCEPT ALL`
+  and compound restrictions all record `sql.Error.Usage`.
+
+### Strict `Option` typing, 3VL and empty predicate semantics (D-03)
+
+- Operand types are tied to the column type `T` via `ColumnRef<T>` /
+  `Operand<T>`: a nullable `Col<Option<U>>` requires `Option<U>` operands
+  (`Some(v)` binds `v`, `None` maps to the null test); there is no implicit
+  unwrapping and non-nullable columns reject `Option` operands.
+- `eq(col, None)` renders `IS NULL` and `ne(col, None)` renders `IS NOT NULL`;
+  the builder **never renders `= NULL`** and never relies on SQL three-valued
+  logic (3VL) for `None` equality.
+- Ordering comparisons (`lt`/`le`/`gt`/`ge`) and `between` with a `None`
+  operand record deferred `sql.Error.Usage` instead of binding a NULL.
+- Empty membership semantics match `pkg/sql`: `in_list(col, [])` renders
+  `1 = 0`; `not_in_list(col, [])` renders `1 = 1`. Lists with NULL elements
+  bind NULLs and follow standard SQL 3VL (comparisons against NULL are
+  unknown).
+- `opt(Option.None, f)` returns an empty query without invoking `f`;
+  `where_if(cond, pred)` returns `pred` when true and an empty query when
+  false and `pred` is ok, while an errored predicate is preserved when false.
+- `and`/`or` delegate to `pkg/sql` (`and_all`/`or_all`): a single predicate
+  renders unwrapped, two or more are parenthesized; `not` wraps `NOT (...)`.
+
+### SQL vs in-memory divergence (D-08)
+
+Form S has **no 1:1 equivalence** with the in-memory forms for `group_by`,
+`join`, `contains` or `order_by`:
+
+- SQL `NULL` never equals `NULL`; `None == None` in memory does not carry
+  over to SQL filters (`IS NULL` / `IS NOT NULL` are explicit).
+- Collation and text comparison, `LIKE` case sensitivity (SQLite ASCII
+  case-insensitive, PostgreSQL case-sensitive) and NULL ordering defaults
+  differ by dialect; `asc`/`desc` always emit explicit `NULLS LAST`.
+- `COUNT(*)` counts rows including NULLs while `COUNT(col)` ignores NULLs;
+  `SUM`/`AVG`/`MIN`/`MAX` ignore NULLs and return SQL NULL on empty/all-NULL
+  input.
+- SQL `ORDER BY` without a unique tie-breaker does not guarantee stable tie
+  ordering; add a key tie-breaker for deterministic paging.
+
+### Joins, grouping and set-operation rules (D-05..D-07)
+
+- `join` is the single canonical inner join rendering `INNER JOIN <table> AS
+  <alias> ON <on>` (C# `Join` analogue); `left_join` renders `LEFT JOIN`.
+  There is no second inner-join alias; right/full joins are out of v1.
+- Join table handles are trusted `sql.Query` values (`T.table()` or validated
+  `sql.ident`), aliases flow through `push_ident`, and the typed ON predicate
+  should use alias-qualified columns (`col_as`) because bare `T.c().col`
+  renders an unqualified column name.
+- Joins render in call order; an empty or errored ON records deferred
+  `sql.Error.Usage`.
+- `group_by(col)` chains columns in call order; `having(pred)` combines with
+  `AND`; aggregate expressions (`count_all`, `count`, `sum`, `avg`, `min`,
+  `max`) are usable in projections, `HAVING` and `ORDER BY`. The builder does
+  not validate grouped-column rules; the database rejects invalid SQL.
+- Set operations (`union`, `union_all`, `intersect`, `intersect_all`,
+  `except`, `except_all`) apply outer `order_by`/`limit`/`offset`/`first`,
+  `with` and `with_prepare` to the whole compound. A first-arm tail before a
+  set operation, a second arm that is compound/has a CTE/has a tail, or
+  `count()` on a compound record deferred `sql.Error.Usage`; body mutators
+  after a set operation (`select*`, `distinct`, `where*`, `group_by`,
+  `having`, `join`, `left_join`) are rejected with deferred `sql.Error.Usage`
+  while outer tail, `with` and `with_prepare` remain allowed.
+- `INTERSECT ALL` and `EXCEPT ALL` are gated on SQLite with deferred
+  `sql.Error.Usage` (explicit dialect check because `sql.DialectCaps` has no
+  set-operation `ALL` flag) and render on PostgreSQL; `UNION ALL` works on
+  both. Mixed set-op precedence differs by dialect (SQLite left-to-right,
+  PostgreSQL `INTERSECT` binds tighter): wrap mixed operations in a subquery.
+- `WITH RECURSIVE` and CTE column lists are not supported in v1.
+
+### Rendering invariants and bind limit (D-02, D-08, SQL-10)
+
+- All SQL text is assembled through the public `pkg/sql` `QueryBuilder` /
+  `Query` API (`begin`, `lit`, `push_query`, `push_to_val`, `push_val`,
+  `push_ident`, `record_error`, `finish`) and rendered only by
+  `sql.Query.build(dialect)`; there is no hand-built SQL string or manual
+  placeholder rewriting.
+- Every value is a bound `sql.Val` parameter and never appears in SQL text.
+- Identifiers are validated through `pkg/sql` (`^[A-Za-z_][A-Za-z0-9_]*$`,
+  128-byte maximum) and quoted double on SQLite/PostgreSQL; identifiers come
+  only from typed `Col`/`Table` handles or validated `sql.ident`/`push_ident`.
+  `select_query`, `from_query`, `from_subquery` and the join `table` argument
+  are trusted `sql.Query` escape hatches and must never receive raw user text.
+- Placeholders are `?` for SQLite and `$1`, `$2`, ... for PostgreSQL;
+  subqueries, CTE bodies and compound arms splice `sql.Query` through
+  `push_query`, which rebases `$n` placeholders and propagates deferred
+  errors.
+- `build(dialect)` enforces dialect gates and a **bind limit** check:
+  `params.len() <= dialect.caps().max_bind_params`, failing with
+  `sql.Error.Usage` when exceeded. Limits are SQLite `32,766`, PostgreSQL
+  `32,767`, and MySQL/DuckDB `65,535`. There is no fake in-query IN chunking:
+  larger sets require Phase 6 chunked execution / multiple queries.
+
+### `to_query` vs `to_query_for` execution contract (D-02, SQL-15)
+
+- `to_query()` renders the dialect-neutral form: offset-only queries use the
+  portable `LIMIT ? OFFSET ?` sentinel (`9223372036854775807`) and no dialect
+  gates or bind-limit check runs. It is for preview and composition only.
+- `to_query_for(dialect)` renders the dialect-native form (SQLite
+  `LIMIT -1 OFFSET ?`, PostgreSQL `OFFSET $n`), applies the same gates and
+  bind-limit check as `build`, and returns an errored `sql.Query` (preserving
+  `PrepareMode`) when they fail.
+- Phase 6 execution must use `to_query_for(Db.dialect())` or `build(dialect)`
+  so dialect-native offset forms, gated errors and bind limits are preserved.
+
+### Static/dynamic-shape caching and `with_prepare` (D-08)
+
+- Typed handles (`T.table()`, `T.cols()`, `T.cols_as(alias)`, `sql.Col<T>`,
+  `Col.of`, `col_as`) keep the static-shape flag for automatic statement
+  caching under `sql.PrepareMode.Auto`.
+- Identifiers through `push_ident`/`sql.ident` (aliases in `from_as`, joins,
+  `select_as`, CTE names, `from_cte`, `count()`'s `"count"` alias) and
+  `in_list`/`not_in_list` mark the query dynamic-shape.
+- `with_prepare(mode)` attaches a `sql.PrepareMode` and propagates it through
+  `to_query`, `to_query_for` and `build`; use `sql.PrepareMode.Always` to
+  cache dynamic-shape queries.
+
+### pkg/sql boundaries (D-01, D-10, SQL-15)
+
+- `@derive(sql.Table)` / `@derive(sql.Row)` remain the only schema and row
+  sources; `sql.migrate` is not duplicated. `T.create_table_sql(dialect)`
+  exposes derive DDL for test setup.
+- `sql.Row` decode requires explicit column aliases (duplicate or missing
+  column names are `sql.Error.Decode`); `count()` projects `COUNT(*) AS
+  "count"` for a portable column name.
+- `sql.Patch`, `sql.FieldPatch`, `sql.Tx` and execution helpers
+  (`exec`/`query_as`/`query_one`/`query_opt`/`scalar`/`scalar_opt`) belong to
+  Phase 6.
+- `sql.Recorder(dialect)` / `sql.RecorderCtrl` is the in-memory `sql.Db` test
+  double used to assert recorded SQL and parameters against `build(dialect)`.
+- `sql.pg` (with `pg`, `tls`, `tls.io`) is a **test-only** dependency with
+  pre-alpha `unaudited` crypto/TLS and is never a runtime dependency; `pkg/sql`
+  is the only runtime dependency of `linq`.
