@@ -16,7 +16,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Eager Operator Breadth & Native Sources** - Complete Form E operator families, `linq.Num`, fallible callbacks, and `[T]` helpers (completed 2026-12-26)
 - [x] **Phase 3: Lazy `std.Iter` Core** - Form L: lazy adapters, policy callbacks, terminals, sources, and zero-allocation proofs (completed 2026-12-26)
 - [x] **Phase 4: Method-Chain Query DSL** - Form Q: `linq.query.from(...)` clauses and parity with eager results (completed 2026-12-26)
-- [ ] **Phase 5: Typed SQL Builder Core** - Form S build path: typed model, predicates, SELECT/joins/grouping, extended SQL, dialect rendering
+- [x] **Phase 5: Typed SQL Builder Core** - Form S build path: typed model, predicates, SELECT/joins/grouping, extended SQL, dialect rendering (completed 2026-12-27)
 - [ ] **Phase 6: SQL Writes, Execution & Transactions** - Form S writes, execution, SQLite/PostgreSQL dialects, SQL test harness, and all four forms exposed
 - [ ] **Phase 7: Quality Gates, Docs & Publish Readiness** - Benchmark suite, operator docs and C# mapping, examples, full test/lint gates, release packaging
 
@@ -124,7 +124,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Extended SQL in v1 builds correctly: subqueries (`EXISTS`, `IN (SELECT)`), CTEs (`WITH`), set operations (`UNION`/`INTERSECT`/`EXCEPT`), and scalar expressions (arithmetic, `lower`/`upper`, `coalesce`, `CASE`).
   4. `build(dialect) -> (str, Vec<sql.Val>)` and `to_sql(dialect)` render dialect-correct SQLite and PostgreSQL SQL with `?`/`$1` placeholders, identifier quoting, `DialectCaps` checks, and IN-list bind-limit chunking, with no literal values leaking into SQL text.
   5. Golden SQL tests cover the core query shapes for both `.Sqlite` and `.Postgres` and run through the pure build path with no database.
-**Plans**: 6/6 plans executed
+**Plans**: 6/6 plans complete
 - [x] 05-01-PLAN.md
 - [x] 05-02-PLAN.md
 - [x] 05-03-PLAN.md
@@ -175,6 +175,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 2. Eager Operator Breadth & Native Sources | 6/6 | Complete    | 2026-12-26 |
 | 3. Lazy `std.Iter` Core | 6/6 | Complete    | 2026-12-26 |
 | 4. Method-Chain Query DSL | 3/3 | Complete    | 2026-12-26 |
-| 5. Typed SQL Builder Core | 6/6 | In Progress | - |
+| 5. Typed SQL Builder Core | 6/6 | Complete    | 2026-12-27 |
 | 6. SQL Writes, Execution & Transactions | 0/TBD | Not started | - |
 | 7. Quality Gates, Docs & Publish Readiness | 0/TBD | Not started | - |
