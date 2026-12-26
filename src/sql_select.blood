@@ -194,6 +194,28 @@ pub fn SelectQ.left_join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on
     out
 }
 
+/// Append a grouping column (`GROUP BY` item; C# `GroupBy` over a query). Chained calls add columns
+/// in call order, and `render_body` joins them with `", "` via `sql.join_queries`. The column
+/// renders through `ColumnRef` (typed `sql.Col<T>`, alias-qualified `col_as`, or expression), with
+/// no raw identifier text; invalid nested references surface deferred `sql.Error.Usage`.
+pub fn SelectQ.group_by<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    out.groups.push(column_query(col))
+    out
+}
+
+/// Add a `HAVING` predicate (C# filtered aggregate/group condition). Predicates combine with `AND`
+/// via `sql.and_all` (a single predicate renders unwrapped; two or more are parenthesized). An
+/// empty ok predicate is ignored, while an errored predicate is preserved so its deferred
+/// `sql.Error` surfaces at `build`/`to_sql`. Operand values bind as parameters.
+pub fn SelectQ.having<T>(move q: SelectQ<T>, move pred: sql.Query) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    if !pred.is_empty() {
+        out.havings.push(pred)
+    }
+    out
+}
+
 /// Append an ordering item (C# `OrderBy`/`ThenBy` item): ordering items join with `", "` in call
 /// order and an empty item is ignored at render time.
 pub fn SelectQ.order_by<T>(move q: SelectQ<T>, move ord: sql.Query) -> SelectQ<T> {
@@ -303,6 +325,20 @@ priv fn render_body<T>(q: SelectQ<T>) -> sql.Query {
         if !w.is_empty() {
             b.lit(" ")
             b.push_query(w)
+        }
+    }
+    if q.groups.len() > 0u64 {
+        let g: sql.Query = sql.join_queries(q.groups, ", ")
+        if !g.is_empty() {
+            b.lit(" GROUP BY ")
+            b.push_query(g)
+        }
+    }
+    if q.havings.len() > 0u64 {
+        let h: sql.Query = sql.and_all(q.havings)
+        if !h.is_empty() {
+            b.lit(" HAVING ")
+            b.push_query(h)
         }
     }
     b.finish()
