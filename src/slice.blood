@@ -47,6 +47,40 @@ pub fn count_where_slice<T>(xs: [T], keep: T -> bool) -> u64 {
     out
 }
 
+/// Shared `[T]` implementation of `CountExt::any_where`: stops at the first match.
+priv fn any_where_slice<T>(xs: [T], keep: T -> bool) -> bool {
+    for x in xs {
+        if keep(x) {
+            break true
+        }
+    } else {
+        false
+    }
+}
+
+/// Shared `[T]` implementation of `CountExt::all_where`: stops at the first mismatch.
+priv fn all_where_slice<T>(xs: [T], keep: T -> bool) -> bool {
+    for x in xs {
+        if !keep(x) {
+            break false
+        }
+    } else {
+        true
+    }
+}
+
+/// Shared `[T]` implementation of `CountExt::position`: first matching 0-based index.
+priv fn position_slice<T>(xs: [T], keep: T -> bool) -> Option<u64> {
+    let i: u64 = 0
+    for x in xs {
+        if keep(x) {
+            return .Some(i)
+        }
+        i += 1
+    }
+    .None
+}
+
 /// Scalar-only extension trait over `Vec<T>` and `[T]` for non-consuming quantifier and
 /// search helpers. Methods are named `count_where`, `any_where`, `all_where` and `position`
 /// so they never collide with `std` inherent `Vec`/`[T]` names (`filter`, `map`, `find`,
@@ -71,32 +105,13 @@ impl<T> CountExt<T> for Vec<T> {
         count_where_slice(s.view_of(), keep)
     }
     fn any_where(s: Vec<T>, keep: T -> bool) -> bool {
-        for x in s {
-            if keep(x) {
-                break true
-            }
-        } else {
-            false
-        }
+        any_where_slice(s.view_of(), keep)
     }
     fn all_where(s: Vec<T>, keep: T -> bool) -> bool {
-        for x in s {
-            if !keep(x) {
-                break false
-            }
-        } else {
-            true
-        }
+        all_where_slice(s.view_of(), keep)
     }
     fn position(s: Vec<T>, keep: T -> bool) -> Option<u64> {
-        let i: u64 = 0
-        for x in s {
-            if keep(x) {
-                return .Some(i)
-            }
-            i += 1
-        }
-        .None
+        position_slice(s.view_of(), keep)
     }
 }
 
@@ -105,31 +120,12 @@ impl<T> CountExt<T> for [T] {
         count_where_slice(s, keep)
     }
     fn any_where(s: [T], keep: T -> bool) -> bool {
-        for x in s {
-            if keep(x) {
-                break true
-            }
-        } else {
-            false
-        }
+        any_where_slice(s, keep)
     }
     fn all_where(s: [T], keep: T -> bool) -> bool {
-        for x in s {
-            if !keep(x) {
-                break false
-            }
-        } else {
-            true
-        }
+        all_where_slice(s, keep)
     }
     fn position(s: [T], keep: T -> bool) -> Option<u64> {
-        let i: u64 = 0
-        for x in s {
-            if keep(x) {
-                return .Some(i)
-            }
-            i += 1
-        }
-        .None
+        position_slice(s, keep)
     }
 }
