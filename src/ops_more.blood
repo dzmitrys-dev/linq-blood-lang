@@ -1,0 +1,83 @@
+namespace linq
+
+/// Flatten the owned `Vec<U>` produced for each element (C# `SelectMany`), preserving
+/// encounter order; an empty inner `Vec` contributes nothing, and an empty source yields an
+/// empty `Seq`. The callback `(move T) -> Vec<U>` consumes each element; no `Clone` bounds.
+pub fn Seq.select_many<T, U>(move s: Seq<T>, f: (move T) -> Vec<U>) -> Seq<U> {
+    let out: Vec<U> = []
+    for x in move s.items {
+        let inner = f(x)
+        for u in move inner {
+            out.push(u)
+        }
+    }
+    Seq { items: out }
+}
+
+/// Reverse element order in place (C# `Reverse`); an empty sequence yields an empty `Seq`,
+/// and no `T: Clone` bound is required.
+pub fn Seq.reverse<T>(move s: Seq<T>) -> Seq<T> {
+    let out = s.items
+    out.reverse()
+    Seq { items: out }
+}
+
+/// Keep elements while the read-borrow predicate holds (C# `TakeWhile`), preserving order;
+/// the predicate is not called after the first `false` (short-circuit); all-true keeps every
+/// element, all-false and empty yield an empty `Seq`.
+pub fn Seq.take_while<T>(move s: Seq<T>, keep: T -> bool) -> Seq<T> {
+    let out: Vec<T> = []
+    for x in move s.items {
+        if keep(x) {
+            out.push(x)
+        } else {
+            break
+        }
+    }
+    Seq { items: out }
+}
+
+/// Skip leading elements while the read-borrow predicate holds (C# `SkipWhile`), preserving
+/// order; once the predicate first returns `false`, that element and every later element are
+/// kept without calling the predicate again; all-true yields an empty `Seq`, all-false keeps
+/// every element.
+pub fn Seq.skip_while<T>(move s: Seq<T>, keep: T -> bool) -> Seq<T> {
+    let out: Vec<T> = []
+    let skipping = true
+    for x in move s.items {
+        let drop_x = false
+        if skipping {
+            if keep(x) {
+                drop_x = true
+            } else {
+                skipping = false
+            }
+        }
+        if !drop_x {
+            out.push(x)
+        }
+    }
+    Seq { items: out }
+}
+
+/// Split the sequence into chunks of at most `size` elements (C# `Chunk`), returned as
+/// `Seq<Vec<T>>` in order with a final partial chunk when the length is not divisible.
+/// `size == 0` returns an empty `Seq` (never hangs or traps); no `T: Clone` bound is required.
+pub fn Seq.chunk<T>(move s: Seq<T>, size: u64) -> Seq<Vec<T>> {
+    let out: Vec<Vec<T>> = []
+    if size == 0 {
+        return Seq { items: out }
+    }
+    let cur: Vec<T> = []
+    for x in move s.items {
+        cur.push(x)
+        if cur.len() == size {
+            out.push(move cur)
+            cur = Vec.new()
+        }
+    }
+    if cur.len() > 0 {
+        out.push(move cur)
+    }
+    Seq { items: out }
+}

@@ -1,0 +1,39 @@
+namespace linq
+
+/// Generate `count` consecutive `u64` values starting at `start` (C# `Enumerable.Range`).
+/// Follows C# count semantics: yields `start, start + 1, ..., start + count - 1`, not an
+/// end-exclusive bound. `count == 0` returns an empty `Seq` without evaluating `count - 1`;
+/// otherwise the last element is checked with `start.checked_add(count - 1)` and fails
+/// `std.Overflow` when it exceeds `std.u64.MAX`. Large counts allocate proportionally
+/// (caller responsibility).
+pub fn range(start: u64, count: u64) -> Seq<u64> fails { std.Overflow } {
+    let out: Vec<u64> = []
+    if count == 0 {
+        return Seq { items: out }
+    }
+    let last = start.checked_add(count - 1)?
+    let _ = last
+    for i in 0..count {
+        out.push(start + i)
+    }
+    Seq { items: out }
+}
+
+/// Repeat `value` `count` times (C# `Enumerable.Repeat`): requires `T: std.Clone` because
+/// `value` is read-borrowed and each element is a clone; `count == 0` returns an empty `Seq`;
+/// works for non-`Copy` elements such as `str`.
+pub fn repeat<T: std.Clone>(value: T, count: u64) -> Seq<T> {
+    let out: Vec<T> = []
+    let i: u64 = 0
+    while i < count {
+        out.push(value.clone())
+        i += 1
+    }
+    Seq { items: out }
+}
+
+/// Empty `Seq<T>` (C# `Enumerable.Empty`); performs no allocation for elements and has no
+/// bounds on `T`.
+pub fn empty<T>() -> Seq<T> {
+    Seq { items: Vec.new() }
+}
