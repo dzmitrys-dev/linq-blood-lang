@@ -1,0 +1,202 @@
+/// Typed SELECT query builder (namespace `linq.sql`).
+namespace linq.sql
+
+/// Set operation kind for compound SELECT queries (C# `Concat`/`Union`/`Intersect`/`Except`
+/// analogues; `ALL` variants preserve duplicates where supported).
+@derive(Copy, Eq, Show)
+pub enum SetOp {
+    /// `UNION`.
+    Union,
+    /// `UNION ALL`.
+    UnionAll,
+    /// `INTERSECT`.
+    Intersect,
+    /// `INTERSECT ALL`.
+    IntersectAll,
+    /// `EXCEPT`.
+    Except,
+    /// `EXCEPT ALL`.
+    ExceptAll
+}
+
+/// Common table expression definition (`WITH <name> AS (<body>)`).
+pub struct Cte {
+    priv name: str,
+    priv body: sql.Query
+}
+
+/// Typed SELECT query builder over `sql.Query` clause fragments (C# `IQueryable` query
+/// composition analogue). Move-chain methods consume `move q`; `to_query`, `build` and `to_sql`
+/// read-borrow `q`, so one builder renders both `.Sqlite` and `.Postgres` without cloning.
+pub struct SelectQ<T> {
+    priv default_projs: sql.Query,
+    priv projs: Vec<sql.Query>,
+    priv from: sql.Query,
+    priv joins: Vec<sql.Query>,
+    priv distinct_flag: bool,
+    priv wheres: Vec<sql.Query>,
+    priv groups: Vec<sql.Query>,
+    priv havings: Vec<sql.Query>,
+    priv orders: Vec<sql.Query>,
+    priv limit_n: Option<u64>,
+    priv offset_n: Option<u64>,
+    priv ctes: Vec<Cte>,
+    priv first_arm: Option<sql.Query>,
+    priv rest: Vec<(SetOp, sql.Query)>,
+    priv prepare_mode: sql.PrepareMode,
+    priv err: Option<sql.Error>
+}
+
+priv fn base_select<T>(move from: sql.Query, move default_projs: sql.Query) -> SelectQ<T> {
+    SelectQ {
+        default_projs,
+        projs: Vec.new<sql.Query>(),
+        from,
+        joins: Vec.new<sql.Query>(),
+        distinct_flag: false,
+        wheres: Vec.new<sql.Query>(),
+        groups: Vec.new<sql.Query>(),
+        havings: Vec.new<sql.Query>(),
+        orders: Vec.new<sql.Query>(),
+        limit_n: Option<u64>.None,
+        offset_n: Option<u64>.None,
+        ctes: Vec.new<Cte>(),
+        first_arm: Option<sql.Query>.None,
+        rest: Vec.new<(SetOp, sql.Query)>(),
+        prepare_mode: sql.PrepareMode.Auto,
+        err: Option<sql.Error>.None
+    }
+}
+
+/// Start a typed SELECT from the derived table `T` using `T.table()` and the default `T.cols()`
+/// projection (C# `From`/`IQueryable` source over `@derive(sql.Table)` metadata).
+pub fn from<T: sql.Table>() -> SelectQ<T> {
+    base_select<T>(T.table(), T.cols())
+}
+
+/// Project a typed column or expression (C# `Select`); the first explicit call replaces the
+/// default `T.cols()` projection and later calls append to it.
+pub fn SelectQ.select<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    out.projs.push(column_query(col))
+    out
+}
+
+/// Add a WHERE predicate (C# `Where`); an empty query is ignored while an errored query is kept
+/// so its deferred `sql.Error` surfaces at `build`/`to_sql`.
+pub fn SelectQ.where<T>(move q: SelectQ<T>, move pred: sql.Query) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    if !pred.is_empty() {
+        out.wheres.push(pred)
+    }
+    out
+}
+
+priv fn render_body<T>(q: SelectQ<T>) -> sql.Query {
+    let b = sql.begin(16u64, 128u64)
+    b.lit("SELECT ")
+    if q.projs.len() > 0u64 {
+        for i in 0u64..q.projs.len() {
+            if i > 0u64 { b.lit(", ") }
+            b.push_query(q.projs[i])
+        }
+    } else {
+        b.push_query(q.default_projs)
+    }
+    b.lit(" FROM ")
+    b.push_query(q.from)
+    for i in 0u64..q.joins.len() {
+        b.lit(" ")
+        b.push_query(q.joins[i])
+    }
+    if q.wheres.len() > 0u64 {
+        let w: sql.Query = sql.where_all(q.wheres)
+        if !w.is_empty() {
+            b.lit(" ")
+            b.push_query(w)
+        }
+    }
+    b.finish()
+}
+
+priv fn push_limit_offset(
+    mut b: sql.QueryBuilder,
+    limit: Option<u64>,
+    offset: Option<u64>,
+    dialect: Option<sql.Dialect>
+) {
+    match limit {
+        Option.Some { value: l } => {
+            b.lit(" LIMIT ")
+            b.push_to_val(l)
+            match offset {
+                Option.Some { value: o } => {
+                    b.lit(" OFFSET ")
+                    b.push_to_val(o)
+                },
+                Option.None => ()
+            }
+        },
+        Option.None => match offset {
+            Option.None => (),
+            Option.Some { value: o } => match dialect {
+                Option.Some { value: d } => match d {
+                    .Sqlite => {
+                        b.lit(" LIMIT -1 OFFSET ")
+                        b.push_to_val(o)
+                    },
+                    .Mysql => {
+                        b.lit(" LIMIT 18446744073709551615 OFFSET ")
+                        b.push_to_val(o)
+                    },
+                    .Postgres | .Duckdb => {
+                        b.lit(" OFFSET ")
+                        b.push_to_val(o)
+                    }
+                },
+                Option.None => {
+                    b.lit(" LIMIT ")
+                    b.push_to_val(9223372036854775807i64)
+                    b.lit(" OFFSET ")
+                    b.push_to_val(o)
+                }
+            }
+        }
+    }
+}
+
+priv fn render_full<T>(q: SelectQ<T>, dialect: Option<sql.Dialect>) -> sql.Query {
+    match q.err {
+        Option.Some { value } => {
+            let eb = sql.begin(0u64, 0u64)
+            eb.record_error(value)
+            return eb.finish().with_prepare(q.prepare_mode)
+        },
+        Option.None => ()
+    }
+    let b = sql.begin(24u64, 160u64)
+    let body: sql.Query = render_body(q)
+    b.push_query(body)
+    push_limit_offset(mut b, q.limit_n, q.offset_n, dialect)
+    b.finish().with_prepare(q.prepare_mode)
+}
+
+/// Render the SELECT builder into a dialect-neutral `sql.Query` (C# `ToQuery` analogue);
+/// read-borrows `q`.
+pub fn SelectQ.to_query<T>(q: SelectQ<T>) -> sql.Query {
+    render_full(q, Option<sql.Dialect>.None)
+}
+
+/// Render the SELECT builder for `dialect` returning SQL text and bound `sql.Val` parameters
+/// (C# `Build` analogue); read-borrows `q` so both `.Sqlite` and `.Postgres` render from one
+/// builder without cloning.
+pub fn SelectQ.build<T>(q: SelectQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error } {
+    render_full(q, Option<sql.Dialect>.Some { value: dialect }).build(dialect)?
+}
+
+/// Render the SELECT builder for `dialect` as SQL text only (C# preview/`ToSql` analogue);
+/// read-borrows `q`.
+pub fn SelectQ.to_sql<T>(q: SelectQ<T>, dialect: sql.Dialect) -> str fails { sql.Error } {
+    let (s, _params) = q.build(dialect)?
+    s
+}

@@ -1,0 +1,90 @@
+/// Typed SQL expression and predicate layer (namespace `linq.sql`).
+namespace linq.sql
+
+/// Comparison operator used by typed predicates (C# comparison operators inside `Where`).
+@derive(Copy, Eq, Show)
+pub enum CompareOp {
+    /// SQL equality `=`.
+    Eq,
+    /// SQL inequality `<>`.
+    Ne,
+    /// SQL less-than `<`.
+    Lt,
+    /// SQL less-than-or-equal `<=`.
+    Le,
+    /// SQL greater-than `>`.
+    Gt,
+    /// SQL greater-than-or-equal `>=`.
+    Ge
+}
+
+/// Typed left-hand side of a predicate: a `sql.Col<T>` or an `Expr<T>` (C# column or expression).
+pub trait ColumnRef<T> {
+    /// Write this reference into a query builder.
+    fn write_column(x: Self, mut b: sql.QueryBuilder) from {}
+}
+
+/// Typed right-hand side of a predicate (C# comparison operand); every value binds as a
+/// `sql.Val` parameter through `write_cmp`/`write_expr` and never enters SQL literal text.
+pub trait Operand<T> {
+    /// Write the operand as a scalar expression (a bound parameter or column/expression SQL).
+    fn write_expr(x: Self, mut b: sql.QueryBuilder) from {}
+    /// Write a comparison operator followed by this operand into the builder.
+    fn write_cmp(x: Self, op: CompareOp, mut b: sql.QueryBuilder) from {}
+}
+
+priv fn write_op(op: CompareOp, mut b: sql.QueryBuilder) {
+    match op {
+        .Eq => b.lit(" = "),
+        .Ne => b.lit(" <> "),
+        .Lt => b.lit(" < "),
+        .Le => b.lit(" <= "),
+        .Gt => b.lit(" > "),
+        .Ge => b.lit(" >= ")
+    }
+}
+
+priv fn prim_expr<T: sql.ToVal>(x: T, mut b: sql.QueryBuilder) {
+    b.push_to_val(x)
+}
+
+priv fn prim_cmp<T: sql.ToVal>(x: T, op: CompareOp, mut b: sql.QueryBuilder) {
+    write_op(op, mut b)
+    b.push_to_val(x)
+}
+
+/// `i64` operands bind as one parameter (tracer subset until the full operand set lands).
+impl Operand<i64> for i64 {
+    fn write_expr(x: i64, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
+    fn write_cmp(x: i64, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
+}
+
+/// `str` operands bind as one text parameter (tracer subset until the full operand set lands).
+impl Operand<str> for str {
+    fn write_expr(x: str, mut b: sql.QueryBuilder) { prim_expr(x, mut b) }
+    fn write_cmp(x: str, op: CompareOp, mut b: sql.QueryBuilder) { prim_cmp(x, op, mut b) }
+}
+
+/// `sql.Col<T>` is a typed column reference (C# column handle) rendered by pkg/sql quoting.
+impl<T> ColumnRef<T> for sql.Col<T> {
+    fn write_column(x: sql.Col<T>, mut b: sql.QueryBuilder) { b.col(x) }
+}
+
+priv fn column_query<T, C: ColumnRef<T>>(col: C) -> sql.Query {
+    let b = sql.begin(1u64, 4u64)
+    col.write_column(mut b)
+    b.finish()
+}
+
+priv fn compare<T, C: ColumnRef<T>, X: Operand<T>>(col: C, x: X, op: CompareOp) -> sql.Query {
+    let b = sql.begin(2u64, 8u64)
+    col.write_column(mut b)
+    x.write_cmp(op, mut b)
+    b.finish()
+}
+
+/// Equality predicate `col = x` (C# `Where` equality predicate); every value is a bound
+/// `sql.Val` parameter rather than SQL text.
+pub fn eq<T, C: ColumnRef<T>, X: Operand<T>>(col: C, x: X) -> sql.Query {
+    compare(col, x, .Eq)
+}
