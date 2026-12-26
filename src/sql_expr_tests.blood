@@ -281,3 +281,155 @@ test "sql predicate injection stays param" {
         .Ok(_) => assert false
     }
 }
+
+test "sql scalar arithmetic" {
+    let (s_val, p_val) = linq.sql.val(5i64).build(.Sqlite)?
+    std.test.assert_eq("val bind sqlite sql", s_val, "?")
+    std.test.assert_eq("val bind sqlite params", p_val, std.slice.to_vec([sql.Val.Int(5i64)]))
+    let (s_val_pg, p_val_pg) = linq.sql.val(5i64).build(.Postgres)?
+    std.test.assert_eq("val bind pg sql", s_val_pg, "$1")
+    std.test.assert_eq("val bind pg params", p_val_pg, std.slice.to_vec([sql.Val.Int(5i64)]))
+
+    let (s_col, p_col) = linq.sql.col(ExprUser.c().age).build(.Sqlite)?
+    std.test.assert_eq("scalar col sql", s_col, "\"age\"")
+    std.test.assert_eq("scalar col params", p_col.len(), 0u64)
+    let (s_col_pg, p_col_pg) = linq.sql.col(ExprUser.c().age).build(.Postgres)?
+    std.test.assert_eq("scalar col pg sql", s_col_pg, "\"age\"")
+    std.test.assert_eq("scalar col pg params", p_col_pg.len(), 0u64)
+
+    let (s_alias, p_alias) = linq.sql.col_as(ExprUser.c().age, "u").build(.Sqlite)?
+    std.test.assert_eq("scalar col_as sql", s_alias, "\"u\".\"age\"")
+    std.test.assert_eq("scalar col_as params", p_alias.len(), 0u64)
+    let (s_alias_pg, _) = linq.sql.col_as(ExprUser.c().age, "u").build(.Postgres)?
+    std.test.assert_eq("scalar col_as pg sql", s_alias_pg, "\"u\".\"age\"")
+
+    let (s_add, p_add) = linq.sql.add(ExprUser.c().age, 1i64).build(.Sqlite)?
+    std.test.assert_eq("add sql", s_add, "(\"age\" + ?)")
+    std.test.assert_eq("add params", p_add, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let (s_add_pg, p_add_pg) = linq.sql.add(ExprUser.c().age, 1i64).build(.Postgres)?
+    std.test.assert_eq("add pg sql", s_add_pg, "(\"age\" + $1)")
+    std.test.assert_eq("add pg params", p_add_pg, std.slice.to_vec([sql.Val.Int(1i64)]))
+
+    let (s_mul, p_mul) = linq.sql.mul(linq.sql.add(ExprUser.c().age, 1i64), 2i64).build(.Sqlite)?
+    std.test.assert_eq("mul nested sql", s_mul, "((\"age\" + ?) * ?)")
+    std.test.assert_eq("mul nested params", p_mul, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(2i64)]))
+    let (s_mul_pg, p_mul_pg) = linq.sql.mul(linq.sql.add(ExprUser.c().age, 1i64), 2i64).build(.Postgres)?
+    std.test.assert_eq("mul nested pg sql", s_mul_pg, "((\"age\" + $1) * $2)")
+    std.test.assert_eq("mul nested pg params", p_mul_pg, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(2i64)]))
+
+    let (s_sub, p_sub) = linq.sql.sub(ExprUser.c().age, ExprOrder.c().id).build(.Sqlite)?
+    std.test.assert_eq("sub col sql", s_sub, "(\"age\" - \"id\")")
+    std.test.assert_eq("sub col params", p_sub.len(), 0u64)
+    let (s_sub_pg, _) = linq.sql.sub(ExprUser.c().age, ExprOrder.c().id).build(.Postgres)?
+    std.test.assert_eq("sub col pg sql", s_sub_pg, "(\"age\" - \"id\")")
+
+    let (s_div, p_div) = linq.sql.div(ExprUser.c().age, 2i64).build(.Sqlite)?
+    std.test.assert_eq("div sql", s_div, "(\"age\" / ?)")
+    std.test.assert_eq("div params", p_div, std.slice.to_vec([sql.Val.Int(2i64)]))
+    let (s_div_pg, p_div_pg) = linq.sql.div(ExprUser.c().age, 2i64).build(.Postgres)?
+    std.test.assert_eq("div pg sql", s_div_pg, "(\"age\" / $1)")
+    std.test.assert_eq("div pg params", p_div_pg, std.slice.to_vec([sql.Val.Int(2i64)]))
+}
+
+test "sql scalar lower upper coalesce" {
+    let (s_lower, p_lower) = linq.sql.lower(ExprUser.c().email).build(.Sqlite)?
+    std.test.assert_eq("lower sql", s_lower, "LOWER(\"email\")")
+    std.test.assert_eq("lower params", p_lower.len(), 0u64)
+    let (s_lower_pg, p_lower_pg) = linq.sql.lower(ExprUser.c().email).build(.Postgres)?
+    std.test.assert_eq("lower pg sql", s_lower_pg, "LOWER(\"email\")")
+    std.test.assert_eq("lower pg params", p_lower_pg.len(), 0u64)
+
+    let (s_upper, p_upper) = linq.sql.upper(ExprUser.c().bio).build(.Sqlite)?
+    std.test.assert_eq("upper sql", s_upper, "UPPER(\"bio\")")
+    std.test.assert_eq("upper params", p_upper.len(), 0u64)
+    let (s_upper_pg, p_upper_pg) = linq.sql.upper(ExprUser.c().bio).build(.Postgres)?
+    std.test.assert_eq("upper pg sql", s_upper_pg, "UPPER(\"bio\")")
+    std.test.assert_eq("upper pg params", p_upper_pg.len(), 0u64)
+
+    let (s_coal, p_coal) = linq.sql.coalesce(ExprUser.c().bio, Option<str>.Some("n/a")).build(.Sqlite)?
+    std.test.assert_eq("coalesce sql", s_coal, "COALESCE(\"bio\", ?)")
+    std.test.assert_eq("coalesce params", p_coal, std.slice.to_vec([sql.Val.Text("n/a")]))
+    let (s_coal_pg, p_coal_pg) = linq.sql.coalesce(ExprUser.c().bio, Option<str>.Some("n/a")).build(.Postgres)?
+    std.test.assert_eq("coalesce pg sql", s_coal_pg, "COALESCE(\"bio\", $1)")
+    std.test.assert_eq("coalesce pg params", p_coal_pg, std.slice.to_vec([sql.Val.Text("n/a")]))
+
+    let (s_eq_lower, p_eq_lower) = linq.sql.eq(linq.sql.lower(ExprUser.c().email), "a@b.c").build(.Sqlite)?
+    std.test.assert_eq("lower eq sql", s_eq_lower, "LOWER(\"email\") = ?")
+    std.test.assert_eq("lower eq params", p_eq_lower, std.slice.to_vec([sql.Val.Text("a@b.c")]))
+    let (s_eq_lower_pg, p_eq_lower_pg) = linq.sql.eq(linq.sql.lower(ExprUser.c().email), "a@b.c").build(.Postgres)?
+    std.test.assert_eq("lower eq pg sql", s_eq_lower_pg, "LOWER(\"email\") = $1")
+    std.test.assert_eq("lower eq pg params", p_eq_lower_pg, std.slice.to_vec([sql.Val.Text("a@b.c")]))
+
+    let e = linq.sql.add(ExprUser.c().age, 1i64)
+    let (s_build_sqlite, p_build_sqlite) = e.build(.Sqlite)?
+    std.test.assert_eq("expr build sqlite sql", s_build_sqlite, "(\"age\" + ?)")
+    std.test.assert_eq("expr build sqlite params", p_build_sqlite, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let (s_build_pg, p_build_pg) = e.build(.Postgres)?
+    std.test.assert_eq("expr build pg sql", s_build_pg, "(\"age\" + $1)")
+    std.test.assert_eq("expr build pg params", p_build_pg, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let s_to_sql = e.to_sql(.Sqlite)?
+    std.test.assert_eq("expr to_sql sqlite", s_to_sql, "(\"age\" + ?)")
+    let s_to_sql_pg = e.to_sql(.Postgres)?
+    std.test.assert_eq("expr to_sql pg", s_to_sql_pg, "(\"age\" + $1)")
+    let q = e.to_query()
+    let (s_q_sqlite, p_q_sqlite) = q.build(.Sqlite)?
+    std.test.assert_eq("expr to_query sqlite sql", s_q_sqlite, "(\"age\" + ?)")
+    std.test.assert_eq("expr to_query sqlite params", p_q_sqlite, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let (s_q_pg, p_q_pg) = q.build(.Postgres)?
+    std.test.assert_eq("expr to_query pg sql", s_q_pg, "(\"age\" + $1)")
+    std.test.assert_eq("expr to_query pg params", p_q_pg, std.slice.to_vec([sql.Val.Int(1i64)]))
+}
+
+test "sql aggregate expressions" {
+    let (s_ca, p_ca) = linq.sql.count_all().build(.Sqlite)?
+    std.test.assert_eq("count_all sql", s_ca, "COUNT(*)")
+    std.test.assert_eq("count_all params", p_ca.len(), 0u64)
+    let (s_ca_pg, p_ca_pg) = linq.sql.count_all().build(.Postgres)?
+    std.test.assert_eq("count_all pg sql", s_ca_pg, "COUNT(*)")
+    std.test.assert_eq("count_all pg params", p_ca_pg.len(), 0u64)
+
+    let (s_cnt, p_cnt) = linq.sql.count(ExprUser.c().bio).build(.Sqlite)?
+    std.test.assert_eq("count col sql", s_cnt, "COUNT(\"bio\")")
+    std.test.assert_eq("count col params", p_cnt.len(), 0u64)
+    let (s_cnt_pg, _) = linq.sql.count(ExprUser.c().bio).build(.Postgres)?
+    std.test.assert_eq("count col pg sql", s_cnt_pg, "COUNT(\"bio\")")
+
+    let (s_sum, p_sum) = linq.sql.sum(ExprUser.c().age).build(.Sqlite)?
+    std.test.assert_eq("sum col sql", s_sum, "SUM(\"age\")")
+    std.test.assert_eq("sum col params", p_sum.len(), 0u64)
+    let (s_sum_pg, _) = linq.sql.sum(ExprUser.c().age).build(.Postgres)?
+    std.test.assert_eq("sum col pg sql", s_sum_pg, "SUM(\"age\")")
+
+    let avg_age: linq.sql.Expr<f64> = linq.sql.avg(ExprUser.c().age)
+    let (s_avg, p_avg) = avg_age.build(.Sqlite)?
+    std.test.assert_eq("avg col sql", s_avg, "AVG(\"age\")")
+    std.test.assert_eq("avg col params", p_avg.len(), 0u64)
+    let (s_avg_pg, p_avg_pg) = avg_age.build(.Postgres)?
+    std.test.assert_eq("avg col pg sql", s_avg_pg, "AVG(\"age\")")
+    std.test.assert_eq("avg col pg params", p_avg_pg.len(), 0u64)
+
+    let (s_min, p_min) = linq.sql.min(ExprUser.c().age).build(.Sqlite)?
+    std.test.assert_eq("min col sql", s_min, "MIN(\"age\")")
+    std.test.assert_eq("min col params", p_min.len(), 0u64)
+    let (s_min_pg, _) = linq.sql.min(ExprUser.c().age).build(.Postgres)?
+    std.test.assert_eq("min col pg sql", s_min_pg, "MIN(\"age\")")
+    let (s_max, p_max) = linq.sql.max(ExprUser.c().age).build(.Sqlite)?
+    std.test.assert_eq("max col sql", s_max, "MAX(\"age\")")
+    std.test.assert_eq("max col params", p_max.len(), 0u64)
+    let (s_max_pg, _) = linq.sql.max(ExprUser.c().age).build(.Postgres)?
+    std.test.assert_eq("max col pg sql", s_max_pg, "MAX(\"age\")")
+
+    let (s_sum_expr, p_sum_expr) = linq.sql.sum(linq.sql.add(ExprUser.c().age, 1i64)).build(.Sqlite)?
+    std.test.assert_eq("sum expr sql", s_sum_expr, "SUM((\"age\" + ?))")
+    std.test.assert_eq("sum expr params", p_sum_expr, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let (s_sum_expr_pg, p_sum_expr_pg) = linq.sql.sum(linq.sql.add(ExprUser.c().age, 1i64)).build(.Postgres)?
+    std.test.assert_eq("sum expr pg sql", s_sum_expr_pg, "SUM((\"age\" + $1))")
+    std.test.assert_eq("sum expr pg params", p_sum_expr_pg, std.slice.to_vec([sql.Val.Int(1i64)]))
+
+    let (s_having, p_having) = linq.sql.gt(linq.sql.sum(ExprUser.c().age), 100i64).build(.Sqlite)?
+    std.test.assert_eq("sum gt sql", s_having, "SUM(\"age\") > ?")
+    std.test.assert_eq("sum gt params", p_having, std.slice.to_vec([sql.Val.Int(100i64)]))
+    let (s_having_pg, p_having_pg) = linq.sql.gt(linq.sql.sum(ExprUser.c().age), 100i64).build(.Postgres)?
+    std.test.assert_eq("sum gt pg sql", s_having_pg, "SUM(\"age\") > $1")
+    std.test.assert_eq("sum gt pg params", p_having_pg, std.slice.to_vec([sql.Val.Int(100i64)]))
+}
