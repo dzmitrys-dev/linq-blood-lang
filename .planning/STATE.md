@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 06
 current_phase_name: SQL Writes, Execution & Transactions
 status: executing
-stopped_at: Phase 05 complete, ready to plan Phase 6
-last_updated: "2026-12-26T23:47:22.130Z"
+stopped_at: Completed 06-01-PLAN.md
+last_updated: "2026-12-26T23:57:10.667Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 05 complete, transitioned to Phase 6
-state_head: 5cfeb116db2e28e721417310c16ddcf333028563
+state_head: b746ca75866936057e2389e5cdc76d4f43e59ce0
 progress:
   total_phases: 7
   completed_phases: 5
   total_plans: 32
-  completed_plans: 26
+  completed_plans: 27
   percent: 71
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 06 (SQL Writes, Execution & Transactions) — READY TO EXECUTE
-Plan: Not started
+Plan: 2 of 6
 Status: Ready to execute
 Last activity: 2026-12-27 — Phase 05 complete, transitioned to Phase 6
 Progress: [███████░░░] 71%
@@ -85,6 +85,7 @@ Progress: [███████░░░] 71%
 | Phase 05 P04 | 3 min (185 s) | 2 tasks | 2 files |
 | Phase 05 P05 | 7 min (469 s) | 2 tasks | 2 files |
 | Phase 05 P06 | 6 min (388 s) | 3 tasks | 6 files |
+| Phase 06 P01 | 4 min (279 s) | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -252,6 +253,13 @@ Recent decisions affecting current work:
 - [Phase 05]: Full Phase 5 gate green: blood check ok; blood test and blood test --release 159 passed failed=0 (119 baseline + 40 SQL tests: sql_expr_tests 12, sql_select_tests 15, sql_extended_tests 7, sql_sqlite_tests 4, sql_consumer_tests 2); blood lint ok: 0 lint findings; blood pkg lock --offline pkg: 9 verified dependencies; package.blood/package.lock/blood-lint.json unchanged from da4a5e0; no fn main in src; anchors exit 0 (D-09, D-10, T-05-28)
 - [Phase 05]: Tasks are type auto without tdd="true" (Task 1 is test-only against the already implemented 05-01..05-05 API; Tasks 2-3 are docs/README+gate), so no TDD RED/GREEN commit sequence applies; commits are one test(05-06) and two docs(05-06) commits
 - [Phase 05]: Shared requirements SQL-01, SQL-02, SQL-03, SQL-04, SQL-05, SQL-10, SQL-13 are declared by sibling Phase 5 plans all with SUMMARYs, so requirements.ready-ids returns all seven ready and 05-06 marks them complete
+- [Phase 06]: InsertQ<T> owns table/columns/row metadata/conflict/returning/prepare/err state and renders only via sql.begin/lit/push_query/push_val/push_ident/record_error plus reused column_query/error_query; deferred first-error-wins errors surface at build/to_query_for/exec (D-01, D-05, SQL-06)
+- [Phase 06]: set/set_many bind every value through sql.ToVal.to_val and push_val; duplicate columns, row-count mismatch, empty set_many, default_values mixing and ToVal failures record deferred sql.Error.Usage first-wins; to_query() is preview without gates/bind-limit (D-01, D-08, T-06-01, T-06-02)
+- [Phase 06]: insert_query_for applies DialectCaps.has_on_conflict/has_returning and max_bind_params (SQLite 32,766 / PostgreSQL 32,767) returning an errored Query preserving PrepareMode; render_insert emits RETURNING <R.columns()> via push_ident unless returning_star() (D-01, D-08, SQL-06, SQL-14, T-06-03, T-06-04)
+- [Phase 06]: exec/returning_one/returning_opt/returning_all fail deferred q.err before Db.dialect(), then execute to_query_for(Db.dialect()) through sql.Query runners; callers use binding annotations because Blood 0.0.24 requires all type args on generic-receiver methods (D-01, D-05, SQL-06, SQL-11)
+- [Phase 06]: TDD RED evidence recorded semantically for both 06-01 tasks: Blood 0.0.24 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02/03/04/05 precedent
+- [Phase 06]: Tracer feedback gate (auto mode active: workflow.auto_advance true) re-ran the Task 1 verify green (166 passed dev/release, lint 0) and logged tracer verified end-to-end before expanding to Task 2
+- [Phase 06]: Shared requirement IDs SQL-06, SQL-11, SQL-12, SQL-14 (also declared by sibling Phase 6 plans 06-02..06-06) stayed blocked by the ready-ids gate; none marked complete here
 
 ### Pending Todos
 
@@ -270,6 +278,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T22:22:41.419Z
-Stopped at: Phase 05 complete, ready to plan Phase 6
+Last session: 2026-12-26T23:56:05.170Z
+Stopped at: Completed 06-01-PLAN.md
 Resume file: None
