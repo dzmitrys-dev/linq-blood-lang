@@ -183,3 +183,151 @@ test "sql write insert prepare mode" {
     let r_bad: Result<(str, Vec<sql.Val>), sql.Error> = try qbad.build(.Sqlite)
     assert r_bad.is_err()
 }
+
+test "sql write insert multi row" {
+    let q1 = linq.sql.insert<WUser>()
+        .set_many(WUser.c().id, [1i64, 2i64])
+        .set_many(WUser.c().email, ["a", "b"])
+    let (s1, p1) = q1.build(.Sqlite)?
+    std.test.assert_eq(
+        "insert multi row sqlite sql",
+        s1,
+        "INSERT INTO \"wusers\" (\"id\", \"email\") VALUES (?, ?), (?, ?)"
+    )
+    std.test.assert_eq(
+        "insert multi row sqlite params",
+        p1,
+        std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Text("a"), sql.Val.Int(2i64), sql.Val.Text("b")])
+    )
+    let (s1p, p1p) = q1.build(.Postgres)?
+    std.test.assert_eq(
+        "insert multi row pg sql",
+        s1p,
+        "INSERT INTO \"wusers\" (\"id\", \"email\") VALUES ($1, $2), ($3, $4)"
+    )
+    std.test.assert_eq(
+        "insert multi row pg params",
+        p1p,
+        std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Text("a"), sql.Val.Int(2i64), sql.Val.Text("b")])
+    )
+    std.test.assert_eq("insert multi row to_sql parity", q1.to_sql(.Sqlite)?, s1)
+
+    let q2 = linq.sql.insert<WUser>()
+        .set_many(WUser.c().id, [1i64, 2i64])
+        .set_many(WUser.c().email, ["a", "b"])
+        .set_many(WUser.c().bio, [Option<str>.Some("c"), Option<str>.None])
+    let (s2, p2) = q2.build(.Sqlite)?
+    std.test.assert_eq(
+        "insert multi option sqlite sql",
+        s2,
+        "INSERT INTO \"wusers\" (\"id\", \"email\", \"bio\") VALUES (?, ?, ?), (?, ?, ?)"
+    )
+    std.test.assert_eq(
+        "insert multi option sqlite params",
+        p2,
+        std.slice.to_vec([
+            sql.Val.Int(1i64), sql.Val.Text("a"), sql.Val.Text("c"),
+            sql.Val.Int(2i64), sql.Val.Text("b"), sql.Val.Null
+        ])
+    )
+}
+
+test "sql write insert errors" {
+    let q_dup = linq.sql.insert<WUser>()
+        .set(WUser.c().id, 1i64)
+        .set(WUser.c().id, 2i64)
+    assert !q_dup.to_query().is_ok()
+    let r_dup: Result<(str, Vec<sql.Val>), sql.Error> = try q_dup.build(.Sqlite)
+    match move r_dup {
+        Result.Err { error } => std.test.assert_eq("insert duplicate set err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_dup_many = linq.sql.insert<WUser>()
+        .set_many(WUser.c().id, [1i64, 2i64])
+        .set_many(WUser.c().id, [3i64, 4i64])
+    assert !q_dup_many.to_query().is_ok()
+    let r_dup_many: Result<(str, Vec<sql.Val>), sql.Error> = try q_dup_many.build(.Sqlite)
+    match move r_dup_many {
+        Result.Err { error } => std.test.assert_eq("insert duplicate set_many err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_mis = linq.sql.insert<WUser>()
+        .set_many(WUser.c().id, [1i64, 2i64])
+        .set(WUser.c().email, "a")
+    assert !q_mis.to_query().is_ok()
+    let r_mis: Result<(str, Vec<sql.Val>), sql.Error> = try q_mis.build(.Sqlite)
+    match move r_mis {
+        Result.Err { error } => std.test.assert_eq("insert row count mismatch err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let empty: [i64] = []
+    let q_empty = linq.sql.insert<WUser>().set_many(WUser.c().id, empty)
+    assert !q_empty.to_query().is_ok()
+    let r_empty: Result<(str, Vec<sql.Val>), sql.Error> = try q_empty.build(.Sqlite)
+    match move r_empty {
+        Result.Err { error } => std.test.assert_eq("insert empty set_many err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_none = linq.sql.insert<WUser>()
+    assert !q_none.to_query().is_ok()
+    let r_none: Result<(str, Vec<sql.Val>), sql.Error> = try q_none.build(.Sqlite)
+    match move r_none {
+        Result.Err { error } => std.test.assert_eq("insert no columns err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_mix = linq.sql.insert<WUser>().default_values().set(WUser.c().id, 1i64)
+    assert !q_mix.to_query().is_ok()
+    let r_mix: Result<(str, Vec<sql.Val>), sql.Error> = try q_mix.build(.Sqlite)
+    match move r_mix {
+        Result.Err { error } => std.test.assert_eq("insert default set mix err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_u64 = linq.sql.insert<WCount>().set(WCount.c().n, std.u64.MAX)
+    assert !q_u64.to_query().is_ok()
+    let r_u64: Result<(str, Vec<sql.Val>), sql.Error> = try q_u64.build(.Sqlite)
+    match move r_u64 {
+        Result.Err { error } => std.test.assert_eq("insert u64 overflow err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_defaults_ok = linq.sql.insert<WDefault>().default_values()
+    let r_defaults_ok: Result<(str, Vec<sql.Val>), sql.Error> = try q_defaults_ok.build(.Sqlite)
+    assert r_defaults_ok.is_ok()
+}
+
+test "sql write insert bind limit" {
+    let many: Vec<i64> = Vec.with_capacity<i64>(32767u64)
+    for i in 0u64..32767u64 {
+        many.push(i.to_i64())
+    }
+    let view: [i64] = many.view_of()
+
+    let at_limit = linq.sql.insert<WUser>().set_many(WUser.c().id, view[0..32766u64])
+    let r_limit: Result<(str, Vec<sql.Val>), sql.Error> = try at_limit.build(.Sqlite)
+    assert r_limit.is_ok()
+
+    let over = linq.sql.insert<WUser>().set_many(WUser.c().id, view)
+    assert !over.to_query_for(.Sqlite).is_ok()
+    let r_over_sqlite: Result<(str, Vec<sql.Val>), sql.Error> = try over.build(.Sqlite)
+    match move r_over_sqlite {
+        Result.Err { error } => std.test.assert_eq("insert bind limit sqlite err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+    let r_over_sql: Result<str, sql.Error> = try over.to_sql(.Sqlite)
+    match move r_over_sql {
+        Result.Err { error } => std.test.assert_eq("insert bind limit to_sql err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+    let (sp, pp) = over.build(.Postgres)?
+    std.test.assert_eq("insert bind limit pg params", pp.len(), 32767u64)
+    assert sp.len() > 0u64
+    assert over.to_query_for(.Postgres).is_ok()
+    let pg_sql: str = over.to_sql(.Postgres)?
+    assert pg_sql.len() > 0u64
+}
