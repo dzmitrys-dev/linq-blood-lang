@@ -2,9 +2,9 @@
 
 LINQ-style query library for Blood 0.0.24: one idiomatic, typed interface for data,
 with a feature-complete eager `Seq<T>` pipeline over native Blood collections, a lazy
-`std.Iter` core, a method-chain query DSL, and a later-phase typed SQL builder.
+`std.Iter` core, a method-chain query DSL, and the Form S typed SQL builder.
 
-> **Status: pre-alpha (Phase 4).** Form E (the eager `Seq<T>` core) is feature-complete:
+> **Status: pre-alpha (Phase 5).** Form E (the eager `Seq<T>` core) is feature-complete:
 > ordering (`order_by` / `order_by_descending` / `then_by` / `then_by_descending` and the
 > `Ordered<T>` builder), `group_by`, joins (`join` / `group_join`), set operations
 > (`distinct*` / `union*` / `intersect*` / `except*`), partitioning and generation
@@ -22,7 +22,12 @@ with a feature-complete eager `Seq<T>` pipeline over native Blood collections, a
 > `then_by_descending`, and terminals `to_vec` / `count` / `count_where` / `any` /
 > `any_where` / `all_where` / `first` / `first_opt` / `first_or_default` / `each` /
 > `aggregate`. Form Q evaluates eagerly immediately with no deferred plan and delegates
-> to the shared eager core. The SQL builder `linq.sql` remains a later roadmap phase.
+> to the shared eager core. Form S (the typed SQL builder) is now in place: `linq.sql`
+> provides the typed `@derive(sql.Table)` / `sql.Col<T>` model, typed predicates, the
+> SELECT builder with joins, grouping and aggregates, and extended SQL (CTEs,
+> subqueries, set operations, scalar expressions), rendering dialect-aware SQL for
+> SQLite and PostgreSQL with bound parameters entirely without a database. Writes,
+> execution and transactions arrive in Phase 6.
 
 ## Install
 
@@ -176,18 +181,64 @@ single-use wrappers. `let_` is the canonical name (there is no `with` alias), an
 `all_where` is the predicate terminal (there is no predicate-less `all`). See
 [docs/contract.md](docs/contract.md) for the Form Q semantic contract.
 
+Form S (Phase 5) — typed SQL builder build path over `pkg/sql`:
+
+```blood
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "users")
+pub struct User {
+    pub id: i64,
+    pub email: str,
+    pub bio: Option<str>,
+    pub age: i64
+}
+
+let q = linq.sql.from<User>()
+    .select(User.c().id)
+    .select_as(User.c().email, "email")
+    .where(linq.sql.eq(User.c().bio, Option<str>.None))
+    .order_by(linq.sql.desc(User.c().id))
+    .limit(10)
+
+let (sqlite_sql, params) = q.build(.Sqlite)?
+// SELECT "id", "email" AS "email" FROM "users" WHERE "bio" IS NULL ORDER BY "id" DESC NULLS LAST LIMIT ?
+
+let (pg_sql, pg_params) = q.build(.Postgres)?
+// SELECT "id", "email" AS "email" FROM "users" WHERE "bio" IS NULL ORDER BY "id" DESC NULLS LAST LIMIT $1
+```
+
+Every value is a bound `sql.Val` parameter and no database is required to build
+SQL. `join` is the canonical inner join (`INNER JOIN`) with no second inner-join
+alias; `count()` projects `COUNT(*) AS "count"`; nullable columns use strict
+`Option` operands (`eq(col, None)` -> `IS NULL`, `ne(col, None)` -> `IS NOT
+NULL`); empty `in_list` renders `1 = 0` and empty `not_in_list` renders `1 = 1`;
+identifiers are validated and quoted through `pkg/sql`, and `LIKE` patterns are
+not escaped (SQLite and PostgreSQL `LIKE` case sensitivity differs). Builds
+enforce the dialect bind limit (`32,766` SQLite / `32,767` PostgreSQL) and
+`to_query_for(dialect)` renders the dialect-native `sql.Query` for Phase 6
+execution. See [docs/sql-builder.md](docs/sql-builder.md) for the full Form S
+guide.
+
 ## Documentation
 
+- [docs/sql-builder.md](docs/sql-builder.md) — Form S typed SQL builder guide:
+  typed model/identifiers, predicates and Option/3VL, SELECT builder, joins,
+  grouping and aggregates, extended SQL (CTEs, subqueries, set operations,
+  scalar expressions), rendering/safety/bind limits/caching, pkg/sql
+  boundaries, dialect differences, worked examples and limitations.
 - [docs/contract.md](docs/contract.md) — semantic contract: Form E ownership/move
   rules, empty sequences, ties/ordering/NaN, errors, overflow/numeric policy, untrusted
   keys, borrowed-slice layer, the Form L lazy one-shot cursor, streaming vs buffering,
-  policy callbacks and Result-item core, and the Form Q query DSL contract (immediate
+  policy callbacks and Result-item core, the Form Q query DSL contract (immediate
   evaluation, delegation, clauses, continuations, ordering metadata drop, terminals,
-  limitations).
+  limitations), and the Form S typed SQL builder contract (deferred errors,
+  Option/3VL, SQL vs in-memory divergence, join/group/set-op rules, rendering
+  invariants and bind limit, to_query/to_query_for execution contract, caching,
+  pkg/sql boundaries).
 - [docs/operators.md](docs/operators.md) — canonical operator vocabulary (Phase 2 eager
-  surface, Phase 3 Form L `linq.iter` surface and Phase 4 Form Q `linq.query`
-  vocabulary), naming rules, C# System.Linq mapping tables (Form E, Form L and Form Q)
-  and explicit omissions.
+  surface, Phase 3 Form L `linq.iter` surface, Phase 4 Form Q `linq.query` vocabulary
+  and Phase 5 Form S `linq.sql` vocabulary), naming rules, C# System.Linq mapping
+  tables (Form E, Form L, Form Q and Form S) and explicit omissions.
 
 ## Roadmap
 
@@ -201,12 +252,18 @@ single-use wrappers. `let_` is the canonical name (there is no `with` alias), an
 - **Phase 4 (done):** method-chain query DSL (`linq.query`) — `Query<T>` and
   `OrderedQuery<T>`, entries `linq.query.from` / `from_*`, the full Form Q clause and
   terminal vocabulary with eager parity to `Seq<T>`.
-- **Phases 5–6:** typed SQL builder and execution over `pkg/sql` (`linq.sql`), SQLite and
-  PostgreSQL.
+- **Phase 5 (done):** typed SQL builder (`linq.sql`) — typed `@derive(sql.Table)` /
+  `sql.Col<T>` model, typed predicates with Option/3VL safety, SELECT builder with
+  joins/grouping/aggregates, extended SQL (CTEs, subqueries, set operations, scalar
+  expressions) and dialect-aware SQLite/PostgreSQL rendering with bound parameters,
+  entirely without a database.
+- **Phase 6:** SQL writes, execution and transactions over `pkg/sql` (SQLite and
+  PostgreSQL).
 - **Phase 7:** benchmarks, docs, examples and publish readiness.
 
-Only the SQL (`linq.sql`) form remains a later phase; see
-[docs/operators.md](docs/operators.md) for the explicit omissions.
+SQL writes, execution and transactions (Phase 6) and quality/publish readiness
+(Phase 7) remain; see [docs/operators.md](docs/operators.md) for the explicit
+omissions.
 
 ## License
 
