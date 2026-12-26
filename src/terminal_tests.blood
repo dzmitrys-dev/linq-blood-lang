@@ -30,3 +30,53 @@ test "count and count_where" {
     std.test.assert_eq("count_where", from_vec(sorted_u64([1, 2, 3])).count_where { x => x > 1 }, 2)
     std.test.assert_eq("count_where empty", from_vec(sorted_u64([])).count_where { x => x > 1 }, 0)
 }
+
+test "first and first_opt" {
+    std.test.assert_eq("first", from_vec(sorted_u64([9, 8])).first()?, 9)
+    std.test.assert_eq("first str", from_vec(char_texts(["a", "bb"])).first()?, "a")
+    std.test.assert_eq("first_opt some", from_vec(sorted_u64([9, 8])).first_opt(), Option<u64>.Some(9))
+    std.test.assert_eq("first_opt none", from_vec(sorted_u64([])).first_opt(), Option<u64>.None)
+    let empty: Seq<u64> = from_vec(sorted_u64([]))
+    let r = try empty.first()
+    assert r.is_err()
+}
+
+test "first_or_default" {
+    std.test.assert_eq("empty u64", from_vec(sorted_u64([])).first_or_default(), 0)
+    std.test.assert_eq("non-empty", from_vec(sorted_u64([7, 8])).first_or_default(), 7)
+    let empty_entries: Vec<Entry> = []
+    let e = from_vec(move empty_entries).first_or_default()
+    std.test.assert_eq("entry id", e.id, 0)
+    std.test.assert_eq("entry score", e.score, 0)
+}
+
+test "last and last_opt" {
+    std.test.assert_eq("last", from_vec(sorted_u64([9, 8])).last()?, 8)
+    std.test.assert_eq("last_opt some", from_vec(sorted_u64([9, 8])).last_opt(), Option<u64>.Some(8))
+    std.test.assert_eq("last_opt none", from_vec(sorted_u64([])).last_opt(), Option<u64>.None)
+    let empty: Seq<u64> = from_vec(sorted_u64([]))
+    let r = try empty.last()
+    assert r.is_err()
+}
+
+test "find find_map position" {
+    std.test.assert_eq("find match", from_vec(sorted_u64([1, 4, 5])).find { x => x > 4 }, Option<u64>.Some(5))
+    std.test.assert_eq("find none", from_vec(sorted_u64([1, 4, 5])).find { x => x > 9 }, Option<u64>.None)
+    std.test.assert_eq("find empty", from_vec(sorted_u64([])).find { x => x > 0 }, Option<u64>.None)
+    let doubled = from_vec(sorted_u64([1, 4, 5])).find_map { move x =>
+        if x > 4 { .Some(x * 2) } else { .None }
+    }
+    std.test.assert_eq("find_map skips none", doubled, Option<u64>.Some(10))
+    let no_map = from_vec(sorted_u64([1, 4, 5])).find_map { move x =>
+        if x > 9 { .Some(x) } else { .None }
+    }
+    std.test.assert_eq("find_map none", no_map, Option<u64>.None)
+    let empty_map = from_vec(sorted_u64([])).find_map { move x =>
+        if x > 0 { .Some(x) } else { .None }
+    }
+    std.test.assert_eq("find_map empty", empty_map, Option<u64>.None)
+    std.test.assert_eq("position match", from_vec(sorted_u64([1, 4, 5])).position { x => x > 1 }, Option<u64>.Some(1))
+    std.test.assert_eq("position zero", from_vec(sorted_u64([1, 4, 5])).position { x => x > 0 }, Option<u64>.Some(0))
+    std.test.assert_eq("position none", from_vec(sorted_u64([1, 4, 5])).position { x => x > 9 }, Option<u64>.None)
+    std.test.assert_eq("position empty", from_vec(sorted_u64([])).position { x => x > 0 }, Option<u64>.None)
+}
