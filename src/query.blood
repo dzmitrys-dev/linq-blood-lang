@@ -9,6 +9,16 @@ pub struct Query<T> {
     priv seq: linq.Seq<T>
 }
 
+/// Opaque move-only ordered query wrapper over a `linq.Ordered<T>` builder (C#
+/// `IOrderedEnumerable<T>` analogue) carrying tie-group metadata; no accessor, no
+/// `@derive(Copy)` and no stored closures. Created by `Query.order_by` /
+/// `Query.order_by_descending`; ordering clauses (`then_by*`/`order_by*`) return
+/// `OrderedQuery<T>`, while every non-ordering clause delegates to `Ordered` and returns
+/// `Query<T>` (or `Map` for `group_by`) with tie metadata dropped.
+pub struct OrderedQuery<T> {
+    priv ordered: linq.Ordered<T>
+}
+
 /// Wrap an owned eager `linq.Seq<T>` in a `Query<T>` (C# `AsQueryable` analogue; Form Q
 /// entry). Evaluates immediately over the eager `Seq<T>` core.
 pub fn from<T>(move s: linq.Seq<T>) -> Query<T> {
@@ -134,6 +144,49 @@ pub fn Query.let_<T, U>(move q: Query<T>, f: T -> U) -> Query<(T, U)> {
     }) }
 }
 
+/// Materialize first-appearance groups as `Map<K, Vec<T>>` (C# `GroupBy`); delegates
+/// immediately to the eager `Seq.group_by` (first-appearance key order, encounter-order
+/// buckets, NaN keys follow the `std.Map` limitation).
+pub fn Query.group_by<T, K: std.Eq + std.Hash>(move q: Query<T>, key: T -> K) -> Map<K, Vec<T>> {
+    q.seq.group_by(key)
+}
+
+/// Group by a borrowing key selector and apply an inline continuation over the grouped
+/// entries (C# query `group ... by ... into g` analogue): builds a
+/// `Query<(K, Vec<T>)>` from the grouped entries and invokes `f` immediately, returning
+/// the continuation's `Query<U>`. The continuation stays infallible; capturing inline
+/// closures are allowed because nothing is stored. Form C is the single canonical shape.
+pub fn Query.group_by_into<T, K: std.Eq + std.Hash, U>(
+    move q: Query<T>,
+    key: T -> K,
+    f: (move Query<(K, Vec<T>)>) -> Query<U>,
+) -> Query<U> {
+    let entries = q.seq.group_by(key).into_entries()
+    f(Query { seq: linq.from_vec(move entries) })
+}
+
+/// Apply an inline continuation to the query immediately (C# query `into` continuation
+/// analogue) and return the continuation's `Query<U>` unchanged; infallible and
+/// immediate, capturing inline closures are allowed because the closure is invoked at
+/// call time and never stored; there is no fallible continuation variant.
+pub fn Query.into<T, U>(move q: Query<T>, f: (move Query<T>) -> Query<U>) -> Query<U> {
+    f(q)
+}
+
+/// Stable ordering by a borrowing key selector (C# `OrderBy`); delegates immediately to
+/// `Seq.order_by` and returns an `OrderedQuery<T>` carrying tie-group metadata for
+/// `then_by*` refinement; NaN sorts last ascending per `std.Ord`.
+pub fn Query.order_by<T, K: std.Ord>(move q: Query<T>, key: T -> K) -> OrderedQuery<T> {
+    OrderedQuery { ordered: q.seq.order_by(key) }
+}
+
+/// Stable descending ordering by a borrowing key selector (C# `OrderByDescending`);
+/// delegates immediately to `Seq.order_by_descending` and returns `OrderedQuery<T>`
+/// carrying tie-group metadata; NaN sorts first descending per `std.Ord`.
+pub fn Query.order_by_descending<T, K: std.Ord>(move q: Query<T>, key: T -> K) -> OrderedQuery<T> {
+    OrderedQuery { ordered: q.seq.order_by_descending(key) }
+}
+
 /// Materialize query elements into an owned `Vec<T>` (C# `ToList`); delegates immediately to
 /// `Seq.to_vec`.
 pub fn Query.to_vec<T>(move q: Query<T>) -> Vec<T> {
@@ -201,4 +254,176 @@ pub fn Query.each<T>(move q: Query<T>, f: (move T) -> () fails E) fails E {
 /// fail (`fails E`) and the first failure propagates via `?`.
 pub fn Query.aggregate<T, A>(move q: Query<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
     q.seq.aggregate(move init, f)?
+}
+
+/// Refine only the tie groups of an ordered query by a second borrowing key selector
+/// (C# `ThenBy`); elements keep the order established by previous keys and are stably
+/// re-sorted inside each tie group; delegates to `Ordered.then_by` and returns a new
+/// `OrderedQuery<T>` with refreshed tie-group metadata.
+pub fn OrderedQuery.then_by<T, K: std.Ord>(move o: OrderedQuery<T>, key: T -> K) -> OrderedQuery<T> {
+    OrderedQuery { ordered: o.ordered.then_by(key) }
+}
+
+/// Refine only the tie groups of an ordered query by a second descending borrowing key
+/// selector (C# `ThenByDescending`); delegates to `Ordered.then_by_descending` and
+/// returns a new `OrderedQuery<T>` with refreshed tie-group metadata.
+pub fn OrderedQuery.then_by_descending<T, K: std.Ord>(move o: OrderedQuery<T>, key: T -> K) -> OrderedQuery<T> {
+    OrderedQuery { ordered: o.ordered.then_by_descending(key) }
+}
+
+/// Re-sort the ordered query by a new borrowing key selector (C# `OrderBy` applied to an
+/// ordered sequence), discarding previous tie-group metadata; delegates to
+/// `Ordered.order_by` and returns a new `OrderedQuery<T>` with fresh tie groups.
+pub fn OrderedQuery.order_by<T, K: std.Ord>(move o: OrderedQuery<T>, key: T -> K) -> OrderedQuery<T> {
+    OrderedQuery { ordered: o.ordered.order_by(key) }
+}
+
+/// Re-sort the ordered query by a new descending borrowing key selector (C#
+/// `OrderByDescending` applied to an ordered sequence), discarding previous tie-group
+/// metadata; delegates to `Ordered.order_by_descending` and returns a new
+/// `OrderedQuery<T>` with fresh tie groups.
+pub fn OrderedQuery.order_by_descending<T, K: std.Ord>(move o: OrderedQuery<T>, key: T -> K) -> OrderedQuery<T> {
+    OrderedQuery { ordered: o.ordered.order_by_descending(key) }
+}
+
+/// Keep only elements satisfying the read-borrow predicate, preserving the current order
+/// (C# `Where`); delegates to `Ordered.where`, drops tie-group metadata and returns
+/// `Query<T>`; the predicate may fail (`fails E`) and the first failure propagates via `?`.
+pub fn OrderedQuery.where<T>(move o: OrderedQuery<T>, keep: T -> bool fails E) -> Query<T> fails E {
+    Query { seq: o.ordered.where(keep)? }
+}
+
+/// Project each element with a consuming callback, preserving order (C# `Select`);
+/// delegates to `Ordered.select`, drops tie-group metadata and returns `Query<U>`; the
+/// callback may fail (`fails E`) and the first failure propagates via `?`.
+pub fn OrderedQuery.select<T, U>(move o: OrderedQuery<T>, f: (move T) -> U fails E) -> Query<U> fails E {
+    Query { seq: o.ordered.select(f)? }
+}
+
+/// Flatten each projected `Vec<U>` in order (C# `SelectMany`); delegates to
+/// `Ordered.select_many`, drops tie-group metadata and returns `Query<U>`.
+pub fn OrderedQuery.select_many<T, U>(move o: OrderedQuery<T>, f: (move T) -> Vec<U>) -> Query<U> {
+    Query { seq: o.ordered.select_many(f) }
+}
+
+/// Inner join by key with a query inner source, preserving the current order (C#
+/// `Join`); delegates to `Ordered.join`, drops tie-group metadata and returns `Query<R>`.
+pub fn OrderedQuery.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>(
+    move o: OrderedQuery<T>,
+    move inner: Query<I>,
+    outer_key: T -> K,
+    inner_key: I -> K,
+    result: (move T, move I) -> R,
+) -> Query<R> {
+    Query { seq: o.ordered.join(inner.seq, outer_key, inner_key, result) }
+}
+
+/// Group join by key with a query inner source, emitting one bucket per outer element in
+/// the current order (C# `GroupJoin`); delegates to `Ordered.group_join`, drops
+/// tie-group metadata and returns `Query<R>`.
+pub fn OrderedQuery.group_join<T, I: std.Clone, K: std.Eq + std.Hash, R>(
+    move o: OrderedQuery<T>,
+    move inner: Query<I>,
+    outer_key: T -> K,
+    inner_key: I -> K,
+    result: (move T, move Vec<I>) -> R,
+) -> Query<R> {
+    Query { seq: o.ordered.group_join(inner.seq, outer_key, inner_key, result) }
+}
+
+/// Keep the first occurrence of each element preserving the current order (C#
+/// `Distinct`); delegates to `Ordered.distinct`, drops tie-group metadata and returns
+/// `Query<T>`.
+pub fn OrderedQuery.distinct<T: std.Eq + std.Hash>(move o: OrderedQuery<T>) -> Query<T> {
+    Query { seq: o.ordered.distinct() }
+}
+
+/// Keep the first occurrence per key preserving the current order (C# `DistinctBy`);
+/// delegates to `Ordered.distinct_by`, drops tie-group metadata and returns `Query<T>`.
+pub fn OrderedQuery.distinct_by<T, K: std.Eq + std.Hash>(move o: OrderedQuery<T>, key: T -> K) -> Query<T> {
+    Query { seq: o.ordered.distinct_by(key) }
+}
+
+/// Preserve each element alongside a computed intermediate value (C# query `let`
+/// analogue): returns a `Query<(T, U)>` tuple projection with tie-group metadata dropped;
+/// delegates to `Ordered.select` with an infallible inline closure (no `T: Clone` bound).
+pub fn OrderedQuery.let_<T, U>(move o: OrderedQuery<T>, f: T -> U) -> Query<(T, U)> {
+    Query { seq: o.ordered.select({ move x =>
+        let u = f(x)
+        (x, u)
+    }) }
+}
+
+/// Materialize first-appearance groups as `Map<K, Vec<T>>` (C# `GroupBy`) over the
+/// current order; delegates to `Ordered.group_by` and drops tie-group metadata.
+pub fn OrderedQuery.group_by<T, K: std.Eq + std.Hash>(move o: OrderedQuery<T>, key: T -> K) -> Map<K, Vec<T>> {
+    o.ordered.group_by(key)
+}
+
+/// Materialize ordered query elements into an owned `Vec<T>` (C# `ToList`); delegates
+/// immediately to `Ordered.to_vec` in the current order.
+pub fn OrderedQuery.to_vec<T>(move o: OrderedQuery<T>) -> Vec<T> {
+    o.ordered.to_vec()
+}
+
+/// Number of elements as `u64` (C# `Count()`); delegates immediately to `Ordered.count`.
+pub fn OrderedQuery.count<T>(move o: OrderedQuery<T>) -> u64 {
+    o.ordered.count()
+}
+
+/// Number of elements satisfying the predicate as `u64` (C# `Count(predicate)`); delegates
+/// immediately to `Ordered.count_where`.
+pub fn OrderedQuery.count_where<T>(move o: OrderedQuery<T>, keep: T -> bool) -> u64 {
+    o.ordered.count_where(keep)
+}
+
+/// True when the ordered query has at least one element (C# `Any()`); delegates
+/// immediately to `Ordered.any`.
+pub fn OrderedQuery.any<T>(move o: OrderedQuery<T>) -> bool {
+    o.ordered.any()
+}
+
+/// True when any element satisfies the predicate (C# `Any(predicate)`); delegates
+/// immediately to `Ordered.any_where` and short-circuits at the first match.
+pub fn OrderedQuery.any_where<T>(move o: OrderedQuery<T>, keep: T -> bool) -> bool {
+    o.ordered.any_where(keep)
+}
+
+/// True when every element satisfies the predicate (C# `All(predicate)`); delegates
+/// immediately to `Ordered.all_where`, short-circuits at the first mismatch and is
+/// vacuously `true` on an empty ordered query.
+pub fn OrderedQuery.all_where<T>(move o: OrderedQuery<T>, keep: T -> bool) -> bool {
+    o.ordered.all_where(keep)
+}
+
+/// First element in the current order (C# `First()`); delegates immediately to
+/// `Ordered.first` and fails `std.NotFound` on an empty ordered query.
+pub fn OrderedQuery.first<T>(move o: OrderedQuery<T>) -> T fails { std.NotFound } {
+    o.ordered.first()?
+}
+
+/// First element as `.Some`, or `.None` on an empty ordered query (C# `FirstOrDefault`
+/// analogue); delegates immediately to `Ordered.first_opt`.
+pub fn OrderedQuery.first_opt<T>(move o: OrderedQuery<T>) -> Option<T> {
+    o.ordered.first_opt()
+}
+
+/// First element or `T.default()` on an empty ordered query (C# `FirstOrDefault`);
+/// delegates immediately to `Ordered.first_or_default` and requires `T: std.Default`.
+pub fn OrderedQuery.first_or_default<T: std.Default>(move o: OrderedQuery<T>) -> T {
+    o.ordered.first_or_default()
+}
+
+/// Visit every element in the current order (C# `ForEach`); delegates immediately to
+/// `Ordered.each`, performs zero calls on an empty ordered query, and the callback may
+/// fail (`fails E`) with the first failure propagating via `?`.
+pub fn OrderedQuery.each<T>(move o: OrderedQuery<T>, f: (move T) -> () fails E) fails E {
+    o.ordered.each(f)?
+}
+
+/// Left fold in the current order starting from `init` (C# `Aggregate`); delegates
+/// immediately to `Ordered.aggregate`, returns `init` on an empty ordered query, and the
+/// callback may fail (`fails E`) with the first failure propagating via `?`.
+pub fn OrderedQuery.aggregate<T, A>(move o: OrderedQuery<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
+    o.ordered.aggregate(move init, f)?
 }

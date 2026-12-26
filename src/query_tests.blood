@@ -422,7 +422,7 @@ test "query distinct and let parity" {
     std.test.assert_eq("query let non-copy str", lens, std.slice.to_vec([2u64, 3]))
 }
 
-@derive(Copy, Eq, Show, std.Default)
+@derive(Copy, Eq, Hash, Show, std.Default)
 priv struct QOrd {
     pub id: u64,
     pub a: u64,
