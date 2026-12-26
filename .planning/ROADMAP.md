@@ -56,7 +56,13 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. `distinct`/`distinct_by`, `union`/`union_by`, `intersect`/`intersect_by`, and `except`/`except_by` keep first-occurrence order without duplicates; `contains`/`sequence_equal`, `single`/`single_opt` (typed error for 0 or more than 1 match), `element_at`/`element_at_opt`, and `take_while`/`skip_while` behave per contract.
   4. `linq.Num` is implemented for `u8..u64`, `i8..i64`, `f32`, and `f64`; `sum` uses `checked_add` and fails `std.Overflow`; `average` returns `f64`; `range(start, count)` uses C# count semantics (not end), and `repeat(value, count)`/`empty<T>()` generate sequences.
   5. Fallible eager callbacks (`fails E`) propagate via `?` for `select`/`where`/`aggregate`/`each` plus `collect_result`; free functions over `[T]` and a scalar-only extension trait (e.g. `count_where`) work without colliding with `std` inherent names.
-**Plans**: TBD
+**Plans**: 6 plans
+- [ ] `02-01-PLAN.md` — Access terminals and typed error (`element_at*`, `single*`, `contains`, `sequence_equal`, `Error.MultipleMatches`) + tracer
+- [ ] `02-02-PLAN.md` — Grouping, joins and set operations (`group_by`, `join`, `group_join`, `distinct*`/`union*`/`intersect*`/`except*`, `to_lookup` re-verify)
+- [ ] `02-03-PLAN.md` — Numeric abstraction, generation and combining operators (`linq.Num`, `sum`, `average`, `range`, `repeat`, `empty`, `select_many`, `reverse`, `take_while`/`skip_while`, `chunk`, `zip`, `default_if_empty`, `concat`/`append`/`prepend`)
+- [ ] `02-04-PLAN.md` — Fallible callbacks (`fails E`), `collect_result`, borrowed-slice helpers and `CountExt<T>`
+- [ ] `02-05-PLAN.md` — Ordered builder (`Ordered<T>`, `order_by`/`order_by_descending`/`then_by`/`then_by_descending`) and full delegation
+- [ ] `02-06-PLAN.md` — Phase 2 docs sync (`docs/contract.md`, `docs/operators.md`, `README.md`) and full phase gate
 
 ### Phase 3: Lazy `std.Iter` Core
 **Goal**: Developers can build lazy, single-pass pipelines over any `I: std.Iter<T>` with `linq.iter.from(it)` — streaming adapters allocate nothing, buffering adapters are explicit, and terminals accept inline closures.
