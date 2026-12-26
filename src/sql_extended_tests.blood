@@ -249,3 +249,488 @@ test "sql extended subquery exists and in" {
     )
     std.test.assert_eq("not exists correlated pg params", pn_pg.len(), 0u64)
 }
+
+test "sql extended set ops golden" {
+    let q2: linq.sql.SelectQ<ExtUser> = linq.sql.from_query<ExtUser>(ExtOrder.table()).select(ExtOrder.c().id)
+
+    let qu = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2)
+    let (su_sqlite, pu_sqlite) = qu.build(.Sqlite)?
+    std.test.assert_eq(
+        "set op union sqlite sql",
+        su_sqlite,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\""
+    )
+    std.test.assert_eq("set op union sqlite params", pu_sqlite.len(), 0u64)
+    let (su_pg, pu_pg) = qu.build(.Postgres)?
+    std.test.assert_eq("set op union pg sql", su_pg, "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\"")
+    std.test.assert_eq("set op union pg params", pu_pg.len(), 0u64)
+
+    let qua = linq.sql.from<ExtUser>().select(ExtUser.c().id).union_all(q2)
+    let (sua_sqlite, pua_sqlite) = qua.build(.Sqlite)?
+    std.test.assert_eq(
+        "set op union all sqlite sql",
+        sua_sqlite,
+        "SELECT \"id\" FROM \"users\" UNION ALL SELECT \"id\" FROM \"orders\""
+    )
+    std.test.assert_eq("set op union all sqlite params", pua_sqlite.len(), 0u64)
+    let (sua_pg, pua_pg) = qua.build(.Postgres)?
+    std.test.assert_eq(
+        "set op union all pg sql",
+        sua_pg,
+        "SELECT \"id\" FROM \"users\" UNION ALL SELECT \"id\" FROM \"orders\""
+    )
+    std.test.assert_eq("set op union all pg params", pua_pg.len(), 0u64)
+
+    let qi = linq.sql.from<ExtUser>().select(ExtUser.c().id).intersect(q2)
+    let (si_sqlite, pi_sqlite) = qi.build(.Sqlite)?
+    std.test.assert_eq(
+        "set op intersect sqlite sql",
+        si_sqlite,
+        "SELECT \"id\" FROM \"users\" INTERSECT SELECT \"id\" FROM \"orders\""
+    )
+    std.test.assert_eq("set op intersect sqlite params", pi_sqlite.len(), 0u64)
+    let (si_pg, pi_pg) = qi.build(.Postgres)?
+    std.test.assert_eq(
+        "set op intersect pg sql",
+        si_pg,
+        "SELECT \"id\" FROM \"users\" INTERSECT SELECT \"id\" FROM \"orders\""
+    )
+    std.test.assert_eq("set op intersect pg params", pi_pg.len(), 0u64)
+
+    let qe = linq.sql.from<ExtUser>().select(ExtUser.c().id).except(q2)
+    let (se_sqlite, pe_sqlite) = qe.build(.Sqlite)?
+    std.test.assert_eq(
+        "set op except sqlite sql",
+        se_sqlite,
+        "SELECT \"id\" FROM \"users\" EXCEPT SELECT \"id\" FROM \"orders\""
+    )
+    std.test.assert_eq("set op except sqlite params", pe_sqlite.len(), 0u64)
+    let (se_pg, pe_pg) = qe.build(.Postgres)?
+    std.test.assert_eq(
+        "set op except pg sql",
+        se_pg,
+        "SELECT \"id\" FROM \"users\" EXCEPT SELECT \"id\" FROM \"orders\""
+    )
+    std.test.assert_eq("set op except pg params", pe_pg.len(), 0u64)
+
+    let q2w: linq.sql.SelectQ<ExtUser> = linq.sql.from_query<ExtUser>(ExtOrder.table())
+        .select(ExtOrder.c().user_id)
+        .where(linq.sql.gt(ExtOrder.c().total, 10.0f64))
+    let q1w = linq.sql.from<ExtUser>()
+        .select(ExtUser.c().id)
+        .where(linq.sql.gt(ExtUser.c().age, 18i64))
+    let qw = q1w.union(q2w)
+    let (sw_sqlite, pw_sqlite) = qw.build(.Sqlite)?
+    std.test.assert_eq(
+        "set op rebasing sqlite sql",
+        sw_sqlite,
+        "SELECT \"id\" FROM \"users\" WHERE \"age\" > ? UNION SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > ?"
+    )
+    std.test.assert_eq(
+        "set op rebasing sqlite params",
+        pw_sqlite,
+        std.slice.to_vec([sql.Val.Int(18i64), sql.Val.Real(10.0)])
+    )
+    let (sw_pg, pw_pg) = qw.build(.Postgres)?
+    std.test.assert_eq(
+        "set op rebasing pg sql",
+        sw_pg,
+        "SELECT \"id\" FROM \"users\" WHERE \"age\" > $1 UNION SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > $2"
+    )
+    std.test.assert_eq(
+        "set op rebasing pg params",
+        pw_pg,
+        std.slice.to_vec([sql.Val.Int(18i64), sql.Val.Real(10.0)])
+    )
+
+    let qt = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2)
+        .order_by(linq.sql.asc(ExtUser.c().id))
+        .limit(5)
+    let (st_sqlite, pt_sqlite) = qt.build(.Sqlite)?
+    std.test.assert_eq(
+        "set op outer tail sqlite sql",
+        st_sqlite,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\" ORDER BY \"id\" ASC NULLS LAST LIMIT ?"
+    )
+    std.test.assert_eq("set op outer tail sqlite params", pt_sqlite, std.slice.to_vec([sql.Val.Int(5i64)]))
+    let (st_pg, pt_pg) = qt.build(.Postgres)?
+    std.test.assert_eq(
+        "set op outer tail pg sql",
+        st_pg,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\" ORDER BY \"id\" ASC NULLS LAST LIMIT $1"
+    )
+    std.test.assert_eq("set op outer tail pg params", pt_pg, std.slice.to_vec([sql.Val.Int(5i64)]))
+
+    let q3: linq.sql.SelectQ<ExtUser> = linq.sql.from_query<ExtUser>(ExtOrder.table()).select(ExtOrder.c().total)
+    let qchain = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2).union(q3)
+    let (schain_sqlite, pchain_sqlite) = qchain.build(.Sqlite)?
+    std.test.assert_eq(
+        "set op chained union sqlite sql",
+        schain_sqlite,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\" UNION SELECT \"total\" FROM \"orders\""
+    )
+    std.test.assert_eq("set op chained union sqlite params", pchain_sqlite.len(), 0u64)
+    let (schain_pg, _) = qchain.build(.Postgres)?
+    std.test.assert_eq(
+        "set op chained union pg sql",
+        schain_pg,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\" UNION SELECT \"total\" FROM \"orders\""
+    )
+
+    let q2u: linq.sql.SelectQ<ExtUser> = linq.sql.from_query<ExtUser>(ExtOrder.table()).select(ExtOrder.c().user_id)
+    let union_in = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2u)
+    let qin = linq.sql.from<ExtUser>()
+        .select(ExtUser.c().id)
+        .where(linq.sql.in_subquery(ExtUser.c().id, union_in))
+    let (sin_sqlite, pin_sqlite) = qin.build(.Sqlite)?
+    std.test.assert_eq(
+        "set op in subquery sqlite sql",
+        sin_sqlite,
+        "SELECT \"id\" FROM \"users\" WHERE \"id\" IN (SELECT \"id\" FROM \"users\" UNION SELECT \"user_id\" FROM \"orders\")"
+    )
+    std.test.assert_eq("set op in subquery sqlite params", pin_sqlite.len(), 0u64)
+    let (sin_pg, pin_pg) = qin.build(.Postgres)?
+    std.test.assert_eq(
+        "set op in subquery pg sql",
+        sin_pg,
+        "SELECT \"id\" FROM \"users\" WHERE \"id\" IN (SELECT \"id\" FROM \"users\" UNION SELECT \"user_id\" FROM \"orders\")"
+    )
+    std.test.assert_eq("set op in subquery pg params", pin_pg.len(), 0u64)
+}
+
+test "sql extended set op all gate" {
+    let q2: linq.sql.SelectQ<ExtUser> = linq.sql.from_query<ExtUser>(ExtOrder.table()).select(ExtOrder.c().id)
+
+    let qia = linq.sql.from<ExtUser>().select(ExtUser.c().id).intersect_all(q2)
+    assert ext_usage_sqlite(qia)
+    let (sia_pg, pia_pg) = qia.build(.Postgres)?
+    std.test.assert_eq(
+        "set op intersect all pg sql",
+        sia_pg,
+        "SELECT \"id\" FROM \"users\" INTERSECT ALL SELECT \"id\" FROM \"orders\""
+    )
+    std.test.assert_eq("set op intersect all pg params", pia_pg.len(), 0u64)
+    assert !qia.to_query_for(.Sqlite).is_ok()
+    assert qia.to_query_for(.Postgres).is_ok()
+    let tqia = qia.to_query_for(.Postgres)
+    let (tqia_pg, tqia_pg_p) = tqia.build(.Postgres)?
+    std.test.assert_eq("set op intersect all to_query_for pg sql", tqia_pg, sia_pg)
+    std.test.assert_eq("set op intersect all to_query_for pg params", tqia_pg_p, pia_pg)
+    assert qia.to_query().is_ok()
+    let (tqia_n_s, _) = qia.to_query().build(.Sqlite)?
+    std.test.assert_eq(
+        "set op intersect all to_query neutral sql",
+        tqia_n_s,
+        "SELECT \"id\" FROM \"users\" INTERSECT ALL SELECT \"id\" FROM \"orders\""
+    )
+
+    let qea = linq.sql.from<ExtUser>().select(ExtUser.c().id).except_all(q2)
+    assert ext_usage_sqlite(qea)
+    let (sea_pg, pea_pg) = qea.build(.Postgres)?
+    std.test.assert_eq(
+        "set op except all pg sql",
+        sea_pg,
+        "SELECT \"id\" FROM \"users\" EXCEPT ALL SELECT \"id\" FROM \"orders\""
+    )
+    std.test.assert_eq("set op except all pg params", pea_pg.len(), 0u64)
+    assert !qea.to_query_for(.Sqlite).is_ok()
+    assert qea.to_query_for(.Postgres).is_ok()
+
+    let qua = linq.sql.from<ExtUser>().select(ExtUser.c().id).union_all(q2)
+    let (sua_sqlite, _) = qua.build(.Sqlite)?
+    std.test.assert_eq(
+        "set op all gate union all sqlite sql",
+        sua_sqlite,
+        "SELECT \"id\" FROM \"users\" UNION ALL SELECT \"id\" FROM \"orders\""
+    )
+    let (sua_pg, _) = qua.build(.Postgres)?
+    std.test.assert_eq(
+        "set op all gate union all pg sql",
+        sua_pg,
+        "SELECT \"id\" FROM \"users\" UNION ALL SELECT \"id\" FROM \"orders\""
+    )
+
+    let qp = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2).with_prepare(sql.PrepareMode.Always)
+    std.test.assert_eq(
+        "set op prepare mode to_query_for pg",
+        qp.to_query_for(.Postgres).prepare_mode(),
+        sql.PrepareMode.Always
+    )
+    let (sp_prep_sqlite, _) = qp.build(.Sqlite)?
+    std.test.assert_eq(
+        "set op prepare mode sqlite sql",
+        sp_prep_sqlite,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\""
+    )
+
+    let qia_prep = linq.sql.from<ExtUser>().select(ExtUser.c().id).intersect_all(q2)
+        .with_prepare(sql.PrepareMode.Always)
+    let efq = qia_prep.to_query_for(.Sqlite)
+    assert !efq.is_ok()
+    std.test.assert_eq(
+        "set op intersect all sqlite error keeps prepare mode",
+        efq.prepare_mode(),
+        sql.PrepareMode.Always
+    )
+}
+
+test "sql extended compound restrictions" {
+    let q2: linq.sql.SelectQ<ExtUser> = linq.sql.from_query<ExtUser>(ExtOrder.table()).select(ExtOrder.c().id)
+
+    let q_ord_first = linq.sql.from<ExtUser>().select(ExtUser.c().id)
+        .order_by(linq.sql.asc(ExtUser.c().id))
+        .union(q2)
+    assert !q_ord_first.to_query().is_ok()
+    assert ext_usage_sqlite(q_ord_first)
+    assert ext_usage_postgres(q_ord_first)
+
+    let q_lim_first = linq.sql.from<ExtUser>().select(ExtUser.c().id).limit(2).union(q2)
+    assert !q_lim_first.to_query().is_ok()
+    assert ext_usage_sqlite(q_lim_first)
+    assert ext_usage_postgres(q_lim_first)
+
+    let q_off_first = linq.sql.from<ExtUser>().select(ExtUser.c().id).offset(2).union(q2)
+    assert !q_off_first.to_query().is_ok()
+    assert ext_usage_sqlite(q_off_first)
+    assert ext_usage_postgres(q_off_first)
+
+    let q2_lim: linq.sql.SelectQ<ExtUser> = linq.sql.from_query<ExtUser>(ExtOrder.table())
+        .select(ExtOrder.c().id)
+        .limit(2)
+    let q_lim_second = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2_lim)
+    assert !q_lim_second.to_query().is_ok()
+    assert ext_usage_sqlite(q_lim_second)
+    assert ext_usage_postgres(q_lim_second)
+
+    let q2_ord: linq.sql.SelectQ<ExtUser> = linq.sql.from_query<ExtUser>(ExtOrder.table())
+        .select(ExtOrder.c().id)
+        .order_by(linq.sql.asc(ExtOrder.c().id))
+    let q_ord_second = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2_ord)
+    assert ext_usage_sqlite(q_ord_second)
+
+    let q2_off: linq.sql.SelectQ<ExtUser> = linq.sql.from_query<ExtUser>(ExtOrder.table())
+        .select(ExtOrder.c().id)
+        .offset(2)
+    let q_off_second = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2_off)
+    assert ext_usage_sqlite(q_off_second)
+
+    let cte_src = linq.sql.from<ExtUser>().select(ExtUser.c().id)
+    let q2_cte: linq.sql.SelectQ<ExtUser> = linq.sql.from_query<ExtUser>(ExtOrder.table())
+        .select(ExtOrder.c().id)
+        .with(linq.sql.cte("x", cte_src))
+    let q_cte_second = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2_cte)
+    assert !q_cte_second.to_query().is_ok()
+    assert ext_usage_sqlite(q_cte_second)
+    assert ext_usage_postgres(q_cte_second)
+
+    let q2_compound: linq.sql.SelectQ<ExtUser> = linq.sql.from_query<ExtUser>(ExtOrder.table())
+        .select(ExtOrder.c().id)
+        .union(linq.sql.from<ExtUser>().select(ExtUser.c().id))
+    let q_compound_second = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2_compound)
+    assert !q_compound_second.to_query().is_ok()
+    assert ext_usage_sqlite(q_compound_second)
+    assert ext_usage_postgres(q_compound_second)
+
+    let q_err_second = linq.sql.from<ExtUser>()
+        .select(ExtUser.c().id)
+        .union(linq.sql.from_query<ExtUser>(sql.frag("")))
+    assert !q_err_second.to_query().is_ok()
+    assert ext_usage_sqlite(q_err_second)
+    assert ext_usage_postgres(q_err_second)
+
+    let q_count = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2).count()
+    assert !q_count.to_query().is_ok()
+    assert ext_usage_sqlite(q_count)
+    assert ext_usage_postgres(q_count)
+
+    let vals: Vec<i64> = Vec.with_capacity<i64>(32_767u64)
+    for i in 0u64..32_767u64 {
+        vals.push(1i64)
+    }
+    let big_arm: linq.sql.SelectQ<ExtUser> = linq.sql.from_query<ExtUser>(ExtOrder.table())
+        .select(ExtOrder.c().id)
+        .where(linq.sql.in_list(ExtOrder.c().id, vals))
+    let big_compound = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(big_arm)
+    assert !big_compound.to_query_for(.Sqlite).is_ok()
+    assert ext_usage_sqlite(big_compound)
+    assert big_compound.to_query().is_ok()
+    std.test.assert_eq(
+        "compound bind limit to_query neutral params",
+        big_compound.to_query().param_count(),
+        32_767u64
+    )
+    std.test.assert_eq(
+        "compound bind limit to_query_for pg params",
+        big_compound.to_query_for(.Postgres).param_count(),
+        32_767u64
+    )
+    let (big_pg_s, big_pg_p) = big_compound.build(.Postgres)?
+    assert big_pg_s.len() > 0u64
+    std.test.assert_eq("compound bind limit build pg params", big_pg_p.len(), 32_767u64)
+}
+
+test "sql extended compound mutators reject" {
+    let q2: linq.sql.SelectQ<ExtUser> = linq.sql.from_query<ExtUser>(ExtOrder.table()).select(ExtOrder.c().id)
+
+    let m_where = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2)
+        .where(linq.sql.eq(ExtUser.c().id, 1i64))
+    assert !m_where.to_query().is_ok()
+    assert ext_usage_sqlite(m_where)
+    assert ext_usage_postgres(m_where)
+
+    let m_where_if = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2)
+        .where_if(true, linq.sql.eq(ExtUser.c().id, 1i64))
+    assert !m_where_if.to_query().is_ok()
+    assert ext_usage_sqlite(m_where_if)
+    assert ext_usage_postgres(m_where_if)
+
+    let m_select = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2)
+        .select(ExtUser.c().email)
+    assert !m_select.to_query().is_ok()
+    assert ext_usage_sqlite(m_select)
+    assert ext_usage_postgres(m_select)
+
+    let m_select_as = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2)
+        .select_as(ExtUser.c().id, "id2")
+    assert !m_select_as.to_query().is_ok()
+    assert ext_usage_sqlite(m_select_as)
+    assert ext_usage_postgres(m_select_as)
+
+    let m_select_query = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2)
+        .select_query(ExtUser.cols())
+    assert !m_select_query.to_query().is_ok()
+    assert ext_usage_sqlite(m_select_query)
+    assert ext_usage_postgres(m_select_query)
+
+    let m_distinct = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2).distinct()
+    assert !m_distinct.to_query().is_ok()
+    assert ext_usage_sqlite(m_distinct)
+    assert ext_usage_postgres(m_distinct)
+
+    let m_group = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2)
+        .group_by(ExtUser.c().id)
+    assert !m_group.to_query().is_ok()
+    assert ext_usage_sqlite(m_group)
+    assert ext_usage_postgres(m_group)
+
+    let m_having = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2)
+        .having(linq.sql.gt(linq.sql.count_all(), 1u64))
+    assert !m_having.to_query().is_ok()
+    assert ext_usage_sqlite(m_having)
+    assert ext_usage_postgres(m_having)
+
+    let m_join = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2)
+        .join(ExtOrder.table(), "o", linq.sql.eq(
+            linq.sql.col_as(ExtOrder.c().user_id, "o"),
+            linq.sql.col_as(ExtUser.c().id, "u")
+        ))
+    assert !m_join.to_query().is_ok()
+    assert ext_usage_sqlite(m_join)
+    assert ext_usage_postgres(m_join)
+
+    let m_left = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2)
+        .left_join(ExtOrder.table(), "o", linq.sql.eq(
+            linq.sql.col_as(ExtOrder.c().user_id, "o"),
+            linq.sql.col_as(ExtUser.c().id, "u")
+        ))
+    assert !m_left.to_query().is_ok()
+    assert ext_usage_sqlite(m_left)
+    assert ext_usage_postgres(m_left)
+
+    let t_order = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2)
+        .order_by(linq.sql.asc(ExtUser.c().id))
+    let (s_ord_s, p_ord_s) = t_order.build(.Sqlite)?
+    std.test.assert_eq(
+        "compound outer order sqlite sql",
+        s_ord_s,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\" ORDER BY \"id\" ASC NULLS LAST"
+    )
+    std.test.assert_eq("compound outer order sqlite params", p_ord_s.len(), 0u64)
+    let (s_ord_p, p_ord_p) = t_order.build(.Postgres)?
+    std.test.assert_eq(
+        "compound outer order pg sql",
+        s_ord_p,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\" ORDER BY \"id\" ASC NULLS LAST"
+    )
+    std.test.assert_eq("compound outer order pg params", p_ord_p.len(), 0u64)
+
+    let t_limit = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2).limit(1)
+    let (s_lim_s, p_lim_s) = t_limit.build(.Sqlite)?
+    std.test.assert_eq(
+        "compound outer limit sqlite sql",
+        s_lim_s,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\" LIMIT ?"
+    )
+    std.test.assert_eq("compound outer limit sqlite params", p_lim_s, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let (s_lim_p, p_lim_p) = t_limit.build(.Postgres)?
+    std.test.assert_eq(
+        "compound outer limit pg sql",
+        s_lim_p,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\" LIMIT $1"
+    )
+    std.test.assert_eq("compound outer limit pg params", p_lim_p, std.slice.to_vec([sql.Val.Int(1i64)]))
+
+    let t_offset = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2).offset(1)
+    let (s_off_s, p_off_s) = t_offset.build(.Sqlite)?
+    std.test.assert_eq(
+        "compound outer offset sqlite sql",
+        s_off_s,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\" LIMIT -1 OFFSET ?"
+    )
+    std.test.assert_eq("compound outer offset sqlite params", p_off_s, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let (s_off_p, p_off_p) = t_offset.build(.Postgres)?
+    std.test.assert_eq(
+        "compound outer offset pg sql",
+        s_off_p,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\" OFFSET $1"
+    )
+    std.test.assert_eq("compound outer offset pg params", p_off_p, std.slice.to_vec([sql.Val.Int(1i64)]))
+
+    let t_first = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2).first()
+    let (s_first_s, p_first_s) = t_first.build(.Sqlite)?
+    std.test.assert_eq(
+        "compound outer first sqlite sql",
+        s_first_s,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\" LIMIT ?"
+    )
+    std.test.assert_eq("compound outer first sqlite params", p_first_s, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let (s_first_p, p_first_p) = t_first.build(.Postgres)?
+    std.test.assert_eq(
+        "compound outer first pg sql",
+        s_first_p,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\" LIMIT $1"
+    )
+    std.test.assert_eq("compound outer first pg params", p_first_p, std.slice.to_vec([sql.Val.Int(1i64)]))
+
+    let qe = linq.sql.from<ExtUser>().select(ExtUser.c().id)
+    let t_with = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2)
+        .with(linq.sql.cte("x", qe))
+    let (s_with_s, p_with_s) = t_with.build(.Sqlite)?
+    std.test.assert_eq(
+        "compound outer with sqlite sql",
+        s_with_s,
+        "WITH \"x\" AS (SELECT \"id\" FROM \"users\") SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\""
+    )
+    std.test.assert_eq("compound outer with sqlite params", p_with_s.len(), 0u64)
+    let (s_with_p, p_with_p) = t_with.build(.Postgres)?
+    std.test.assert_eq(
+        "compound outer with pg sql",
+        s_with_p,
+        "WITH \"x\" AS (SELECT \"id\" FROM \"users\") SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\""
+    )
+    std.test.assert_eq("compound outer with pg params", p_with_p.len(), 0u64)
+
+    let t_prep = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2)
+        .with_prepare(sql.PrepareMode.Always)
+    std.test.assert_eq(
+        "compound outer prepare to_query_for pg",
+        t_prep.to_query_for(.Postgres).prepare_mode(),
+        sql.PrepareMode.Always
+    )
+    let (s_prep_s, _) = t_prep.build(.Sqlite)?
+    std.test.assert_eq(
+        "compound outer prepare sqlite sql",
+        s_prep_s,
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\""
+    )
+}
