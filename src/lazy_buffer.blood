@@ -1,0 +1,156 @@
+/// Explicit buffering adapters for the lazy `std.Iter` pipeline (namespace
+/// `linq.iter`): `chunk`, `distinct` and `reverse` drain the source on the
+/// first `next` and allocate their buffers there. These adapters are not
+/// zero-allocation and require `T: std.Storable` (plus `Eq + Hash` for
+/// `distinct`); streaming adapters in `lazy_core.blood` stay allocation-free.
+/// Full-buffer adapters accumulate the whole source, and `chunk` holds at most
+/// one chunk buffer, so the caller is responsible for supplying finite inputs;
+/// `chunk(0)` returns `.None` without pulling. Key-based buffering adapters
+/// (`order_by`/`group_by`/`distinct_by`) buffer eagerly at call time in their
+/// own free method bodies.
+namespace linq.iter
+
+/// Buffering `chunk` adapter state machine (C# `Chunk`): holds at most one
+/// `Vec<T>` chunk buffer, a `u64` chunk size and a done flag; the source is
+/// drained one element at a time on `next` and chunk buffers are allocated on
+/// the first `next` (not zero-allocation). Requires `T: std.Storable`.
+pub struct ChunkIt<I, T> {
+    priv inner: I,
+    priv cur: Vec<T>,
+    priv size: u64,
+    priv done: bool
+}
+
+impl<I: std.Iter<T>, T: std.Storable> std.Iter<Vec<T>> for ChunkIt<I, T> {
+    fn next(mut s: ChunkIt<I, T>) -> Option<Vec<T>> {
+        if s.size == 0 || s.done {
+            return .None
+        }
+        while s.cur.len() < s.size {
+            match std.Iter.next(mut s.inner) {
+                .Some(x) => { s.cur.push(x) }
+                .None => {
+                    s.done = true
+                    break
+                }
+            }
+        }
+        if s.cur.len() == 0 {
+            return .None
+        }
+        let out = std.mem.take(mut s.cur)
+        .Some(out)
+    }
+}
+
+/// Split elements into `Vec<T>` chunks of at most `size` elements (C#
+/// `Chunk`). Buffers and allocates on the first `next` (not zero-allocation):
+/// at most one chunk buffer is held at a time, so a finite source streams
+/// chunk by chunk. `chunk(0)` returns an empty pipeline without pulling the
+/// source; a trailing partial chunk is kept; `chunk(std.u64.MAX)` over a
+/// finite source yields one chunk with all elements. Requires
+/// `T: std.Storable` for generic `Vec` extraction.
+pub fn Lazy.chunk<I: std.Iter<T>, T: std.Storable>(move s: Lazy<I, T>, size: u64) -> Lazy<ChunkIt<I, T>, Vec<T>> {
+    Lazy { inner: ChunkIt { inner: s.inner, cur: Vec.new(), size: size, done: false } }
+}
+
+/// Buffering `distinct` helper: collect first occurrences into a zero-clone
+/// `Map<T, ()>`, recover the keys in insertion order and reverse them so
+/// `Vec.try_pop()` yields the original first-occurrence encounter order.
+priv fn collect_distinct<I: std.Iter<T>, T: std.Eq + std.Hash>(mut inner: I) -> Vec<T> {
+    let seen: Map<T, ()> = Map.new()
+    loop {
+        match std.Iter.next(mut inner) {
+            .Some(x) => {
+                if !seen.contains(x) {
+                    seen.insert(x, ())
+                }
+            }
+            .None => { break }
+        }
+    }
+    let entries = seen.into_entries()
+    let out: Vec<T> = []
+    for entry in move entries {
+        let (k, _v) = entry
+        out.push(k)
+    }
+    out.reverse()
+    out
+}
+
+/// Buffering `distinct` adapter state machine (C# `Distinct`): drains the
+/// whole source on the first `next`, allocating the dedup `Map` and output
+/// `Vec` there (not zero-allocation), then yields stored elements via
+/// `try_pop`. Requires `T: std.Eq + std.Hash + std.Storable`; no `Clone`
+/// bound. Because it drains the whole source, callers must supply finite
+/// sources.
+pub struct DistinctIt<I, T> {
+    priv inner: I,
+    priv out: Vec<T>,
+    priv loaded: bool
+}
+
+impl<I: std.Iter<T>, T: std.Eq + std.Hash + std.Storable> std.Iter<T> for DistinctIt<I, T> {
+    fn next(mut s: DistinctIt<I, T>) -> Option<T> {
+        if !s.loaded {
+            s.out = collect_distinct(mut s.inner)
+            s.loaded = true
+        }
+        s.out.try_pop()
+    }
+}
+
+/// Keep the first occurrence of each element in encounter order (C#
+/// `Distinct`). Buffers and allocates on the first `next` (not
+/// zero-allocation): the whole source is drained into a `Vec<T>` (recovered
+/// from a zero-clone `Map<T, ()>`), requiring `T: std.Eq + std.Hash +
+/// std.Storable` and no `T: Clone` bound. Inherits the `std.Map` limitation
+/// that `NaN` keys never compare equal (`NaN != NaN`), so repeated `NaN`
+/// values are kept separately and are not guarded at runtime.
+pub fn Lazy.distinct<I: std.Iter<T>, T: std.Eq + std.Hash + std.Storable>(move s: Lazy<I, T>) -> Lazy<DistinctIt<I, T>, T> {
+    Lazy { inner: DistinctIt { inner: s.inner, out: Vec.new(), loaded: false } }
+}
+
+/// Buffering `reverse` helper: drain the source into a `Vec<T>` in encounter
+/// order; `Vec.try_pop()` on the stored `Vec` then yields the reversed order
+/// without a second reverse.
+priv fn collect_reversed<I: std.Iter<T>, T>(mut inner: I) -> Vec<T> {
+    let out: Vec<T> = []
+    loop {
+        match std.Iter.next(mut inner) {
+            .Some(x) => { out.push(x) }
+            .None => { break }
+        }
+    }
+    out
+}
+
+/// Buffering `reverse` adapter state machine (C# `Reverse`): drains the whole
+/// source into a `Vec<T>` on the first `next`, allocating the buffer there
+/// (not zero-allocation), then yields elements in reverse order via
+/// `try_pop`. Requires `T: std.Storable`; callers must supply finite sources.
+pub struct ReverseIt<I, T> {
+    priv inner: I,
+    priv out: Vec<T>,
+    priv loaded: bool
+}
+
+impl<I: std.Iter<T>, T: std.Storable> std.Iter<T> for ReverseIt<I, T> {
+    fn next(mut s: ReverseIt<I, T>) -> Option<T> {
+        if !s.loaded {
+            s.out = collect_reversed(mut s.inner)
+            s.loaded = true
+        }
+        s.out.try_pop()
+    }
+}
+
+/// Reverse the element order (C# `Reverse`). Buffers and allocates on the
+/// first `next` (not zero-allocation): the whole source is drained into a
+/// `Vec<T>` before the first element is yielded, so callers must supply finite
+/// sources. Requires `T: std.Storable` (no `Clone` bound); elements are moved
+/// into the buffer and yielded in reverse encounter order.
+pub fn Lazy.reverse<I: std.Iter<T>, T: std.Storable>(move s: Lazy<I, T>) -> Lazy<ReverseIt<I, T>, T> {
+    Lazy { inner: ReverseIt { inner: s.inner, out: Vec.new(), loaded: false } }
+}
