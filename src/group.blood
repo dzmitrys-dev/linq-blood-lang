@@ -1,0 +1,18 @@
+namespace linq
+
+/// Group elements by a borrowing key selector (C# `GroupBy`): returns
+/// `Map<K, Vec<T>>` whose keys keep first-appearance order and whose buckets
+/// keep encounter order. The key selector `T -> K` read-borrows each element and
+/// runs before the element moves into its bucket; an empty sequence returns an
+/// empty `Map`; no bounds on `T` and no `Clone` are required. These operators
+/// never call `Map.remove`, and `Map` iteration order is only guaranteed until a
+/// removal. NaN keys follow the `std.Map` limitation (repeated NaN keys insert as
+/// separate entries; no runtime guard).
+pub fn Seq.group_by<T, K: std.Eq + std.Hash>(move s: Seq<T>, key: T -> K) -> Map<K, Vec<T>> {
+    let out: Map<K, Vec<T>> = Map.new()
+    for x in move s.items {
+        let k = key(x)
+        out.push_entry(k, x)
+    }
+    out
+}
