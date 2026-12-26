@@ -1,22 +1,22 @@
 namespace linq
 
 @derive(Copy, Eq, Show, std.Default)
-pub struct Entry {
+priv struct Entry {
     pub id: u64,
     pub score: u64
 }
 
 @derive(Copy, Show)
-pub struct FKey {
+priv struct FKey {
     pub id: u64,
     pub key: f64
 }
 
-fn sorted_u64(xs: [u64]) -> Vec<u64> {
+priv fn sorted_u64(xs: [u64]) -> Vec<u64> {
     std.slice.to_vec(xs)
 }
 
-fn char_texts(xs: [str]) -> Vec<str> {
+priv fn char_texts(xs: [str]) -> Vec<str> {
     std.slice.to_vec(xs)
 }
 
