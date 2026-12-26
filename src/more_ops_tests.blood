@@ -118,3 +118,65 @@ test "chunk sizes and zero guard" {
     std.test.assert_eq("chunk str first", words[0], char_texts(["a", "b"]))
     std.test.assert_eq("chunk str last", words[1], char_texts(["c"]))
 }
+
+test "zip stops at shorter sequence" {
+    let pairs = from_vec(sorted_u64([1, 2, 3])).zip(from_vec(sorted_u64([10, 20]))).to_vec()
+    std.test.assert_eq("zip left longer len", pairs.len(), 2)
+    std.test.assert_eq("zip pair0 left", pairs[0].0, 1)
+    std.test.assert_eq("zip pair0 right", pairs[0].1, 10)
+    std.test.assert_eq("zip pair1 left", pairs[1].0, 2)
+    std.test.assert_eq("zip pair1 right", pairs[1].1, 20)
+
+    let right_long = from_vec(sorted_u64([1])).zip(from_vec(sorted_u64([10, 20, 30]))).to_vec()
+    std.test.assert_eq("zip right longer len", right_long.len(), 1)
+    std.test.assert_eq("zip right longer left", right_long[0].0, 1)
+    std.test.assert_eq("zip right longer right", right_long[0].1, 10)
+
+    let empty_left: Vec<u64> = []
+    std.test.assert_eq("zip empty left", from_vec(move empty_left).zip(from_vec(sorted_u64([1, 2]))).count(), 0)
+    let empty_right: Vec<u64> = []
+    std.test.assert_eq("zip empty right", from_vec(sorted_u64([1, 2])).zip(from_vec(move empty_right)).count(), 0)
+
+    let mixed = from_vec(char_texts(["a", "b"])).zip(from_vec(sorted_u64([1, 2, 3]))).to_vec()
+    std.test.assert_eq("zip mixed len", mixed.len(), 2)
+    std.test.assert_eq("zip mixed left0", mixed[0].0, "a")
+    std.test.assert_eq("zip mixed right0", mixed[0].1, 1)
+    std.test.assert_eq("zip mixed left1", mixed[1].0, "b")
+    std.test.assert_eq("zip mixed right1", mixed[1].1, 2)
+}
+
+test "default_if_empty explicit fallback" {
+    let empty: Vec<u64> = []
+    std.test.assert_eq("default empty", from_vec(move empty).default_if_empty(9u64).to_vec(), sorted_u64([9]))
+    std.test.assert_eq("default non empty", from_vec(sorted_u64([1])).default_if_empty(9u64).to_vec(), sorted_u64([1]))
+    let empty_str: Vec<str> = []
+    std.test.assert_eq("default empty str", from_vec(move empty_str).default_if_empty("d").to_vec(), char_texts(["d"]))
+    std.test.assert_eq("default non empty str", from_vec(char_texts(["a"])).default_if_empty("d").to_vec(), char_texts(["a"]))
+}
+
+test "concat append prepend order" {
+    std.test.assert_eq(
+        "concat order",
+        from_vec(sorted_u64([1, 2])).concat(from_vec(sorted_u64([3, 4]))).to_vec(),
+        sorted_u64([1, 2, 3, 4])
+    )
+    let empty: Vec<u64> = []
+    std.test.assert_eq("concat empty first", from_vec(move empty).concat(from_vec(sorted_u64([5]))).to_vec(), sorted_u64([5]))
+    let empty2: Vec<u64> = []
+    std.test.assert_eq("concat empty second", from_vec(sorted_u64([5])).concat(from_vec(move empty2)).to_vec(), sorted_u64([5]))
+    std.test.assert_eq(
+        "concat str",
+        from_vec(char_texts(["a", "b"])).concat(from_vec(char_texts(["c"]))).to_vec(),
+        char_texts(["a", "b", "c"])
+    )
+
+    std.test.assert_eq("append", from_vec(sorted_u64([1, 2])).append(3u64).to_vec(), sorted_u64([1, 2, 3]))
+    let empty3: Vec<u64> = []
+    std.test.assert_eq("append empty", from_vec(move empty3).append(7u64).to_vec(), sorted_u64([7]))
+    std.test.assert_eq("append str", from_vec(char_texts(["a"])).append("z").to_vec(), char_texts(["a", "z"]))
+
+    std.test.assert_eq("prepend", from_vec(sorted_u64([1, 2])).prepend(0u64).to_vec(), sorted_u64([0, 1, 2]))
+    let empty4: Vec<u64> = []
+    std.test.assert_eq("prepend empty", from_vec(move empty4).prepend(7u64).to_vec(), sorted_u64([7]))
+    std.test.assert_eq("prepend str", from_vec(char_texts(["a"])).prepend("z").to_vec(), char_texts(["z", "a"]))
+}
