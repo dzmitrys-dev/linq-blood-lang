@@ -1,11 +1,14 @@
 # linq semantic contract (Blood 0.0.23)
 
 This document freezes the observable semantics of the `linq` package for Blood 0.0.23.
-Every later form (lazy `std.Iter` core, query DSL, typed SQL builder) must obey the
-rules recorded here. It covers the complete Phase 2 eager surface: `Seq<T>`, the
-`from_*` source constructors, the ordered builder `Ordered<T>`, the pipeline operators,
-the terminals, the free generators and the borrowed-slice helpers listed in
-[`docs/operators.md`](operators.md). Phase 2 decisions D-01..D-14 are referenced where
+It covers the complete Phase 2 eager surface (`Seq<T>`, the `from_*` source
+constructors, the ordered builder `Ordered<T>`, the pipeline operators, the terminals,
+the free generators and the borrowed-slice helpers) and the Phase 3 Form L lazy
+`linq.iter` surface (the one-shot `Lazy<I, T>` cursor, streaming/buffering adapters,
+policy callbacks, owning sources and Result items) listed in
+[`docs/operators.md`](operators.md). Every later form (the method-chain query DSL and
+the typed SQL builder) must obey the rules recorded here. Phase 2 decisions D-01..D-14
+(eager sections) and Phase 3 decisions D-01..D-10 (Form L section) are referenced where
 a rule was fixed.
 
 ## Ownership
@@ -379,3 +382,261 @@ D-05):
 | `from_str` | no (borrows `str`) | copies scalars | none |
 | `from_range` | yes (moves `std.Range`) | no | none |
 | `from_range_inclusive` | yes (moves `std.InclusiveRange`) | no | none |
+
+## Lazy pipelines (Form L)
+
+The lazy pipeline is built over `std.Iter<T>` in namespace `linq.iter`. Every rule
+below is pinned to the Phase 3 decisions (D-01..D-10) and mirrors the Phase 2 eager
+contract wherever both forms expose the same operator. The full vocabulary and the
+C# mapping rows live in [`docs/operators.md`](operators.md#form-l-lazy-vocabulary-linqiter).
+
+### One-shot cursor semantics (D-07)
+
+- `linq.iter.from<I: std.Iter<T>, T>(move it: I) -> Lazy<I, T>` wraps any
+  `I: std.Iter<T>` (`std.Range`, `std.InclusiveRange`, a custom `impl std.Iter<T>`, a
+  source converter or another `Lazy`) in the concrete newtype `Lazy<I, T>`. `Lazy`
+  implements `std.Iter<T>` itself, so `for x in lazy` and `Vec.extend(move lazy)` work.
+- Every chain method (`where`, `select`, `filter_map`, `select_many`, `take`, `skip`,
+  `take_while`, `skip_while`, `chain`, `zip`, `index`, `fuse`, `chunk`, `distinct`,
+  `reverse`, `order_by`, `group_by`, `distinct_by`, their `_with` policy forms,
+  `ok_values` and `err_values`) consumes `move self` and returns a new `Lazy` adapter
+  value. Terminals consume `move s: Lazy<I, T>` as well.
+- Pipelines are **one-shot, single-pass cursors**, not re-enumerable collections: there
+  is no caching, reset or re-enumeration in v1. Driving a terminal or a `for` loop pulls
+  elements from the source once and exhausts it. To iterate the same data again,
+  materialize it with `to_vec()` and start a fresh pipeline (for example
+  `linq.iter.from_vec(v)`).
+- One-shot use is a **compile-time** contract, not a runtime guard: because every chain
+  method and terminal consumes `move self`, reusing a consumed pipeline is a
+  `use_after_move` compile error. There is no runtime cursor check.
+- `std.Iter` has only `next` and no fused guarantee. Standard sources (`Range`,
+  `InclusiveRange`, `VecIter`, `OptionIter` and the converters) stay `.None` once
+  exhausted. For a non-fused custom source that can revive after `.None`, call
+  `.fuse()`: after the first `.None`, every later `next` returns `.None` (sticky
+  exhaustion). The test fixture `LazyRevive` (`src/lazy_tests.blood`) demonstrates the
+  difference — raw `linq.iter.from(LazyRevive { at: 0 })` yields `.Some(0)`, `.None`,
+  `.Some(2)`, `.None`, `.Some(4)`, … while
+  `linq.iter.from(LazyRevive { at: 0 }).fuse()` yields `.Some(0)` and then `.None`
+  forever.
+
+### Streaming vs buffering contract (D-04, D-08)
+
+**Streaming adapters** are deferred state machines: they pull nothing until `next` and
+hold only O(1) stack state (callback pointer plus a small counter/flag), with **zero
+heap allocation**. Zero allocation is proven by private `@budget(max_heap_allocs: 0)`
+wrappers in `src/lazy_budget_tests.blood` covering every streaming adapter group in dev
+and release builds.
+
+| Streaming adapter | Kind | Callback / behaviour |
+|---|---|---|
+| `where` / `where_with` | deferred, zero-alloc | `fn(T) -> bool` / `linq.Pred<T>` (`check`); keeps matching elements, order preserved |
+| `select` / `select_with` | deferred, zero-alloc | `fn(move T) -> U` / `linq.MapFn<T, U>` (`apply`); maps each element |
+| `filter_map` / `filter_map_with` | deferred, zero-alloc | `fn(move T) -> Option<U>` / `linq.FilterMapper<T, U>` (`apply`); keeps `.Some`, skips `.None` |
+| `select_many` | deferred, zero-alloc | `fn(move T) -> J` with `J: std.Iter<U>`; drains each inner iterator before the next outer element |
+| `take` | deferred, zero-alloc | `u64` count; `take(0)` returns `.None` without pulling; `take(std.u64.MAX)` keeps all |
+| `skip` | deferred, zero-alloc | `u64` count; compares without subtraction, so `skip(std.u64.MAX)` is empty without underflow |
+| `take_while` / `take_while_with` | deferred, zero-alloc | predicate stops at the first `false` and stays exhausted; order preserved |
+| `skip_while` / `skip_while_with` | deferred, zero-alloc | predicate runs until the first `false`; later elements pass without re-checking |
+| `chain` | deferred, zero-alloc | lazy concatenation: drains the first iterator then the second |
+| `zip` | deferred, zero-alloc | pairs `(T, U)` positionally and stops at the shorter side |
+| `index` | deferred, zero-alloc | pairs each element with its 0-based `u64` position as `(u64, T)` |
+| `fuse` | deferred, zero-alloc | makes `.None` sticky after the first exhaustion |
+
+**Buffering adapters** allocate and are **not** zero-allocation. Their cost is measured
+separately with `std.perf.heap_allocs()` (the buffering test asserts a positive heap
+allocation delta; no `@budget(max_heap_allocs: 0)` is placed on them), they rely on
+finite inputs (the caller is responsible for supplying a finite source), and the
+streaming alternatives (`take`, `take_while`, `fuse`) remain available for bounded
+work. Their timing splits in two:
+
+- **Deferred buffering (drains on first `next`):**
+  - `chunk(size)` holds at most one `Vec<T>` chunk buffer (`T: std.Storable`).
+    `chunk(0)` is an empty pipeline and returns `.None` without pulling the source; a
+    trailing partial chunk is kept; `chunk(std.u64.MAX)` on a finite source yields one
+    chunk.
+  - `distinct` drains the whole source into a full `Vec<T>` buffer using a zero-clone
+    `Map<T, ()>` to record first occurrences (`T: std.Eq + std.Hash + std.Storable`, no
+    `T: Clone` bound), then yields elements in first-occurrence order.
+  - `reverse` drains the whole source into a full `Vec<T>` buffer (`T: std.Storable`)
+    and yields elements in reverse encounter order.
+- **Eager-at-call buffering (drains and buffers immediately when the method is called):**
+  - `order_by(key)` / `order_by_with(policy)`, `group_by(key)` / `group_by_with(policy)`
+    and `distinct_by(key)` / `distinct_by_with(policy)` drain the source and build their
+    buffers at call time, returning `Lazy<VecIter<...>, ...>` cursors over the buffered
+    result. This is required because a generic key callback `fn(T) -> K` cannot be
+    stored in a field called inside `impl std.Iter::next` in Blood 0.0.23 (`view_escapes`).
+  - Bounds: `order_by*` requires `T: std.Storable` and `K: std.Ord`; `group_by*`
+    requires `T: std.Storable` and `K: std.Eq + std.Hash + std.Storable`; `distinct_by*`
+    requires `T: std.Storable` and `K: std.Eq + std.Hash`. Ordering is stable ascending
+    only (`std.Ord.cmp`: equal keys keep encounter order; `NaN` sorts last ascending);
+    there is no lazy `then_by`, `then_by_descending` or `order_by_descending` —
+    multi-key ordering uses a tuple/struct key selector such as
+    `order_by({ p => (p.0, p.1) })`. `group_by`/`group_by_with` yield `(K, Vec<T>)`
+    items with first-appearance keys and encounter-order buckets; `distinct_by` /
+    `distinct_by_with` keep the first occurrence per key.
+
+### Callback rules and policy traits (D-02, D-03)
+
+Lazy stored callbacks live in adapter fields and therefore must be **capture-free `fn`
+pointers**; Blood rejects capturing or effectful closures at compile time
+(`unsupported closure` / `convention_mismatch`). The stored callback types are:
+
+| Adapter parameter | Callback type | Notes |
+|---|---|---|
+| `where`, `take_while`, `skip_while` | `fn(T) -> bool` | read-borrows each element |
+| `select` | `fn(move T) -> U` | consumes the element; write closure literals as `{ move x => ... }` |
+| `filter_map` | `fn(move T) -> Option<U>` | consumes the element; `.None` skips |
+| `select_many` | `fn(move T) -> J` with `J: std.Iter<U>` | consumes the element; inner iterator drained in order |
+| `order_by`, `group_by`, `distinct_by` | `fn(T) -> K` | read-borrows the element; used only in eager-drained key adapters |
+
+Stateful callbacks use the **policy traits** in root `namespace linq`:
+
+- `linq.Pred<T>` — `fn check(p: Self, x: T) -> bool from {}` (used by `where_with`,
+  `take_while_with`, `skip_while_with`).
+- `linq.MapFn<T, U>` — `fn apply(m: Self, x: T) -> U from {}` (used by `select_with`,
+  and as the policy key selector for `order_by_with`, `group_by_with`,
+  `distinct_by_with`).
+- `linq.FilterMapper<T, U>` — `fn apply(m: Self, x: T) -> Option<U> from {}` (used by
+  `filter_map_with`).
+
+Policy methods read-borrow their immutable state (`p: Self` / `m: Self`) and the item,
+and promise an owned result with `from {}`; policy state stays immutable (aggregation
+belongs in terminal inline closures), and the policy value is moved into the adapter
+once and read-borrowed per item (no `Copy` bound). Because Blood has no method
+overloading and `fn` pointers cannot implement traits, the policy form of a base
+operator carries the `_with` suffix — `where_with`, `select_with`, `filter_map_with`,
+`take_while_with`, `skip_while_with`, `order_by_with`, `group_by_with`,
+`distinct_by_with` — and is documented as the policy form of that operator, not a
+separate operator. Inline closures, including capturing ones, are allowed only in
+terminals (`aggregate`, `each`, `find`, `find_map`, `count_where`, `any_where`,
+`all_where`, `position`, `min_by`, `max_by`, `to_map`, etc.) where they execute
+immediately. Lazy adapters are infallible: `std.Iter::next` cannot fail, so no stored
+callback declares `fails E` or `needs`.
+
+Policy example:
+
+```blood
+@derive(Copy, Show)
+struct Gt {
+    n: u64
+}
+impl linq.Pred<u64> for Gt {
+    fn check(p: Gt, x: u64) -> bool {
+        x > p.n
+    }
+}
+
+@derive(Copy, Show)
+struct AddN {
+    n: u64
+}
+impl linq.MapFn<u64, u64> for AddN {
+    fn apply(m: AddN, x: u64) -> u64 {
+        x + m.n
+    }
+}
+
+@derive(Copy, Show)
+struct HalfEven {
+    add: u64
+}
+impl linq.FilterMapper<u64, u64> for HalfEven {
+    fn apply(m: HalfEven, x: u64) -> Option<u64> {
+        if x % 2 == 0 {
+            .Some(x / 2 + m.add)
+        } else {
+            .None
+        }
+    }
+}
+
+let out = linq.iter.from(0..10)
+    .where_with(Gt { n: 5 })
+    .select_with(AddN { n: 100 })
+    .filter_map_with(HalfEven { add: 1 })
+    .to_vec() // [54, 55]
+```
+
+### Source ownership and cloning (D-06)
+
+| Source / converter | Parameter | Ownership / clone | Element type | Order |
+|---|---|---|---|---|
+| `linq.iter.from` | `move it: I` where `I: std.Iter<T>` | moves the iterator; no clone | `T` | source order |
+| `from_vec` | `move v: Vec<T>` | moves the `Vec`, reverses it in place, no clone; `T: std.Storable` | `T` | `Vec` encounter order |
+| `from_slice` | `xs: [T]` | clones each element; `T: std.Clone + std.Storable`; the source slice stays readable | `T` | slice order |
+| `from_map` | `move m: Map<K, V>` | consumes the `Map` via `into_entries()`, no clone; `K: std.Storable`, `V: std.Storable` (no `Eq`/`Hash` bounds) | `(K, V)` | `Map` insertion order |
+| `from_set` | `move s: Set<T>` | consumes the `Set` and clones items via `Set.items()`; `T: std.Clone + std.Storable` | `T` | `Set` order |
+| `from_option` | `move o: Option<T>` | moves the payload, no clone; `T: std.Storable` | `T` | 0 or 1 element |
+| `from_str` | `s: str` | owns copied `std.text.Char` scalars from `s.chars()`; the `str` stays usable | `std.text.Char` | scalar order |
+| `from_chars` | `chars: std.text.Chars` | owns a copy of the concrete `Chars` (copies scalar-by-scalar) | `std.text.Char` | scalar order |
+| `from_char_indices` | `ci: std.text.CharIndices` | owns copied `(byte_offset, char)` pairs | `(u64, std.text.Char)` | byte-offset order |
+
+Std iterator sources (`std.Range`, `std.InclusiveRange`, a custom `I: std.Iter<T>` and
+nested `Lazy` values) pass straight through `linq.iter.from`.
+
+**Blood 0.0.23 limitation (`Chars`/`CharIndices` view holders).** `std.text.Chars` and
+`std.text.CharIndices` hold a `view str` borrow, so a direct
+`linq.iter.from(s.chars())` or `linq.iter.from(s.char_indices())` is type-correct only
+for a concrete `for` loop or `Vec.extend`; generic terminals (`to_vec`, `count`, …)
+over the resulting `Lazy<Chars, Char>` fail with `cannot_mutate_immutable_borrow`. Use
+`from_str`, `from_chars` or `from_char_indices` for generic pipelines — those
+converters own the copied scalars. `std.text.Char` also lacks `std.Eq`/`std.Hash` in
+0.0.23, so Char-keyed maps remain unsupported (convert via `std.text.from_scalar` or
+`.to_u64()` first).
+
+### Terminal contract parity (D-05)
+
+All lazy terminals consume `move s: Lazy<I, T>` and follow the existing Phase 1/2
+empty/ties/NaN/overflow/error rules:
+
+- `aggregate(init, f)` — canonical left fold `(move A, move T) -> A`; there are no
+  `fold`/`reduce` aliases; empty returns `init`; a fallible callback (`fails E`)
+  propagates the first failure via `?` and stops the traversal. `each(f)` is
+  `(move T) -> () fails E` and performs zero calls on empty.
+- `count()` / `count_where(pred)` return `u64` (`0` on empty); `to_vec` drains into an
+  owned `Vec<T>`; `to_map(key, val)` computes the borrowing key selector `T -> K` first
+  and fails `linq.Error.DuplicateKey` before the moving value selector `(move T) -> V`
+  runs (D-14 parity); `to_set` (`T: std.Eq + std.Hash`) deduplicates in encounter order.
+- `any`, `any_where`, `all_where` short-circuit; empty `any`/`any_where` is `false`,
+  `all_where` is vacuously `true`, and `any()` pulls at most one element.
+- `find`, `find_map`, `position` return `Option` (0-based `u64` position; short-circuit
+  at the first match; `find_map` consumes `T` and skips `.None`).
+- `min`/`max`/`min_by`/`max_by` return `Option<T>` (no `fails` row); ties keep the first
+  encountered element and `NaN` loses to an ordered element (all-NaN keeps the first);
+  `sum` folds with `linq.Num.checked_add`, returns `linq.Num.zero()` on empty and fails
+  `std.Overflow` on integer overflow; `average` accumulates `linq.Num.to_f64` in `f64`
+  with a `u64` count, returns `f64` and fails `std.NotFound` on empty.
+- `first`/`last`/`element_at(i)` fail `std.NotFound` on empty or out-of-range;
+  `first_opt`/`last_opt`/`element_at_opt(i)` return `Option<T>`; `first_or_default`
+  requires the explicit `T: std.Default` bound. `element_at` and `element_at_opt` scan
+  with a `u64` equality counter without `Vec` indexing or subtraction, so empty inputs
+  and `std.u64.MAX` never trap.
+- `take`/`skip` compare counts without subtraction (safe at `std.u64.MAX`).
+- Lazy v1 has no `single`/`single_opt`, `contains`, `sequence_equal` or `to_lookup`.
+
+### Result-item core (D-09)
+
+- `collect_result()` consumes a `Lazy<I, Result<T, E>>` and returns
+  `Result<Vec<T>, E>`, short-circuiting at the first `.Err` via `?` (later items are
+  never pulled); an empty pipeline returns `.Ok` of an empty `Vec` and no `T: Clone`
+  bound is required.
+- `ok_values()` and `err_values()` are streaming zero-allocation adapters: `ok_values`
+  yields only `.Ok` payloads and drops `.Err` items; `err_values` yields only `.Err`
+  values and drops `.Ok` items; encounter order is preserved.
+- `filter_map({ move r => r.ok() })` is the documented ok-projection recipe over a
+  `Result`-item pipeline. Lazy stored callbacks remain infallible; errors travel as
+  `Result` items and are collected or streamed here.
+
+### Hash/NaN inheritance and combining notes (D-12 carried)
+
+- `distinct`, `distinct_by`, `group_by`, `to_map` and `to_set` inherit the unseeded
+  `std.Map`/`std.Set` hashing surface (HashDoS warning for untrusted keys) and the
+  `NaN != NaN` limitation: repeated `NaN` keys insert separately (`distinct` over
+  `[NaN, NaN, 1.0]` has length 3) and a `NaN` lookup misses. No runtime guard is added;
+  the future untrusted-key path remains `std.SecureMap` or sort-based grouping.
+- `select_many` flattens inner iterators (`fn(move T) -> J`, `J: std.Iter<U>`); use
+  `linq.iter.from_vec` for `Vec` rows.
+- `chain` is the lazy concatenation (`C# Concat` maps here); there is no `concat` alias
+  (eager `concat` stays).
+- `zip` stops at the shorter side; `index` yields `(u64, T)` starting at zero; `fuse`
+  makes `.None` sticky.
