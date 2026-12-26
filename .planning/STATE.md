@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: Typed SQL Builder Core
 status: executing
-stopped_at: Completed 05-02-PLAN.md
-last_updated: "2026-12-26T21:43:10.555Z"
+stopped_at: Completed 05-03-PLAN.md
+last_updated: "2026-12-26T21:54:06.012Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 04 complete, transitioned to Phase 5
-state_head: 39be3a35e84a3bdedbebf186d9547dd62ecf67e6
+state_head: 6135f46621ed4014515c6662a6a859f25336cddc
 progress:
   total_phases: 7
   completed_phases: 4
   total_plans: 26
-  completed_plans: 22
+  completed_plans: 23
   percent: 57
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 05 (Typed SQL Builder Core) — READY TO EXECUTE
-Plan: 3 of 6
+Plan: 4 of 6
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 04 complete, transitioned to Phase 5
 Progress: [██████░░░░] 57%
@@ -80,6 +80,7 @@ Progress: [██████░░░░] 57%
 | Phase 04 P03 | 3 min (198 s) | 2 tasks | 3 files |
 | Phase 05 P01 | 5 min (317 s) | 2 tasks | 4 files |
 | Phase 05 P02 | 4 min (274 s) | 2 tasks | 2 files |
+| Phase 05 P03 | 3 min (225 s) | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -215,6 +216,15 @@ Recent decisions affecting current work:
 - [Phase 05]: CASE builders SimpleCase/SimpleCaseR/SearchedCase store sql.Query branches built via arg_query so all WHEN/THEN/ELSE operands become bound parameters or pushed column/expr SQL; .else_ returns Expr<U>/Expr<T>, .end() returns Expr<Option<U>>/Expr<Option<T>> with no ELSE (D-07, SQL-13)
 - [Phase 05]: TDD RED evidence recorded semantically for both 05-02 tasks: Blood 0.0.24 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02/03/04 and 05-01 precedent
 - [Phase 05]: Shared requirement IDs SQL-05, SQL-10, SQL-13 (also declared by sibling Phase 5 plans) stayed blocked by the ready-ids gate; none marked complete here
+- [Phase 05]: from_as<T>(alias) builds FROM T.table() AS push_ident(alias) and defaults projections to T.cols_as(alias); aliases flow through push_ident/T.cols_as so pkg/sql validates and quotes them at build with deferred sql.Error.Usage for invalid aliases (D-01, SQL-01)
+- [Phase 05]: select_as/select_query push projections; the first explicit projection replaces default T.cols() and later calls append; distinct sets distinct_flag and render_body emits SELECT DISTINCT (D-02, D-04, SQL-03)
+- [Phase 05]: where_if(true, pred) appends non-empty pred, where_if(false, ok pred) omits, and where_if(false, errored pred) preserves the deferred error so predicates are never silently lost; where keeps ignoring only empty ok queries (D-03, D-09)
+- [Phase 05]: order_by appends items rendered by sql.order_by between body and limit/offset; asc/desc default NULLS LAST and order passes explicit sql.Dir/sql.Nulls; empty ordering items emit no ORDER BY (D-04, SQL-03)
+- [Phase 05]: limit/offset bind u64 through push_to_val (deferred Usage above i64::MAX); first sets/overrides LIMIT 1; offset-only renders SQLite LIMIT -1 OFFSET ?, Postgres OFFSET $n, and neutral to_query LIMIT ? OFFSET ? with i64::MAX sentinel; to_query_for(dialect) renders dialect-native with prepare mode (D-04, D-08, SQL-03, SQL-10)
+- [Phase 05]: count() returns SelectQ<u64> projecting COUNT(*) AS "count" via push_ident("count"), clearing distinct/orders/limit/offset and first_arm/rest while preserving from/joins/wheres/groups/havings/ctes/prepare_mode/err; compound first_arm records deferred Usage (D-02, D-04, D-08, SQL-03)
+- [Phase 05]: with_prepare(mode) propagates through to_query/to_query_for/build; build enforces params.len() <= dialect.caps().max_bind_params (SQLite 32,766 / PostgreSQL 32,767) with sql.Error.Usage (D-08, SQL-10)
+- [Phase 05]: TDD RED evidence recorded semantically for both 05-03 tasks: Blood 0.0.24 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02/03/04 and 05-01/05-02 precedent
+- [Phase 05]: Shared requirement IDs SQL-01, SQL-03, SQL-10 (also declared by sibling Phase 5 plans) stayed blocked by the ready-ids gate; none marked complete here
 
 ### Pending Todos
 
@@ -235,6 +245,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T21:43:10.391Z
-Stopped at: Completed 05-02-PLAN.md
+Last session: 2026-12-26T21:54:05.852Z
+Stopped at: Completed 05-03-PLAN.md
 Resume file: None
