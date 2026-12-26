@@ -1,0 +1,18 @@
+namespace linq
+
+test "element_at and element_at_opt edges" {
+    std.test.assert_eq("element_at first", from_vec(sorted_u64([10, 20, 30])).element_at(0)?, 10)
+    std.test.assert_eq("element_at last", from_vec(sorted_u64([10, 20, 30])).element_at(2)?, 30)
+    let out_of_range = try from_vec(sorted_u64([10])).element_at(1)
+    assert out_of_range.is_err()
+    let max_index = try from_vec(sorted_u64([10])).element_at(std.u64.MAX)
+    assert max_index.is_err()
+    let empty: Vec<u64> = []
+    let empty_err = try from_vec(move empty).element_at(0)
+    assert empty_err.is_err()
+    std.test.assert_eq("element_at_opt some", from_vec(sorted_u64([10, 20])).element_at_opt(1), Option<u64>.Some(20))
+    std.test.assert_eq("element_at_opt out of range", from_vec(sorted_u64([10, 20])).element_at_opt(5), Option<u64>.None)
+    std.test.assert_eq("element_at_opt max", from_vec(sorted_u64([10, 20])).element_at_opt(std.u64.MAX), Option<u64>.None)
+    let empty_opt: Vec<u64> = []
+    std.test.assert_eq("element_at_opt empty", from_vec(move empty_opt).element_at_opt(0), Option<u64>.None)
+}
