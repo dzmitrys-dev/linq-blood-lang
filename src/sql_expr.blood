@@ -342,3 +342,143 @@ pub fn opt<T>(v: Option<T>, f: T -> sql.Query from { f }) -> sql.Query {
 pub fn where_if(cond: bool, move pred: sql.Query) -> sql.Query {
     if cond { pred } else if pred.is_ok() { sql.frag("") } else { pred }
 }
+
+priv fn arg_query<T, X: Operand<T>>(x: X) -> sql.Query {
+    let b = sql.begin(1u64, 4u64)
+    x.write_expr(mut b)
+    b.finish()
+}
+
+priv fn bin_expr<T, A: Operand<T>, B: Operand<T>>(a: A, b: B, op: str) -> Expr<T> {
+    let qb = sql.begin(4u64, 12u64)
+    qb.lit("(")
+    a.write_expr(mut qb)
+    qb.lit(op)
+    b.write_expr(mut qb)
+    qb.lit(")")
+    Expr { q: qb.finish() }
+}
+
+/// Parenthesized addition expression `(a + b)` (C# `+` operator in a select/filter expression);
+/// operands render through `Operand.write_expr` so literals bind as parameters.
+pub fn add<T, A: Operand<T>, B: Operand<T>>(a: A, b: B) -> Expr<T> {
+    bin_expr(a, b, " + ")
+}
+
+/// Parenthesized subtraction expression `(a - b)` (C# `-` operator in a select/filter
+/// expression); operands render through `Operand.write_expr` so literals bind as parameters.
+pub fn sub<T, A: Operand<T>, B: Operand<T>>(a: A, b: B) -> Expr<T> {
+    bin_expr(a, b, " - ")
+}
+
+/// Parenthesized multiplication expression `(a * b)` (C# `*` operator in a select/filter
+/// expression); operands render through `Operand.write_expr` so literals bind as parameters.
+pub fn mul<T, A: Operand<T>, B: Operand<T>>(a: A, b: B) -> Expr<T> {
+    bin_expr(a, b, " * ")
+}
+
+/// Parenthesized division expression `(a / b)` (C# `/` operator in a select/filter expression);
+/// operands render through `Operand.write_expr` so literals bind as parameters.
+pub fn div<T, A: Operand<T>, B: Operand<T>>(a: A, b: B) -> Expr<T> {
+    bin_expr(a, b, " / ")
+}
+
+priv fn fn1<T: TextKind, C: ColumnRef<T>>(name: str, col: C) -> Expr<T> {
+    let b = sql.begin(1u64, 12u64)
+    b.lit(name)
+    b.lit("(")
+    col.write_column(mut b)
+    b.lit(")")
+    Expr { q: b.finish() }
+}
+
+/// `LOWER(col)` text function expression over a text column/expression (C# `ToLower` analogue).
+pub fn lower<T: TextKind, C: ColumnRef<T>>(c: C) -> Expr<T> {
+    fn1("LOWER", c)
+}
+
+/// `UPPER(col)` text function expression over a text column/expression (C# `ToUpper` analogue).
+pub fn upper<T: TextKind, C: ColumnRef<T>>(c: C) -> Expr<T> {
+    fn1("UPPER", c)
+}
+
+/// `COALESCE(a, b)` null-fallback expression (C# `??` analogue); operands render through
+/// `Operand.write_expr` so literals bind as parameters.
+pub fn coalesce<T, A: Operand<T>, B: Operand<T>>(a: A, b: B) -> Expr<T> {
+    let qb = sql.begin(2u64, 16u64)
+    qb.lit("COALESCE(")
+    a.write_expr(mut qb)
+    qb.lit(", ")
+    b.write_expr(mut qb)
+    qb.lit(")")
+    Expr { q: qb.finish() }
+}
+
+/// `COUNT(*)` aggregate expression (C# `Count()` aggregate over rows).
+pub fn count_all() -> Expr<u64> {
+    Expr { q: sql.frag("COUNT(*)") }
+}
+
+/// `COUNT(col)` aggregate expression (C# `Count` over non-null values of a column/expression).
+pub fn count<T, C: ColumnRef<T>>(c: C) -> Expr<u64> {
+    let b = sql.begin(1u64, 12u64)
+    b.lit("COUNT(")
+    c.write_column(mut b)
+    b.lit(")")
+    Expr { q: b.finish() }
+}
+
+/// `SUM(col)` aggregate expression typed by the column/expression `T` (C# `Sum`).
+pub fn sum<T: sql.ToVal, C: ColumnRef<T>>(c: C) -> Expr<T> {
+    let b = sql.begin(1u64, 12u64)
+    b.lit("SUM(")
+    c.write_column(mut b)
+    b.lit(")")
+    Expr { q: b.finish() }
+}
+
+/// `MIN(col)` aggregate expression typed by the column/expression `T` (C# `Min`).
+pub fn min<T: sql.ToVal, C: ColumnRef<T>>(c: C) -> Expr<T> {
+    let b = sql.begin(1u64, 12u64)
+    b.lit("MIN(")
+    c.write_column(mut b)
+    b.lit(")")
+    Expr { q: b.finish() }
+}
+
+/// `MAX(col)` aggregate expression typed by the column/expression `T` (C# `Max`).
+pub fn max<T: sql.ToVal, C: ColumnRef<T>>(c: C) -> Expr<T> {
+    let b = sql.begin(1u64, 12u64)
+    b.lit("MAX(")
+    c.write_column(mut b)
+    b.lit(")")
+    Expr { q: b.finish() }
+}
+
+/// `AVG(col)` aggregate expression returning `f64` (C# `Average`); accepts any column or
+/// expression whose value type converts to SQL.
+pub fn avg<T: sql.ToVal, C: ColumnRef<T>>(c: C) -> Expr<f64> {
+    let b = sql.begin(1u64, 12u64)
+    b.lit("AVG(")
+    c.write_column(mut b)
+    b.lit(")")
+    Expr { q: b.finish() }
+}
+
+/// Consume a typed expression into its owned `sql.Query` (C# expression-to-query handoff).
+pub fn Expr.to_query<T>(move e: Expr<T>) -> sql.Query {
+    e.q
+}
+
+/// Render a typed expression for `dialect` into SQL text and bound `sql.Val` parameters
+/// (C# `Build` analogue); read-borrows `e` so one expression renders both dialects.
+pub fn Expr.build<T>(e: Expr<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error } {
+    e.q.build(dialect)?
+}
+
+/// Render a typed expression for `dialect` as SQL text only (C# `ToSql` preview analogue);
+/// read-borrows `e`.
+pub fn Expr.to_sql<T>(e: Expr<T>, dialect: sql.Dialect) -> str fails { sql.Error } {
+    let (s, _params) = e.build(dialect)?
+    s
+}
