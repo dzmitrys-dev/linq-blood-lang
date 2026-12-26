@@ -13,7 +13,7 @@
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Foundation, Semantics Contract & Eager Core** - Package scaffold, naming/semantics contract, and minimal end-to-end `Seq<T>` pipeline (completed 2026-12-26)
-- [ ] **Phase 2: Eager Operator Breadth & Native Sources** - Complete Form E operator families, `linq.Num`, fallible callbacks, and `[T]` helpers
+- [x] **Phase 2: Eager Operator Breadth & Native Sources** - Complete Form E operator families, `linq.Num`, fallible callbacks, and `[T]` helpers (completed 2026-12-26)
 - [ ] **Phase 3: Lazy `std.Iter` Core** - Form L: lazy adapters, policy callbacks, terminals, sources, and zero-allocation proofs
 - [ ] **Phase 4: Method-Chain Query DSL** - Form Q: `linq.query.from(...)` clauses and parity with eager results
 - [ ] **Phase 5: Typed SQL Builder Core** - Form S build path: typed model, predicates, SELECT/joins/grouping, extended SQL, dialect rendering
@@ -56,7 +56,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. `distinct`/`distinct_by`, `union`/`union_by`, `intersect`/`intersect_by`, and `except`/`except_by` keep first-occurrence order without duplicates; `contains`/`sequence_equal`, `single`/`single_opt` (typed error for 0 or more than 1 match), `element_at`/`element_at_opt`, and `take_while`/`skip_while` behave per contract.
   4. `linq.Num` is implemented for `u8..u64`, `i8..i64`, `f32`, and `f64`; `sum` uses `checked_add` and fails `std.Overflow`; `average` returns `f64`; `range(start, count)` uses C# count semantics (not end), and `repeat(value, count)`/`empty<T>()` generate sequences.
   5. Fallible eager callbacks (`fails E`) propagate via `?` for `select`/`where`/`aggregate`/`each` plus `collect_result`; free functions over `[T]` and a scalar-only extension trait (e.g. `count_where`) work without colliding with `std` inherent names.
-**Plans**: 6/6 plans executed
+**Plans**: 6/6 plans complete
 - [x] 02-01-PLAN.md
 - [x] 02-02-PLAN.md
 - [x] 02-03-PLAN.md
@@ -142,7 +142,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation, Semantics Contract & Eager Core | 5/5 | Complete    | 2026-12-26 |
-| 2. Eager Operator Breadth & Native Sources | 6/6 | In Progress | - |
+| 2. Eager Operator Breadth & Native Sources | 6/6 | Complete    | 2026-12-26 |
 | 3. Lazy `std.Iter` Core | 0/TBD | Not started | - |
 | 4. Method-Chain Query DSL | 0/TBD | Not started | - |
 | 5. Typed SQL Builder Core | 0/TBD | Not started | - |
