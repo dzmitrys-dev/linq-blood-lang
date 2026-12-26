@@ -482,3 +482,141 @@ pub fn Expr.to_sql<T>(e: Expr<T>, dialect: sql.Dialect) -> str fails { sql.Error
     let (s, _params) = e.build(dialect)?
     s
 }
+
+/// Simple `CASE base` builder returned by `case_of` before the first `when` branch (C# `switch`
+/// expression analogue); add at least one branch with `.when(value, result)`.
+pub struct SimpleCase<T> {
+    priv base: sql.Query,
+    priv whens: Vec<(sql.Query, sql.Query)>
+}
+
+/// Simple `CASE base WHEN ... THEN ...` builder after at least one `when` branch; finish with
+/// `.else_(result)` returning `Expr<U>` or `.end()` returning `Expr<Option<U>>` without `ELSE`.
+pub struct SimpleCaseR<T, U> {
+    priv base: sql.Query,
+    priv whens: Vec<(sql.Query, sql.Query)>
+}
+
+/// Searched `CASE WHEN cond THEN result ...` builder (C# conditional `?:` chain analogue); finish
+/// with `.else_(result)` returning `Expr<T>` or `.end()` returning `Expr<Option<T>>` without
+/// `ELSE`.
+pub struct SearchedCase<T> {
+    priv branches: Vec<(sql.Query, sql.Query)>
+}
+
+/// Start a simple `CASE base` expression from a typed column or expression (C# `switch`
+/// expression analogue); add branches with `.when(value, result)` and finish with
+/// `.else_(result)` or `.end()`.
+pub fn case_of<T, A: ColumnRef<T>>(base: A) -> SimpleCase<T> {
+    SimpleCase {
+        base: column_query(base),
+        whens: Vec.new<(sql.Query, sql.Query)>()
+    }
+}
+
+/// Add the first `WHEN value THEN result` branch to a simple CASE expression (C# `switch` arm);
+/// value and result render through `Operand.write_expr` so literals bind as parameters and
+/// columns/expressions render as SQL text.
+pub fn SimpleCase.when<T, U, V: Operand<T>, R: Operand<U>>(move c: SimpleCase<T>, v: V, r: R) -> SimpleCaseR<T, U> {
+    let SimpleCase { base, whens } = move c
+    whens.push((arg_query(v), arg_query(r)))
+    SimpleCaseR { base: base, whens: whens }
+}
+
+/// Add another `WHEN value THEN result` branch to a simple CASE expression.
+pub fn SimpleCaseR.when<T, U, V: Operand<T>, R: Operand<U>>(move c: SimpleCaseR<T, U>, v: V, r: R) -> SimpleCaseR<T, U> {
+    let SimpleCaseR { base, whens } = move c
+    whens.push((arg_query(v), arg_query(r)))
+    SimpleCaseR { base: base, whens: whens }
+}
+
+/// Finish a simple CASE expression with `ELSE result` returning a non-null `Expr<U>`.
+pub fn SimpleCaseR.else_<T, U, R: Operand<U>>(move c: SimpleCaseR<T, U>, r: R) -> Expr<U> {
+    let SimpleCaseR { base, whens } = move c
+    render_simple_case<U>(base, whens, Option<sql.Query>.Some { value: arg_query(r) })
+}
+
+/// Finish a simple CASE expression without `ELSE` (SQL `NULL` when no branch matches), returning
+/// `Expr<Option<U>>`.
+pub fn SimpleCaseR.end<T, U>(move c: SimpleCaseR<T, U>) -> Expr<Option<U>> {
+    let SimpleCaseR { base, whens } = move c
+    render_simple_case<Option<U>>(base, whens, Option<sql.Query>.None)
+}
+
+/// Start a searched `CASE WHEN cond THEN result ...` expression (C# conditional `?:` chain
+/// analogue) with its first condition query and result operand; add branches with `.when` and
+/// finish with `.else_(result)` or `.end()`.
+pub fn case_when<T, R: Operand<T>>(move cond: sql.Query, result: R) -> SearchedCase<T> {
+    let branches = Vec.new<(sql.Query, sql.Query)>()
+    branches.push((cond, arg_query(result)))
+    SearchedCase { branches: branches }
+}
+
+/// Add a `WHEN cond THEN result` branch to a searched CASE expression; condition is a predicate
+/// query and result renders through `Operand.write_expr` (bound when literal).
+pub fn SearchedCase.when<T, R: Operand<T>>(move c: SearchedCase<T>, move cond: sql.Query, result: R) -> SearchedCase<T> {
+    let SearchedCase { branches } = move c
+    branches.push((cond, arg_query(result)))
+    SearchedCase { branches: branches }
+}
+
+/// Finish a searched CASE expression with `ELSE result` returning a non-null `Expr<T>`.
+pub fn SearchedCase.else_<T, R: Operand<T>>(move c: SearchedCase<T>, result: R) -> Expr<T> {
+    let SearchedCase { branches } = move c
+    render_searched_case<T>(branches, Option<sql.Query>.Some { value: arg_query(result) })
+}
+
+/// Finish a searched CASE expression without `ELSE` (SQL `NULL` when no branch matches),
+/// returning `Expr<Option<T>>`.
+pub fn SearchedCase.end<T>(move c: SearchedCase<T>) -> Expr<Option<T>> {
+    let SearchedCase { branches } = move c
+    render_searched_case<Option<T>>(branches, Option<sql.Query>.None)
+}
+
+priv fn render_simple_case<T>(
+    base: sql.Query,
+    whens: Vec<(sql.Query, sql.Query)>,
+    els: Option<sql.Query>
+) -> Expr<T> {
+    let b = sql.begin(16u64, 32u64)
+    b.lit("CASE ")
+    b.push_query(base)
+    for i in 0u64..whens.len() {
+        b.lit(" WHEN ")
+        b.push_query(whens[i].0)
+        b.lit(" THEN ")
+        b.push_query(whens[i].1)
+    }
+    match els {
+        Option.Some { value } => {
+            b.lit(" ELSE ")
+            b.push_query(value)
+        },
+        Option.None => ()
+    }
+    b.lit(" END")
+    Expr { q: b.finish() }
+}
+
+priv fn render_searched_case<T>(
+    branches: Vec<(sql.Query, sql.Query)>,
+    els: Option<sql.Query>
+) -> Expr<T> {
+    let b = sql.begin(16u64, 32u64)
+    b.lit("CASE")
+    for i in 0u64..branches.len() {
+        b.lit(" WHEN ")
+        b.push_query(branches[i].0)
+        b.lit(" THEN ")
+        b.push_query(branches[i].1)
+    }
+    match els {
+        Option.Some { value } => {
+            b.lit(" ELSE ")
+            b.push_query(value)
+        },
+        Option.None => ()
+    }
+    b.lit(" END")
+    Expr { q: b.finish() }
+}
