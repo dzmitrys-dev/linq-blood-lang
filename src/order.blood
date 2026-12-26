@@ -1,0 +1,153 @@
+namespace linq
+
+/// Ordered query builder (C# `IOrderedEnumerable<T>`): a wrapper around an owned
+/// `Seq<T>` carrying one tie-group id per element in sorted encounter order, so
+/// `then_by` / `then_by_descending` can refine equal-key classes without storing
+/// key selectors or comparator closures. Created by `order_by` / `order_by_descending`.
+pub struct Ordered<T> {
+    priv seq: Seq<T>,
+    priv groups: Vec<u64>
+}
+
+/// Sort elements by a borrowing key selector `T -> K` (`K: std.Ord`) into an
+/// `Ordered<T>` builder (C# `OrderBy`); the sort is stable, so equal keys keep their
+/// original encounter order. NaN follows `std.Ord`: unordered keys sort last
+/// ascending (and `cmp(NaN, NaN) == .Equal`, so NaN keys form one tie group that
+/// `then_by` can refine). Empty and single-element inputs are supported; use the
+/// separate eager `reverse` operator to reverse an existing order, and there is no
+/// comparator-overload variant in this release.
+pub fn Seq.order_by<T, K: std.Ord>(move s: Seq<T>, key: T -> K) -> Ordered<T> {
+    let keyed: Vec<(T, K)> = []
+    for x in move s.items {
+        let k = key(x)
+        keyed.push((x, k))
+    }
+    keyed.sort_by { a, b => std.Ord.cmp(a.1, b.1) }
+    pack_ordered(keyed)
+}
+
+/// Sort elements by a borrowing key selector `T -> K` (`K: std.Ord`) in descending
+/// key order into an `Ordered<T>` builder (C# `OrderByDescending`); the sort is
+/// stable, so equal keys keep their original encounter order. NaN follows `std.Ord`:
+/// unordered keys sort first descending. Empty and single-element inputs are supported;
+/// there is no comparator-overload variant in this release.
+pub fn Seq.order_by_descending<T, K: std.Ord>(move s: Seq<T>, key: T -> K) -> Ordered<T> {
+    let keyed: Vec<(T, K)> = []
+    for x in move s.items {
+        let k = key(x)
+        keyed.push((x, k))
+    }
+    keyed.sort_by { a, b => std.Ord.cmp(b.1, a.1) }
+    pack_ordered(keyed)
+}
+
+/// Wrap already-sorted `(element, key)` pairs into an `Ordered<T>`, compressing equal-key
+/// runs into tie-group ids with `std.Ord.cmp(...) == .Equal` (NaN compares Equal to itself).
+priv fn pack_ordered<T, K: std.Ord>(move keyed: Vec<(T, K)>) -> Ordered<T> {
+    let out_items: Vec<T> = []
+    let out_groups: Vec<u64> = []
+    let gid: u64 = 0
+    let have: bool = false
+    let prev: Option<K> = .None
+    for pair in move keyed {
+        let (x, k) = pair
+        let same = false
+        if have {
+            match prev {
+                .Some(pk) => {
+                    if std.Ord.cmp(pk, k) == .Equal {
+                        same = true
+                    }
+                }
+                .None => {}
+            }
+        }
+        if have && !same {
+            gid += 1
+        }
+        out_items.push(x)
+        out_groups.push(gid)
+        prev = .Some(k)
+        have = true
+    }
+    Ordered { seq: Seq { items: out_items }, groups: out_groups }
+}
+
+/// Refine only the tie groups of an ordered result by a second borrowing key selector
+/// (C# `ThenBy`); elements keep the order established by previous keys and are stably
+/// re-sorted by the new key inside each tie group. NaN follows `std.Ord` (last ascending;
+/// NaN keys stay one tie group).
+pub fn Ordered.then_by<T, K: std.Ord>(move o: Ordered<T>, key: T -> K) -> Ordered<T> {
+    refine_groups(move o, key, true)
+}
+
+/// Refine only the tie groups of an ordered result by a second borrowing key selector
+/// in descending key order (C# `ThenByDescending`); elements keep the order established
+/// by previous keys and are stably re-sorted inside each tie group. NaN follows
+/// `std.Ord` (first descending; NaN keys stay one tie group).
+pub fn Ordered.then_by_descending<T, K: std.Ord>(move o: Ordered<T>, key: T -> K) -> Ordered<T> {
+    refine_groups(move o, key, false)
+}
+
+/// Re-sort elements within their existing tie groups by `key` (ascending or descending),
+/// then re-compress equal `(old group, new key)` runs into fresh group ids.
+priv fn refine_groups<T, K: std.Ord>(move o: Ordered<T>, key: T -> K, ascending: bool) -> Ordered<T> {
+    let items = o.seq.items
+    let gids = o.groups
+    let tmp: Vec<(T, u64, K)> = []
+    let i: u64 = 0
+    for x in move items {
+        let g = gids[i]
+        let k = key(x)
+        tmp.push((x, g, k))
+        i += 1
+    }
+    if ascending {
+        tmp.sort_by { a, b =>
+            let first = std.Ord.cmp(a.1, b.1)
+            if first == .Equal {
+                std.Ord.cmp(a.2, b.2)
+            } else {
+                first
+            }
+        }
+    } else {
+        tmp.sort_by { a, b =>
+            let first = std.Ord.cmp(a.1, b.1)
+            if first == .Equal {
+                std.Ord.cmp(b.2, a.2)
+            } else {
+                first
+            }
+        }
+    }
+    let out_items: Vec<T> = []
+    let out_groups: Vec<u64> = []
+    let gid: u64 = 0
+    let have: bool = false
+    let prev_g: u64 = 0
+    let prev_k: Option<K> = .None
+    for item in move tmp {
+        let (x, g, k) = item
+        let same = false
+        if have && g == prev_g {
+            match prev_k {
+                .Some(pk) => {
+                    if std.Ord.cmp(pk, k) == .Equal {
+                        same = true
+                    }
+                }
+                .None => {}
+            }
+        }
+        if have && !same {
+            gid += 1
+        }
+        out_items.push(x)
+        out_groups.push(gid)
+        prev_g = g
+        prev_k = .Some(k)
+        have = true
+    }
+    Ordered { seq: Seq { items: out_items }, groups: out_groups }
+}
