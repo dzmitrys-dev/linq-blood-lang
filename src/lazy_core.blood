@@ -268,3 +268,121 @@ impl<I: std.Iter<T>, T> std.Iter<T> for SkipWhileIt<I, T> {
 pub fn Lazy.skip_while<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: fn(T) -> bool) -> Lazy<SkipWhileIt<I, T>, T> {
     Lazy { inner: SkipWhileIt { inner: s.inner, keep: keep, skipping: true } }
 }
+
+/// Streaming `chain` adapter state machine: drains the first iterator, then
+/// the second; deferred until `next` and zero-allocation.
+pub struct ChainIt<I, J, T> {
+    priv first: I,
+    priv second: J,
+    priv first_done: bool
+}
+
+impl<I: std.Iter<T>, J: std.Iter<T>, T> std.Iter<T> for ChainIt<I, J, T> {
+    fn next(mut s: ChainIt<I, J, T>) -> Option<T> {
+        if !s.first_done {
+            match std.Iter.next(mut s.first) {
+                .Some(x) => { return .Some(x) }
+                .None => { s.first_done = true }
+            }
+        }
+        std.Iter.next(mut s.second)
+    }
+}
+
+/// Concatenate this pipeline with any second `J: std.Iter<T>`, lazily (C#
+/// `Concat`; `chain` is the canonical lazy concatenation name and there is no
+/// `concat` alias). Streaming and zero-allocation, preserving encounter order.
+pub fn Lazy.chain<I: std.Iter<T>, J: std.Iter<T>, T>(move s: Lazy<I, T>, move other: J) -> Lazy<ChainIt<I, J, T>, T> {
+    Lazy { inner: ChainIt { first: s.inner, second: other, first_done: false } }
+}
+
+/// Streaming `zip` adapter state machine holding both iterators and a done
+/// flag; deferred until `next` and zero-allocation.
+pub struct ZipIt<I, J, T, U> {
+    priv first: I,
+    priv second: J,
+    priv done: bool
+}
+
+impl<I: std.Iter<T>, J: std.Iter<U>, T, U> std.Iter<(T, U)> for ZipIt<I, J, T, U> {
+    fn next(mut s: ZipIt<I, J, T, U>) -> Option<(T, U)> {
+        if s.done {
+            return .None
+        }
+        let a = std.Iter.next(mut s.first)
+        match move a {
+            .Some(x) => {
+                let b = std.Iter.next(mut s.second)
+                match move b {
+                    .Some(y) => .Some((x, y)),
+                    .None => {
+                        s.done = true
+                        .None
+                    }
+                }
+            }
+            .None => {
+                s.done = true
+                .None
+            }
+        }
+    }
+}
+
+/// Pair elements positionally until either side ends (C# `Zip`): stops at the
+/// shorter side and becomes exhausted; streaming and zero-allocation.
+pub fn Lazy.zip<I: std.Iter<T>, J: std.Iter<U>, T, U>(move s: Lazy<I, T>, move other: J) -> Lazy<ZipIt<I, J, T, U>, (T, U)> {
+    Lazy { inner: ZipIt { first: s.inner, second: other, done: false } }
+}
+
+/// Streaming `index` adapter state machine adding a 0-based `u64` position to
+/// each element; deferred until `next` and zero-allocation.
+pub struct IndexIt<I, T> {
+    priv inner: I,
+    priv at: u64
+}
+
+impl<I: std.Iter<T>, T> std.Iter<(u64, T)> for IndexIt<I, T> {
+    fn next(mut s: IndexIt<I, T>) -> Option<(u64, T)> {
+        let x = std.Iter.next(mut s.inner)?
+        let i = s.at
+        s.at += 1
+        .Some((i, x))
+    }
+}
+
+/// Pair each element with its 0-based position as `(u64, T)` (C# `Select`
+/// with index). The counter is `u64` and wraps only after 2^64 elements
+/// (practically unreachable); streaming and zero-allocation.
+pub fn Lazy.index<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Lazy<IndexIt<I, T>, (u64, T)> {
+    Lazy { inner: IndexIt { inner: s.inner, at: 0 } }
+}
+
+/// Streaming `fuse` adapter state machine making exhaustion sticky via a done
+/// flag; deferred until `next` and zero-allocation.
+pub struct FuseIt<I, T> {
+    priv inner: I,
+    priv done: bool
+}
+
+impl<I: std.Iter<T>, T> std.Iter<T> for FuseIt<I, T> {
+    fn next(mut s: FuseIt<I, T>) -> Option<T> {
+        if s.done {
+            return .None
+        }
+        match std.Iter.next(mut s.inner) {
+            .Some(x) => .Some(x),
+            .None => {
+                s.done = true
+                .None
+            }
+        }
+    }
+}
+
+/// Fuse an iterator so `.None` is sticky for non-fused sources (no direct C#
+/// name: `std.Iter` does not guarantee fused iterators, so after the first
+/// `.None` every later `next` returns `.None`); streaming and zero-allocation.
+pub fn Lazy.fuse<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Lazy<FuseIt<I, T>, T> {
+    Lazy { inner: FuseIt { inner: s.inner, done: false } }
+}
