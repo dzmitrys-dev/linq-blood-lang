@@ -42,6 +42,27 @@ test "min max min_by max_by skip NaN" {
     if all_nan_max is .Some(x) {
         std.test.assert_eq("all nan max_by keeps first", x.id, 1)
     } else { assert false }
+    let ordered_nan_vals = std.slice.to_vec([1.0f64, nan])
+    if from_vec(ordered_nan_vals.clone()).min() is .Some(x) {
+        assert !std.f64.is_nan(x)
+        std.test.assert_eq("min ordered before nan", x, 1.0)
+    } else { assert false }
+    if from_vec(ordered_nan_vals).max() is .Some(x) {
+        assert !std.f64.is_nan(x)
+        std.test.assert_eq("max ordered before nan", x, 1.0)
+    } else { assert false }
+    let ordered_nan_keys = std.slice.to_vec([
+        FKey { id: 1, key: 1.0 },
+        FKey { id: 2, key: nan }
+    ])
+    let min_by_ordered = from_vec(ordered_nan_keys.clone()).min_by { e => e.key }
+    if min_by_ordered is .Some(x) {
+        std.test.assert_eq("min_by ordered before nan", x.id, 1)
+    } else { assert false }
+    let max_by_ordered = from_vec(ordered_nan_keys).max_by { e => e.key }
+    if max_by_ordered is .Some(x) {
+        std.test.assert_eq("max_by ordered before nan", x.id, 1)
+    } else { assert false }
 }
 
 test "callbacks capture locals and non copy elements flow" {
