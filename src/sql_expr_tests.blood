@@ -433,3 +433,110 @@ test "sql aggregate expressions" {
     std.test.assert_eq("sum gt pg sql", s_having_pg, "SUM(\"age\") > $1")
     std.test.assert_eq("sum gt pg params", p_having_pg, std.slice.to_vec([sql.Val.Int(100i64)]))
 }
+
+test "sql case simple" {
+    let case_e = linq.sql.case_of(ExprUser.c().age)
+        .when(18i64, "adult")
+        .when(13i64, "teen")
+        .else_("child")
+    let (s_simple, p_simple) = case_e.build(.Sqlite)?
+    std.test.assert_eq("case simple sql", s_simple, "CASE \"age\" WHEN ? THEN ? WHEN ? THEN ? ELSE ? END")
+    std.test.assert_eq("case simple params", p_simple, std.slice.to_vec([
+        sql.Val.Int(18i64),
+        sql.Val.Text("adult"),
+        sql.Val.Int(13i64),
+        sql.Val.Text("teen"),
+        sql.Val.Text("child")
+    ]))
+    let (s_simple_pg, p_simple_pg) = case_e.build(.Postgres)?
+    std.test.assert_eq("case simple pg sql", s_simple_pg, "CASE \"age\" WHEN $1 THEN $2 WHEN $3 THEN $4 ELSE $5 END")
+    std.test.assert_eq("case simple pg params", p_simple_pg, std.slice.to_vec([
+        sql.Val.Int(18i64),
+        sql.Val.Text("adult"),
+        sql.Val.Int(13i64),
+        sql.Val.Text("teen"),
+        sql.Val.Text("child")
+    ]))
+}
+
+test "sql case searched" {
+    let case_e = linq.sql.case_when(linq.sql.gt(ExprUser.c().age, 18i64), "adult")
+        .when(linq.sql.lt(ExprUser.c().age, 13i64), "child")
+        .else_("teen")
+    let (s_searched, p_searched) = case_e.build(.Sqlite)?
+    std.test.assert_eq("case searched sql", s_searched, "CASE WHEN \"age\" > ? THEN ? WHEN \"age\" < ? THEN ? ELSE ? END")
+    std.test.assert_eq("case searched params", p_searched, std.slice.to_vec([
+        sql.Val.Int(18i64),
+        sql.Val.Text("adult"),
+        sql.Val.Int(13i64),
+        sql.Val.Text("child"),
+        sql.Val.Text("teen")
+    ]))
+    let (s_searched_pg, p_searched_pg) = case_e.build(.Postgres)?
+    std.test.assert_eq("case searched pg sql", s_searched_pg, "CASE WHEN \"age\" > $1 THEN $2 WHEN \"age\" < $3 THEN $4 ELSE $5 END")
+    std.test.assert_eq("case searched pg params", p_searched_pg, std.slice.to_vec([
+        sql.Val.Int(18i64),
+        sql.Val.Text("adult"),
+        sql.Val.Int(13i64),
+        sql.Val.Text("child"),
+        sql.Val.Text("teen")
+    ]))
+
+    let col_case = linq.sql.case_when(linq.sql.gt(ExprUser.c().age, 18i64), ExprOrder.c().note)
+        .else_(ExprUser.c().bio)
+    let (s_col_case, p_col_case) = col_case.build(.Sqlite)?
+    std.test.assert_eq("case column results sql", s_col_case, "CASE WHEN \"age\" > ? THEN \"note\" ELSE \"bio\" END")
+    std.test.assert_eq("case column results params", p_col_case, std.slice.to_vec([sql.Val.Int(18i64)]))
+    let (s_col_case_pg, p_col_case_pg) = col_case.build(.Postgres)?
+    std.test.assert_eq("case column results pg sql", s_col_case_pg, "CASE WHEN \"age\" > $1 THEN \"note\" ELSE \"bio\" END")
+    std.test.assert_eq("case column results pg params", p_col_case_pg, std.slice.to_vec([sql.Val.Int(18i64)]))
+
+    let expr_case = linq.sql.case_when(linq.sql.gt(ExprUser.c().age, 18i64), linq.sql.lower(ExprUser.c().email))
+        .else_("none")
+    let (s_expr_case, p_expr_case) = expr_case.build(.Sqlite)?
+    std.test.assert_eq("case expr result sql", s_expr_case, "CASE WHEN \"age\" > ? THEN LOWER(\"email\") ELSE ? END")
+    std.test.assert_eq("case expr result params", p_expr_case, std.slice.to_vec([sql.Val.Int(18i64), sql.Val.Text("none")]))
+
+    let evil = "x'); DROP TABLE users; --"
+    let evil_case = linq.sql.case_when(linq.sql.gt(ExprUser.c().age, 18i64), evil)
+        .else_("ok")
+    let (s_evil, p_evil) = evil_case.build(.Sqlite)?
+    std.test.assert_eq("case evil sql", s_evil, "CASE WHEN \"age\" > ? THEN ? ELSE ? END")
+    assert !s_evil.contains("DROP")
+    std.test.assert_eq("case evil params", p_evil, std.slice.to_vec([
+        sql.Val.Int(18i64),
+        sql.Val.Text("x'); DROP TABLE users; --"),
+        sql.Val.Text("ok")
+    ]))
+    let (s_evil_pg, p_evil_pg) = evil_case.build(.Postgres)?
+    std.test.assert_eq("case evil pg sql", s_evil_pg, "CASE WHEN \"age\" > $1 THEN $2 ELSE $3 END")
+    assert !s_evil_pg.contains("DROP")
+    std.test.assert_eq("case evil pg params", p_evil_pg, std.slice.to_vec([
+        sql.Val.Int(18i64),
+        sql.Val.Text("x'); DROP TABLE users; --"),
+        sql.Val.Text("ok")
+    ]))
+}
+
+test "sql case without else" {
+    let no_else_searched: linq.sql.Expr<Option<str>> = linq.sql.case_when(
+        linq.sql.gt(ExprUser.c().age, 18i64),
+        "adult"
+    ).end()
+    let (s_ne_s, p_ne_s) = no_else_searched.build(.Sqlite)?
+    std.test.assert_eq("case searched no else sql", s_ne_s, "CASE WHEN \"age\" > ? THEN ? END")
+    std.test.assert_eq("case searched no else params", p_ne_s, std.slice.to_vec([sql.Val.Int(18i64), sql.Val.Text("adult")]))
+    let (s_ne_s_pg, p_ne_s_pg) = no_else_searched.build(.Postgres)?
+    std.test.assert_eq("case searched no else pg sql", s_ne_s_pg, "CASE WHEN \"age\" > $1 THEN $2 END")
+    std.test.assert_eq("case searched no else pg params", p_ne_s_pg, std.slice.to_vec([sql.Val.Int(18i64), sql.Val.Text("adult")]))
+
+    let no_else_simple: linq.sql.Expr<Option<str>> = linq.sql.case_of(ExprUser.c().age)
+        .when(18i64, "adult")
+        .end()
+    let (s_ne_c, p_ne_c) = no_else_simple.build(.Sqlite)?
+    std.test.assert_eq("case simple no else sql", s_ne_c, "CASE \"age\" WHEN ? THEN ? END")
+    std.test.assert_eq("case simple no else params", p_ne_c, std.slice.to_vec([sql.Val.Int(18i64), sql.Val.Text("adult")]))
+    let (s_ne_c_pg, p_ne_c_pg) = no_else_simple.build(.Postgres)?
+    std.test.assert_eq("case simple no else pg sql", s_ne_c_pg, "CASE \"age\" WHEN $1 THEN $2 END")
+    std.test.assert_eq("case simple no else pg params", p_ne_c_pg, std.slice.to_vec([sql.Val.Int(18i64), sql.Val.Text("adult")]))
+}
