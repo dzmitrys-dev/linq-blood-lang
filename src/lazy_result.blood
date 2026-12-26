@@ -1,0 +1,79 @@
+/// Result-item core for lazy pipelines (namespace `linq.iter`): terminals and
+/// streaming adapters operating on `Result<T, E>` items. Lazy stored callbacks
+/// stay infallible (`std.Iter::next` cannot fail); errors travel as data in
+/// `Result` items and are collected or streamed here (D-09).
+namespace linq.iter
+
+/// Collect `Result<T, E>` items into `Result<Vec<T>, E>` (C# `ToList` over a
+/// sequence of results): consumes the pipeline, pushing each `.Ok` payload in
+/// encounter order into a freshly allocated `Vec`, and returns `.Ok` of that
+/// `Vec`. The first `.Err(e)` short-circuits collection via `?` and returns
+/// `.Err(e)` immediately — later items are never pulled — so the first error
+/// wins. An empty pipeline returns `.Ok` of an empty `Vec` and no extra
+/// element bound (such as a clone bound) is required. Lazy stored callbacks
+/// remain infallible; failures travel as `Result` items.
+pub fn Lazy.collect_result<I: std.Iter<Result<T, E>>, T, E>(move s: Lazy<I, Result<T, E>>) -> Result<Vec<T>, E> {
+    let out: Vec<T> = []
+    let it = move s
+    while std.Iter.next(mut it) is .Some(item) {
+        let v = item?
+        out.push(v)
+    }
+    .Ok(out)
+}
+
+/// Streaming `ok_values` adapter state machine: yields only `.Ok` payloads and
+/// drops `.Err` values one by one; deferred until `next`, zero-allocation and
+/// free of callbacks.
+pub struct OkValuesIt<I, T, E> {
+    priv inner: I
+}
+
+impl<I: std.Iter<Result<T, E>>, T, E> std.Iter<T> for OkValuesIt<I, T, E> {
+    fn next(mut s: OkValuesIt<I, T, E>) -> Option<T> {
+        loop {
+            let item = std.Iter.next(mut s.inner)?
+            match move item {
+                .Ok(v) => { break .Some(v) }
+                .Err(_e) => {}
+            }
+        }
+    }
+}
+
+/// Keep only the `.Ok` payloads from a pipeline of `Result<T, E>` items,
+/// dropping `.Err` values (C# `Select(x => x.Value)` after filtering Ok):
+/// streaming and zero-allocation, preserving encounter order, with no stored
+/// callback — any error remains a `Result` item datum and lazy callbacks stay
+/// infallible (D-09).
+pub fn Lazy.ok_values<I: std.Iter<Result<T, E>>, T, E>(move s: Lazy<I, Result<T, E>>) -> Lazy<OkValuesIt<I, T, E>, T> {
+    Lazy { inner: OkValuesIt { inner: s.inner } }
+}
+
+/// Streaming `err_values` adapter state machine: yields only `.Err` payloads
+/// and drops `.Ok` values one by one; deferred until `next`, zero-allocation
+/// and free of callbacks.
+pub struct ErrValuesIt<I, T, E> {
+    priv inner: I
+}
+
+impl<I: std.Iter<Result<T, E>>, T, E> std.Iter<E> for ErrValuesIt<I, T, E> {
+    fn next(mut s: ErrValuesIt<I, T, E>) -> Option<E> {
+        loop {
+            let item = std.Iter.next(mut s.inner)?
+            match move item {
+                .Ok(_v) => {}
+                .Err(e) => { break .Some(e) }
+            }
+        }
+    }
+}
+
+/// Keep only the `.Err` payloads from a pipeline of `Result<T, E>` items,
+/// dropping `.Ok` values (no direct C# analogue: error-projection stream over
+/// a sequence of results): streaming and zero-allocation, preserving encounter
+/// order, with no stored callback — errors remain `Result` item data and lazy
+/// callbacks stay infallible (D-09).
+pub fn Lazy.err_values<I: std.Iter<Result<T, E>>, T, E>(move s: Lazy<I, Result<T, E>>) -> Lazy<ErrValuesIt<I, T, E>, E> {
+    Lazy { inner: ErrValuesIt { inner: s.inner } }
+}
