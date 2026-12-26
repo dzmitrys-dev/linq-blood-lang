@@ -16,6 +16,16 @@ test "lazy chunk" {
         .to_vec()
     assert chunk_zero.len() == 0
 
+    // chunk(size > 0) streams incrementally over an unbounded source: two
+    // chunks consume exactly four source pulls.
+    let streamed = linq.iter.from(LazyPullGuard { used: 0u64, allowed: 4u64, limit: 100u64 })
+        .chunk(2)
+        .take(2)
+        .to_vec()
+    std.test.assert_eq("chunk unbounded len", streamed.len(), 2)
+    std.test.assert_eq("chunk unbounded first", streamed[0], sorted_u64([0, 1]))
+    std.test.assert_eq("chunk unbounded second", streamed[1], sorted_u64([2, 3]))
+
     let ones = linq.iter.from(0..3).chunk(1).to_vec()
     std.test.assert_eq("chunk 1 len", ones.len(), 3)
     std.test.assert_eq("chunk 1 first", ones[0], sorted_u64([0]))

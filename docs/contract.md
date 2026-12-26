@@ -446,15 +446,19 @@ and release builds.
 separately with `std.perf.heap_allocs()` without an allocating terminal (deferred
 adapters assert no allocation at call and a positive delta after the first `next`;
 eager-at-call adapters assert a positive delta at call; no `@budget(max_heap_allocs: 0)`
-is placed on them), they rely on finite inputs (the caller is responsible for supplying
-a finite source), and the streaming alternatives (`take`, `take_while`, `fuse`) remain
-available for bounded work. Their timing splits in two:
+is placed on them). Full-buffer adapters (`distinct`, `reverse`, `order_by*`, `group_by*`,
+`distinct_by*`) rely on finite inputs (the caller is responsible for supplying a finite
+source); `chunk(size > 0)` holds at most one chunk buffer and streams incrementally even
+over an infinite source (memory bounded by `size`; a huge `size` such as
+`std.u64.MAX` drains up to that size before yielding). The streaming alternatives
+(`take`, `take_while`, `fuse`) remain available for bounded work. Their timing splits in
+two:
 
 - **Deferred buffering (drains on first `next`):**
   - `chunk(size)` holds at most one `Vec<T>` chunk buffer (`T: std.Storable`).
     `chunk(0)` is an empty pipeline and returns `.None` without pulling the source; a
     trailing partial chunk is kept; `chunk(std.u64.MAX)` on a finite source yields one
-    chunk.
+    chunk, and `size > 0` streams incrementally over an infinite source.
   - `distinct` drains the whole source into a full `Vec<T>` buffer using a zero-clone
     `Map<T, ()>` to record first occurrences (`T: std.Eq + std.Hash + std.Storable`, no
     `T: Clone` bound), then yields elements in first-occurrence order.

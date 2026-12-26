@@ -3,9 +3,11 @@
 /// first `next` and allocate their buffers there. These adapters are not
 /// zero-allocation and require `T: std.Storable` (plus `Eq + Hash` for
 /// `distinct`); streaming adapters in `lazy_core.blood` stay allocation-free.
-/// Full-buffer adapters accumulate the whole source, and `chunk` holds at most
-/// one chunk buffer, so the caller is responsible for supplying finite inputs;
-/// `chunk(0)` returns `.None` without pulling. Key-based buffering adapters
+/// Full-buffer adapters (`distinct`, `reverse`, `order_by*`, `group_by*`,
+/// `distinct_by*`) require finite inputs; `chunk` holds at most one chunk
+/// buffer and streams incrementally (memory bounded by chunk size), so
+/// `chunk(size > 0)` also works on an infinite source. `chunk(0)` returns
+/// `.None` without pulling. Key-based buffering adapters
 /// (`order_by`/`group_by`/`distinct_by`) buffer eagerly at call time in their
 /// own free method bodies.
 namespace linq.iter
@@ -45,10 +47,10 @@ impl<I: std.Iter<T>, T: std.Storable> std.Iter<Vec<T>> for ChunkIt<I, T> {
 
 /// Split elements into `Vec<T>` chunks of at most `size` elements (C#
 /// `Chunk`). Buffers and allocates on the first `next` (not zero-allocation):
-/// at most one chunk buffer is held at a time, so a finite source streams
-/// chunk by chunk. `chunk(0)` returns an empty pipeline without pulling the
-/// source; a trailing partial chunk is kept; `chunk(std.u64.MAX)` over a
-/// finite source yields one chunk with all elements. Requires
+/// at most one chunk buffer is held at a time, so any source streams chunk by
+/// chunk with memory bounded by `size`. `chunk(0)` returns an empty pipeline
+/// without pulling the source; a trailing partial chunk is kept;
+/// `chunk(std.u64.MAX)` over a finite source yields one chunk. Requires
 /// `T: std.Storable` for generic `Vec` extraction.
 pub fn Lazy.chunk<I: std.Iter<T>, T: std.Storable>(move s: Lazy<I, T>, size: u64) -> Lazy<ChunkIt<I, T>, Vec<T>> {
     Lazy { inner: ChunkIt { inner: s.inner, cur: Vec.new(), size: size, done: false } }

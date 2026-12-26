@@ -166,7 +166,10 @@ adds a clone bound.
 
 ### Buffering adapters (explicit allocation)
 
-These allocate and are **not** zero-allocation; callers supply finite sources.
+These allocate and are **not** zero-allocation. Full-buffer adapters (`distinct`,
+`reverse`, `order_by*`, `group_by*`, `distinct_by*`) require finite sources; `chunk` with
+`size > 0` holds at most one chunk buffer (memory bounded by chunk size) and streams
+incrementally even over an infinite source.
 
 - Deferred (drains on first `next`): `chunk` (`Vec<T>` chunks, `T: std.Storable`;
   `chunk(0)` empty without pulling; trailing partial chunk kept), `distinct`
