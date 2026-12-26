@@ -16,7 +16,7 @@
     {
       "number": "3",
       "name": "Lazy `std.Iter` Core",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "4",
@@ -44,5 +44,5 @@
     "label": "Advance to the next step",
     "reason": "Phase 3 of 7 · 29% · executing"
   },
-  "updated_at": "2026-12-26T18:04:33.165Z"
+  "updated_at": "2026-12-26T18:11:45.791Z"
 }

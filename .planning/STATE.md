@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Lazy `std.Iter` Core
 status: executing
-stopped_at: Phase 02 complete, ready to plan Phase 3
-last_updated: "2026-12-26T18:04:33.151Z"
+stopped_at: Completed 03-01-PLAN.md
+last_updated: "2026-12-26T18:12:02.285Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 02 complete, transitioned to Phase 3
-state_head: 404bc2b6ea9e6cb313cd0e9d9e8b4fe342168eb1
+state_head: f5fcf1f633dc911899496c5a403ac2275bd7a8ae
 progress:
   total_phases: 7
   completed_phases: 2
   total_plans: 17
-  completed_plans: 11
+  completed_plans: 12
   percent: 29
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 03 (Lazy `std.Iter` Core) — READY TO EXECUTE
-Plan: Not started
+Plan: 2 of 6
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 02 complete, transitioned to Phase 3
 Progress: [███░░░░░░░] 29%
@@ -67,6 +67,7 @@ Progress: [███░░░░░░░] 29%
 | Phase 02 P04 | 4 min (252 s) | 2 tasks | 5 files |
 | Phase 02 P05 | 6 min (393 s) | 3 tasks | 2 files |
 | Phase 02 P06 | 3 min (185 s) | 2 tasks | 3 files |
+| Phase 03 P01 | 3 min (173 s) | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -129,6 +130,13 @@ Recent decisions affecting current work:
 - [Phase 02]: README.md moved to Phase 2 status with verified Phase 2 quick-start examples (order_by/take, then_by, sum/average, group_by) and Phase 1/2 marked done; Dep { name: linq, caps: [.Clock] } and the test-only unaudited crypto/TLS caveat kept intact
 - [Phase 02]: Full Phase 2 gate green: blood check ok, blood test and blood test --release 66 passed failed=0, blood lint 0 findings, blood pkg lock --offline 9 verified dependencies, doc anchors exit 0, no fn main in src, manifest/lock unchanged
 - [Phase 02]: Shared requirements EAGER-11, EAGER-30, EAGER-32, EAGER-34, EAGER-35 settled and marked complete on 02-06; Phase 2 complete
+- [Phase 03]: linq.iter.from wraps any I: std.Iter<T> in Lazy<I, T>, which implements std.Iter<T> itself (for/Vec.extend work); chain methods consume move self and no blanket impls or extension traits exist (D-01, LAZY-01)
+- [Phase 03]: Streaming adapters store only capture-free fn pointers called via local bindings; select_many takes fn(move T) -> J with J: std.Iter<U> and drains each inner iterator through cur: Option<J> (D-02, D-03, T-03-02)
+- [Phase 03]: take(0) returns None before pulling, skip clears left = 0 on source end without underflow, take(std.u64.MAX) keeps all, index counts u64 from zero, fuse makes .None sticky and chain is the canonical lazy concatenation (no concat alias) (D-03, D-07, T-03-01, T-03-03)
+- [Phase 03]: Five private @budget(max_heap_allocs: 0) wrappers in src/lazy_budget_tests.blood prove streaming chains allocate nothing in dev and release; blood-lint.json affine lists all 25 linq.iter.* structs with allow empty (LAZY-09, D-08, T-03-04)
+- [Phase 03]: Phase 3 plan 03-01 gate green: blood check ok, blood test and blood test --release 81 passed failed=0, blood lint 0 findings, blood pkg lock --offline 9 verified dependencies, package.blood/package.lock unchanged, no main()
+- [Phase 03]: TDD RED evidence recorded semantically for all three 03-01 tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02 precedent
+- [Phase 03]: Shared requirements LAZY-01/02/03/09 (also declared by 03-06) stayed blocked by ready-ids gate; none marked complete yet, settling on 03-06
 
 ### Pending Todos
 
@@ -149,6 +157,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T16:43:33.805Z
-Stopped at: Phase 02 complete, ready to plan Phase 3
+Last session: 2026-12-26T18:11:46.281Z
+Stopped at: Completed 03-01-PLAN.md
 Resume file: None
