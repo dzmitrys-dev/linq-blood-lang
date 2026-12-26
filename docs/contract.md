@@ -508,11 +508,13 @@ overloading and `fn` pointers cannot implement traits, the policy form of a base
 operator carries the `_with` suffix — `where_with`, `select_with`, `filter_map_with`,
 `take_while_with`, `skip_while_with`, `order_by_with`, `group_by_with`,
 `distinct_by_with` — and is documented as the policy form of that operator, not a
-separate operator. Inline closures, including capturing ones, are allowed only in
-terminals (`aggregate`, `each`, `find`, `find_map`, `count_where`, `any_where`,
-`all_where`, `position`, `min_by`, `max_by`, `to_map`, etc.) where they execute
-immediately. Lazy adapters are infallible: `std.Iter::next` cannot fail, so no stored
-callback declares `fails E` or `needs`.
+separate operator. Capturing inline closures are allowed only in terminals
+(`aggregate`, `each`, `find`, `find_map`, `count_where`, `any_where`, `all_where`,
+`position`, `min_by`, `max_by`, `to_map`, etc.) where they execute immediately; lazy
+adapters accept only capture-free closure literals that coerce to the stored `fn`
+pointers in the table above (or stateful policy structs via the `_with` forms). Lazy
+adapters are infallible: `std.Iter::next` cannot fail, so no stored callback declares
+`fails E` or `needs`.
 
 Policy example:
 
