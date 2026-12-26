@@ -1,0 +1,285 @@
+namespace linq
+
+/// Table fixture for SQLite Memory smoke tests (table `users`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "users")
+pub struct LiteUser {
+    pub id: i64,
+    pub email: str,
+    pub bio: Option<str>,
+    pub age: i64
+}
+
+/// Table fixture for SQLite Memory smoke tests (table `orders`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "orders")
+pub struct LiteOrder {
+    pub id: i64,
+    pub user_id: i64,
+    pub total: f64,
+    pub note: Option<str>
+}
+
+/// Row fixture projecting a single `id` column.
+@derive(Copy, sql.Row)
+pub struct LiteIdRow {
+    pub id: i64
+}
+
+/// Row fixture projecting joined user and order ids.
+@derive(Copy, sql.Row)
+pub struct LiteJoinRow {
+    pub id: i64,
+    pub oid: i64
+}
+
+/// Row fixture projecting grouped aggregate results.
+@derive(Copy, sql.Row)
+pub struct LiteGroupRow {
+    pub user_id: i64,
+    pub total_sum: f64,
+    pub n: i64
+}
+
+/// Seed the in-memory SQLite database with the `users` and `orders` tables and fixture rows.
+priv fn lite_seed() -> () needs { sql.Db } fails { sql.Error } {
+    sql.exec_script(LiteUser.create_table_sql(.Sqlite))?
+    sql.exec_script(LiteOrder.create_table_sql(.Sqlite))?
+    let _ = sql.exec(
+        "INSERT INTO \"users\" (\"id\", \"email\", \"bio\", \"age\") VALUES (?, ?, ?, ?)",
+        [sql.int(1), sql.text("alice@example.com"), sql.text("bio"), sql.int(30)]
+    )?
+    let _ = sql.exec(
+        "INSERT INTO \"users\" (\"id\", \"email\", \"bio\", \"age\") VALUES (?, ?, ?, ?)",
+        [sql.int(2), sql.text("bob@example.com"), sql.Val.Null, sql.int(17)]
+    )?
+    let _ = sql.exec(
+        "INSERT INTO \"users\" (\"id\", \"email\", \"bio\", \"age\") VALUES (?, ?, ?, ?)",
+        [sql.int(3), sql.text("carol@example.com"), sql.text("x"), sql.int(25)]
+    )?
+    let _ = sql.exec(
+        "INSERT INTO \"orders\" (\"id\", \"user_id\", \"total\", \"note\") VALUES (?, ?, ?, ?)",
+        [sql.int(10), sql.int(1), sql.real(50.0), sql.text("a")]
+    )?
+    let _ = sql.exec(
+        "INSERT INTO \"orders\" (\"id\", \"user_id\", \"total\", \"note\") VALUES (?, ?, ?, ?)",
+        [sql.int(11), sql.int(1), sql.real(75.0), sql.Val.Null]
+    )?
+    let _ = sql.exec(
+        "INSERT INTO \"orders\" (\"id\", \"user_id\", \"total\", \"note\") VALUES (?, ?, ?, ?)",
+        [sql.int(12), sql.int(2), sql.real(5.0), sql.text("b")]
+    )?
+}
+
+test "sql sqlite smoke filters ordering and pagination" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        lite_seed()?
+
+        let q_null = linq.sql.from<LiteUser>()
+            .where(linq.sql.eq(LiteUser.c().bio, Option<str>.None))
+        let (s_null, p_null) = q_null.build(.Sqlite)?
+        let rows_null = sql.query_as<LiteUser>(s_null, p_null)?
+        std.test.assert_eq("sqlite null eq len", rows_null.len(), 1u64)
+        std.test.assert_eq("sqlite null eq id", rows_null[0].id, 2i64)
+
+        let q_in = linq.sql.from<LiteUser>()
+            .where(linq.sql.in_list(LiteUser.c().id, [1i64, 3i64]))
+            .order_by(linq.sql.desc(LiteUser.c().id))
+        let (s_in, p_in) = q_in.build(.Sqlite)?
+        let rows_in = sql.query_as<LiteUser>(s_in, p_in)?
+        std.test.assert_eq("sqlite in len", rows_in.len(), 2u64)
+        std.test.assert_eq("sqlite in first", rows_in[0].id, 3i64)
+        std.test.assert_eq("sqlite in second", rows_in[1].id, 1i64)
+
+        let q_btw = linq.sql.from<LiteUser>()
+            .where(linq.sql.between(LiteUser.c().age, 18i64, 30i64))
+            .order_by(linq.sql.asc(LiteUser.c().bio))
+        let (s_btw, p_btw) = q_btw.build(.Sqlite)?
+        let rows_btw = sql.query_as<LiteUser>(s_btw, p_btw)?
+        std.test.assert_eq("sqlite between len", rows_btw.len(), 2u64)
+        std.test.assert_eq("sqlite between asc first", rows_btw[0].id, 1i64)
+        std.test.assert_eq("sqlite between asc second", rows_btw[1].id, 3i64)
+
+        let q_like = linq.sql.from<LiteUser>()
+            .where(linq.sql.like(LiteUser.c().email, "ALICE%"))
+        let (s_like, p_like) = q_like.build(.Sqlite)?
+        let rows_like = sql.query_as<LiteUser>(s_like, p_like)?
+        std.test.assert_eq("sqlite like case insensitive len", rows_like.len(), 1u64)
+
+        let q_page = linq.sql.from<LiteUser>()
+            .order_by(linq.sql.asc(LiteUser.c().id))
+            .limit(1)
+            .offset(1)
+        let (s_page, p_page) = q_page.build(.Sqlite)?
+        let rows_page = sql.query_as<LiteUser>(s_page, p_page)?
+        std.test.assert_eq("sqlite limit offset len", rows_page.len(), 1u64)
+        std.test.assert_eq("sqlite limit offset id", rows_page[0].id, 2i64)
+
+        let q_off = linq.sql.from<LiteUser>()
+            .order_by(linq.sql.asc(LiteUser.c().id))
+            .offset(2)
+        let (s_off, p_off) = q_off.build(.Sqlite)?
+        let rows_off = sql.query_as<LiteUser>(s_off, p_off)?
+        std.test.assert_eq("sqlite offset only built len", rows_off.len(), 1u64)
+        std.test.assert_eq("sqlite offset only built id", rows_off[0].id, 3i64)
+        let (s_off_tq, p_off_tq) = q_off.to_query().build(.Sqlite)?
+        let rows_off_tq = sql.query_as<LiteUser>(s_off_tq, p_off_tq)?
+        std.test.assert_eq("sqlite offset only to_query len", rows_off_tq.len(), 1u64)
+        std.test.assert_eq("sqlite offset only to_query id", rows_off_tq[0].id, 3i64)
+
+        let q_first = linq.sql.from<LiteUser>()
+            .order_by(linq.sql.desc(LiteUser.c().id))
+            .first()
+        let (s_first, p_first) = q_first.build(.Sqlite)?
+        let rows_first = sql.query_as<LiteUser>(s_first, p_first)?
+        std.test.assert_eq("sqlite first desc len", rows_first.len(), 1u64)
+        std.test.assert_eq("sqlite first desc id", rows_first[0].id, 3i64)
+
+        let cq = linq.sql.from<LiteUser>()
+            .where(linq.sql.gt(LiteUser.c().age, 18i64))
+            .count()
+        let (s_cnt, p_cnt) = cq.build(.Sqlite)?
+        let cnt = sql.scalar<i64>(s_cnt, p_cnt)?
+        std.test.assert_eq("sqlite count scalar", cnt, 2i64)
+    }
+}
+
+test "sql sqlite smoke join group cte and sets" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        lite_seed()?
+
+        let q_join = linq.sql.from_as<LiteUser>("u")
+            .join(LiteOrder.table(), "o", linq.sql.eq(
+                linq.sql.col_as(LiteOrder.c().user_id, "o"),
+                linq.sql.col_as(LiteUser.c().id, "u")
+            ))
+            .select(linq.sql.col_as(LiteUser.c().id, "u"))
+            .select_as(linq.sql.col_as(LiteOrder.c().id, "o"), "oid")
+        let (s_join, p_join) = q_join.build(.Sqlite)?
+        let rows_join: Vec<LiteJoinRow> = sql.query_as<LiteJoinRow>(s_join, p_join)?
+        std.test.assert_eq("sqlite join rows", rows_join.len(), 3u64)
+
+        let q_group = linq.sql.from<LiteOrder>()
+            .select(LiteOrder.c().user_id)
+            .select_as(linq.sql.sum(LiteOrder.c().total), "total_sum")
+            .select_as(linq.sql.count_all(), "n")
+            .group_by(LiteOrder.c().user_id)
+            .having(linq.sql.gt(linq.sql.count_all(), 1u64))
+            .order_by(linq.sql.desc(linq.sql.count_all()))
+        let (s_group, p_group) = q_group.build(.Sqlite)?
+        let rows_group: Vec<LiteGroupRow> = sql.query_as<LiteGroupRow>(s_group, p_group)?
+        std.test.assert_eq("sqlite group rows", rows_group.len(), 1u64)
+        std.test.assert_eq("sqlite group user", rows_group[0].user_id, 1i64)
+        std.test.assert_eq("sqlite group sum", rows_group[0].total_sum, 125.0)
+        std.test.assert_eq("sqlite group n", rows_group[0].n, 2i64)
+
+        let active = linq.sql.from<LiteUser>()
+            .select(LiteUser.c().id)
+            .where(linq.sql.gt(LiteUser.c().age, 18i64))
+        let q_cte = linq.sql.from_cte<LiteUser>("active")
+            .select(LiteUser.c().id)
+            .with(linq.sql.cte("active", active))
+        let (s_cte, p_cte) = q_cte.build(.Sqlite)?
+        let rows_cte: Vec<LiteIdRow> = sql.query_as<LiteIdRow>(s_cte, p_cte)?
+        std.test.assert_eq("sqlite cte rows", rows_cte.len(), 2u64)
+
+        let sub_in = linq.sql.from<LiteOrder>()
+            .select(LiteOrder.c().user_id)
+            .group_by(LiteOrder.c().user_id)
+        let q_in_sub = linq.sql.from<LiteUser>()
+            .select(LiteUser.c().id)
+            .where(linq.sql.in_subquery(LiteUser.c().id, sub_in))
+        let (s_in_sub, p_in_sub) = q_in_sub.build(.Sqlite)?
+        let rows_in_sub: Vec<LiteIdRow> = sql.query_as<LiteIdRow>(s_in_sub, p_in_sub)?
+        std.test.assert_eq("sqlite in subquery rows", rows_in_sub.len(), 2u64)
+
+        let ex = linq.sql.from_as<LiteOrder>("o")
+            .select(LiteOrder.c().id)
+            .where(linq.sql.eq(
+                linq.sql.col_as(LiteOrder.c().user_id, "o"),
+                linq.sql.col_as(LiteUser.c().id, "u")
+            ))
+        let q_ex = linq.sql.from_as<LiteUser>("u")
+            .select(linq.sql.col_as(LiteUser.c().id, "u"))
+            .where(linq.sql.exists(ex))
+        let (s_ex, p_ex) = q_ex.build(.Sqlite)?
+        let rows_ex: Vec<LiteIdRow> = sql.query_as<LiteIdRow>(s_ex, p_ex)?
+        std.test.assert_eq("sqlite exists rows", rows_ex.len(), 2u64)
+
+        let q2: linq.sql.SelectQ<LiteUser> = linq.sql.from_query<LiteUser>(LiteOrder.table())
+            .select(LiteOrder.c().user_id)
+
+        let (s_union, p_union) = linq.sql.from<LiteUser>()
+            .select(LiteUser.c().id)
+            .union(q2)
+            .build(.Sqlite)?
+        let rows_union: Vec<LiteIdRow> = sql.query_as<LiteIdRow>(s_union, p_union)?
+        std.test.assert_eq("sqlite union rows", rows_union.len(), 3u64)
+
+        let (s_union_all, p_union_all) = linq.sql.from<LiteUser>()
+            .select(LiteUser.c().id)
+            .union_all(q2)
+            .build(.Sqlite)?
+        let rows_union_all: Vec<LiteIdRow> = sql.query_as<LiteIdRow>(s_union_all, p_union_all)?
+        std.test.assert_eq("sqlite union all rows", rows_union_all.len(), 6u64)
+
+        let (s_except, p_except) = linq.sql.from<LiteUser>()
+            .select(LiteUser.c().id)
+            .except(q2)
+            .build(.Sqlite)?
+        let rows_except: Vec<LiteIdRow> = sql.query_as<LiteIdRow>(s_except, p_except)?
+        std.test.assert_eq("sqlite except rows", rows_except.len(), 1u64)
+        std.test.assert_eq("sqlite except id", rows_except[0].id, 3i64)
+
+        let (s_intersect, p_intersect) = linq.sql.from<LiteUser>()
+            .select(LiteUser.c().id)
+            .intersect(q2)
+            .build(.Sqlite)?
+        let rows_intersect: Vec<LiteIdRow> = sql.query_as<LiteIdRow>(s_intersect, p_intersect)?
+        std.test.assert_eq("sqlite intersect rows", rows_intersect.len(), 2u64)
+
+        let (s_tail, p_tail) = linq.sql.from<LiteUser>()
+            .select(LiteUser.c().id)
+            .union(q2)
+            .order_by(linq.sql.asc(LiteUser.c().id))
+            .limit(2)
+            .build(.Sqlite)?
+        let rows_tail: Vec<LiteIdRow> = sql.query_as<LiteIdRow>(s_tail, p_tail)?
+        std.test.assert_eq("sqlite union order limit rows", rows_tail.len(), 2u64)
+    }
+}
+
+test "sql recorder postgres matches build" {
+    provide { sql.Recorder(.Postgres) } {
+        let q = linq.sql.from<LiteUser>()
+            .where(linq.sql.eq(LiteUser.c().id, 11i64))
+            .first()
+        let rows: Vec<LiteUser> = q.to_query().query_as<LiteUser>()?
+        std.test.assert_eq("recorder rows len", rows.len(), 0u64)
+        let calls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        std.test.assert_eq("recorder calls len", calls.len(), 2u64)
+        let (want_s, want_p) = q.build(.Postgres)?
+        std.test.assert_eq(
+            "recorder sql exact",
+            want_s,
+            "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"id\" = $1 LIMIT $2"
+        )
+        std.test.assert_eq(
+            "recorder params exact",
+            want_p,
+            std.slice.to_vec([sql.Val.Int(11i64), sql.Val.Int(1i64)])
+        )
+        match calls[1] {
+            sql.RecordedCall.Query { sql: got_s, params: got_p } => {
+                std.test.assert_eq("recorder sql matches build", got_s, want_s)
+                std.test.assert_eq("recorder params match build", got_p, want_p)
+            },
+            _ => assert false
+        }
+    }
+}
+
+test "sql sqlpg test dep available" {
+    let n: u64 = sql.pg.DEFAULT_MAX_SIZE
+    std.test.assert_eq("sqlpg default max size", n, 10u64)
+}

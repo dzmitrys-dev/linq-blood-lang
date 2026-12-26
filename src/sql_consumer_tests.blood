@@ -1,0 +1,61 @@
+namespace consumer
+
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "notes")
+pub struct CNote {
+    pub id: i64,
+    pub title: str,
+    pub body: Option<str>
+}
+
+test "sql consumer qualified namespace" {
+    let q: linq.sql.SelectQ<CNote> = linq.sql.from<CNote>()
+        .select(CNote.c().id)
+        .select_as(linq.sql.lower(CNote.c().title), "title_lower")
+        .where(linq.sql.eq(CNote.c().body, Option<str>.None))
+        .where(linq.sql.in_list(CNote.c().id, [1i64, 2i64]))
+        .order_by(linq.sql.desc(CNote.c().id))
+        .limit(5)
+    let (s, p) = q.build(.Postgres)?
+    std.test.assert_eq(
+        "consumer qualified sql",
+        s,
+        "SELECT \"id\", LOWER(\"title\") AS \"title_lower\" FROM \"notes\" WHERE (\"body\" IS NULL) AND (\"id\" IN ($1, $2)) ORDER BY \"id\" DESC NULLS LAST LIMIT $3"
+    )
+    std.test.assert_eq("consumer qualified params len", p.len(), 3u64)
+
+    let e: linq.sql.Expr<i64> = linq.sql.sum(CNote.c().id)
+    let (se, pe) = e.build(.Sqlite)?
+    std.test.assert_eq("consumer expr sql", se, "SUM(\"id\")")
+    std.test.assert_eq("consumer expr params len", pe.len(), 0u64)
+
+    let c: linq.sql.Cte = linq.sql.cte("recent", linq.sql.from<CNote>().select(CNote.c().id))
+    let q_cte = linq.sql.from_cte<CNote>("recent").select(CNote.c().id).with(c)
+    let (sc, pc) = q_cte.build(.Sqlite)?
+    std.test.assert_eq(
+        "consumer cte sql",
+        sc,
+        "WITH \"recent\" AS (SELECT \"id\" FROM \"notes\") SELECT \"id\" FROM \"recent\""
+    )
+    std.test.assert_eq("consumer cte params len", pc.len(), 0u64)
+
+    let q_union = linq.sql.from<CNote>()
+        .select(CNote.c().id)
+        .union(linq.sql.from_query<CNote>(CNote.table()).select(CNote.c().id))
+    let (su, pu) = q_union.build(.Sqlite)?
+    std.test.assert_eq("consumer union sql", su, "SELECT \"id\" FROM \"notes\" UNION SELECT \"id\" FROM \"notes\"")
+    std.test.assert_eq("consumer union params len", pu.len(), 0u64)
+}
+
+test "sql consumer prepare and errors" {
+    let qp = linq.sql.from<CNote>().with_prepare(sql.PrepareMode.Always)
+    std.test.assert_eq("consumer prepare mode", qp.to_query().prepare_mode(), sql.PrepareMode.Always)
+
+    let r: Result<(str, Vec<sql.Val>), sql.Error> = try linq.sql.from_as<CNote>("bad alias").build(.Sqlite)
+    assert r.is_err()
+
+    let d: sql.Dialect = sql.Dialect.Postgres
+    let e: sql.Error = sql.Error.Usage
+    std.test.assert_eq("consumer dialect type visible", d, sql.Dialect.Postgres)
+    std.test.assert_eq("consumer error type visible", e, sql.Error.Usage)
+}
