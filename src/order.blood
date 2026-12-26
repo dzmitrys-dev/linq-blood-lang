@@ -151,3 +151,191 @@ priv fn refine_groups<T, K: std.Ord>(move o: Ordered<T>, key: T -> K, ascending:
     }
     Ordered { seq: Seq { items: out_items }, groups: out_groups }
 }
+
+/// Keep only elements satisfying the read-borrow predicate (C# `Where`), preserving
+/// the current order; returns a plain `Seq` and drops the tie-group metadata. The
+/// predicate may fail (`fails E`) and the first failure propagates via `?`.
+pub fn Ordered.where<T>(move o: Ordered<T>, keep: T -> bool fails E) -> Seq<T> fails E {
+    o.seq.where(keep)?
+}
+
+/// Project each element with a consuming callback (C# `Select`), preserving order;
+/// returns a plain `Seq` and drops the tie-group metadata. The callback may fail
+/// (`fails E`) and the first failure propagates via `?`.
+pub fn Ordered.select<T, U>(move o: Ordered<T>, f: (move T) -> U fails E) -> Seq<U> fails E {
+    o.seq.select(f)?
+}
+
+/// Keep only `.Some` results of a consuming callback (C# `Select` + `Where` chain),
+/// preserving order and dropping the tie-group metadata.
+pub fn Ordered.filter_map<T, U>(move o: Ordered<T>, f: (move T) -> Option<U>) -> Seq<U> {
+    o.seq.filter_map(f)
+}
+
+/// Pair each element with its 0-based position (C# `Select` with index), preserving
+/// order and dropping the tie-group metadata.
+pub fn Ordered.index<T>(move o: Ordered<T>) -> Seq<(u64, T)> {
+    o.seq.index()
+}
+
+/// Keep at most the first `n` elements (C# `Take`), preserving order and dropping the
+/// tie-group metadata.
+pub fn Ordered.take<T>(move o: Ordered<T>, n: u64) -> Seq<T> {
+    o.seq.take(n)
+}
+
+/// Drop the first `n` elements (C# `Skip`), preserving order and dropping the tie-group
+/// metadata.
+pub fn Ordered.skip<T>(move o: Ordered<T>, n: u64) -> Seq<T> {
+    o.seq.skip(n)
+}
+
+/// Flatten the owned `Vec<U>` produced for each element (C# `SelectMany`), preserving
+/// order and dropping the tie-group metadata.
+pub fn Ordered.select_many<T, U>(move o: Ordered<T>, f: (move T) -> Vec<U>) -> Seq<U> {
+    o.seq.select_many(f)
+}
+
+/// Reverse the current order (C# `Reverse`), dropping the tie-group metadata.
+pub fn Ordered.reverse<T>(move o: Ordered<T>) -> Seq<T> {
+    o.seq.reverse()
+}
+
+/// Keep elements while the read-borrow predicate holds (C# `TakeWhile`), preserving
+/// order and dropping the tie-group metadata.
+pub fn Ordered.take_while<T>(move o: Ordered<T>, keep: T -> bool) -> Seq<T> {
+    o.seq.take_while(keep)
+}
+
+/// Skip leading elements while the read-borrow predicate holds (C# `SkipWhile`),
+/// preserving order and dropping the tie-group metadata.
+pub fn Ordered.skip_while<T>(move o: Ordered<T>, keep: T -> bool) -> Seq<T> {
+    o.seq.skip_while(keep)
+}
+
+/// Split into chunks of at most `size` elements (C# `Chunk`), dropping the tie-group
+/// metadata.
+pub fn Ordered.chunk<T>(move o: Ordered<T>, size: u64) -> Seq<Vec<T>> {
+    o.seq.chunk(size)
+}
+
+/// Pair elements by position until the shorter side ends (C# `Zip`), dropping the
+/// tie-group metadata.
+pub fn Ordered.zip<T, U>(move o: Ordered<T>, move other: Seq<U>) -> Seq<(T, U)> {
+    o.seq.zip(move other)
+}
+
+/// Concatenate another sequence after this one (C# `Concat`), dropping the tie-group
+/// metadata.
+pub fn Ordered.concat<T>(move o: Ordered<T>, move other: Seq<T>) -> Seq<T> {
+    o.seq.concat(move other)
+}
+
+/// Append one element after the sequence (C# `Append`), dropping the tie-group metadata.
+pub fn Ordered.append<T>(move o: Ordered<T>, move value: T) -> Seq<T> {
+    o.seq.append(move value)
+}
+
+/// Prepend one element before the sequence (C# `Prepend`), dropping the tie-group
+/// metadata.
+pub fn Ordered.prepend<T>(move o: Ordered<T>, move value: T) -> Seq<T> {
+    o.seq.prepend(move value)
+}
+
+/// Return this sequence unchanged when non-empty or a single-element fallback when
+/// empty (C# `DefaultIfEmpty`), dropping the tie-group metadata.
+pub fn Ordered.default_if_empty<T>(move o: Ordered<T>, move fallback: T) -> Seq<T> {
+    o.seq.default_if_empty(move fallback)
+}
+
+/// Keep the first occurrence of each element (C# `Distinct`), preserving the current
+/// order and dropping the tie-group metadata.
+pub fn Ordered.distinct<T: std.Eq + std.Hash>(move o: Ordered<T>) -> Seq<T> {
+    o.seq.distinct()
+}
+
+/// Keep the first occurrence per key (C# `DistinctBy`), preserving the current order
+/// and dropping the tie-group metadata.
+pub fn Ordered.distinct_by<T, K: std.Eq + std.Hash>(move o: Ordered<T>, key: T -> K) -> Seq<T> {
+    o.seq.distinct_by(key)
+}
+
+/// Union with another sequence keeping first-occurrence order (C# `Union`), dropping
+/// the tie-group metadata.
+pub fn Ordered.union<T: std.Eq + std.Hash>(move o: Ordered<T>, move other: Seq<T>) -> Seq<T> {
+    o.seq.union(move other)
+}
+
+/// Union by key keeping first-occurrence order (C# `UnionBy`), dropping the tie-group
+/// metadata.
+pub fn Ordered.union_by<T, K: std.Eq + std.Hash>(move o: Ordered<T>, move other: Seq<T>, key: T -> K) -> Seq<T> {
+    o.seq.union_by(move other, key)
+}
+
+/// Intersect with another sequence keeping first-occurrence order of this sequence
+/// (C# `Intersect`), dropping the tie-group metadata.
+pub fn Ordered.intersect<T: std.Eq + std.Hash>(move o: Ordered<T>, move other: Seq<T>) -> Seq<T> {
+    o.seq.intersect(move other)
+}
+
+/// Intersect by key keeping first-occurrence order of this sequence (C# `IntersectBy`),
+/// dropping the tie-group metadata.
+pub fn Ordered.intersect_by<T, K: std.Eq + std.Hash>(move o: Ordered<T>, move other: Seq<T>, key: T -> K) -> Seq<T> {
+    o.seq.intersect_by(move other, key)
+}
+
+/// Remove elements present in another sequence (C# `Except`), keeping first-occurrence
+/// order of this sequence and dropping the tie-group metadata.
+pub fn Ordered.except<T: std.Eq + std.Hash>(move o: Ordered<T>, move other: Seq<T>) -> Seq<T> {
+    o.seq.except(move other)
+}
+
+/// Remove elements whose key is present in another sequence (C# `ExceptBy`), keeping
+/// first-occurrence order of this sequence and dropping the tie-group metadata.
+pub fn Ordered.except_by<T, K: std.Eq + std.Hash>(move o: Ordered<T>, move other: Seq<T>, key: T -> K) -> Seq<T> {
+    o.seq.except_by(move other, key)
+}
+
+/// Group elements by a borrowing key selector into `Map<K, Vec<T>>` (C# `GroupBy`),
+/// preserving first-appearance key order and bucket encounter order.
+pub fn Ordered.group_by<T, K: std.Eq + std.Hash>(move o: Ordered<T>, key: T -> K) -> Map<K, Vec<T>> {
+    o.seq.group_by(key)
+}
+
+/// Inner join by key (C# `Join`), preserving outer order then inner match order and
+/// dropping the tie-group metadata.
+pub fn Ordered.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>(
+    move o: Ordered<T>,
+    move inner: Seq<I>,
+    outer_key: T -> K,
+    inner_key: I -> K,
+    result: (move T, move I) -> R,
+) -> Seq<R> {
+    o.seq.join(move inner, outer_key, inner_key, result)
+}
+
+/// Group join by key (C# `GroupJoin`), yielding one bucket per outer element in outer
+/// order and dropping the tie-group metadata.
+pub fn Ordered.group_join<T, I: std.Clone, K: std.Eq + std.Hash, R>(
+    move o: Ordered<T>,
+    move inner: Seq<I>,
+    outer_key: T -> K,
+    inner_key: I -> K,
+    result: (move T, move Vec<I>) -> R,
+) -> Seq<R> {
+    o.seq.group_join(move inner, outer_key, inner_key, result)
+}
+
+/// Re-sort the elements by a new borrowing key selector (C# `OrderBy` applied to an
+/// ordered sequence), discarding previous tie-group metadata and producing fresh
+/// stable tie groups.
+pub fn Ordered.order_by<T, K: std.Ord>(move o: Ordered<T>, key: T -> K) -> Ordered<T> {
+    o.seq.order_by(key)
+}
+
+/// Re-sort the elements by a new borrowing key selector in descending order (C#
+/// `OrderByDescending` applied to an ordered sequence), discarding previous tie-group
+/// metadata and producing fresh stable tie groups.
+pub fn Ordered.order_by_descending<T, K: std.Ord>(move o: Ordered<T>, key: T -> K) -> Ordered<T> {
+    o.seq.order_by_descending(key)
+}
