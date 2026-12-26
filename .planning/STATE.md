@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 04
 current_phase_name: Method-Chain Query DSL
 status: executing
-stopped_at: Phase 03 complete, ready to plan Phase 4
-last_updated: "2026-12-26T19:45:50.393Z"
+stopped_at: Completed 04-01-PLAN.md
+last_updated: "2026-12-26T19:51:54.744Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 03 complete, transitioned to Phase 4
-state_head: 18371f22886200cf151228c62066832864f98774
+state_head: 23b6cb00762ea84f0f610c011556d3607c999435
 progress:
   total_phases: 7
   completed_phases: 3
   total_plans: 20
-  completed_plans: 17
+  completed_plans: 18
   percent: 43
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 04 (Method-Chain Query DSL) — READY TO EXECUTE
-Plan: Not started
+Plan: 2 of 3
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 03 complete, transitioned to Phase 4
 Progress: [████░░░░░░] 43%
@@ -74,6 +74,7 @@ Progress: [████░░░░░░] 43%
 | Phase 03 P04 | 4 min (252 s) | 3 tasks | 4 files |
 | Phase 03 P05 | 3 min (192 s) | 2 tasks | 2 files |
 | Phase 03 P06 | 3 min (206 s) | 2 tasks | 3 files |
+| Phase 04 P01 | 3 min (188 s) | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -178,6 +179,10 @@ Recent decisions affecting current work:
 - [Phase 03]: docs/operators.md freezes Form L vocabulary with _with policy forms, C# System.Linq Form L mapping rows (AsEnumerable -> linq.iter.from, Concat -> chain, ...), lazy omissions (single*, contains/sequence_equal, to_lookup, then_by/order_by_descending, concat alias, fold/reduce) and updated eager order_by_with wording (D-03, D-04, D-05, D-10)
 - [Phase 03]: README.md moved to Phase 3 status with verified Form L quick-start and policy example, source converter list and Phase 3 marked done in Roadmap while keeping the exact Dep { name: "linq", caps: [.Clock] } line and sql.pg/pg/tls/tls.io test-only unaudited crypto/TLS caveat (D-10)
 - [Phase 03]: Full Phase 3 gate recorded green: blood check ok, blood test and blood test --release 100 passed failed=0, blood lint ok: 0 lint findings, blood pkg lock --offline pkg: 9 verified dependencies, docs/README anchors exit 0, no fn main in src (LAZY-01..LAZY-10, D-10)
+- [Phase 04]: Query<T> is an opaque move-only newtype holding only priv seq: linq.Seq<T> with no accessors, no stored closures and no @derive(Copy); where/select/select_many and the 11 terminals delegate immediately to Seq methods with ? on fallible calls (D-01, D-02, D-07, D-08, DSL-01, DSL-03)
+- [Phase 04]: Namespace qualification inside linq.query uses linq.Seq/linq.from_*; namespace consumer compiles qualified linq.query.* calls, typed linq.query.Query<u64>, all eight from_* builders, empty first() try and qc_ local fixtures (D-01, D-09)
+- [Phase 04]: TDD RED evidence recorded semantically for both 04-01 tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02 and 03-01..03-05 precedent
+- [Phase 04]: Shared requirements DSL-01 and DSL-03 (also declared by 04-02/04-03) stayed blocked by ready-ids gate; none marked complete yet, settling on 04-03
 
 ### Pending Todos
 
@@ -198,6 +203,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T18:42:41.552Z
-Stopped at: Phase 03 complete, ready to plan Phase 4
+Last session: 2026-12-26T19:51:06.171Z
+Stopped at: Completed 04-01-PLAN.md
 Resume file: None
