@@ -80,6 +80,8 @@ identity value:
 | `first`, `last` | fail with `std.NotFound` |
 | `first_opt`, `last_opt` | `None` |
 | `first_or_default` | `default(T)`; requires the explicit `T: std.Default` bound |
+| `element_at` | fails with `std.NotFound` |
+| `element_at_opt` | `None` |
 | `min`, `max`, `min_by`, `max_by` | `None`; these terminals do not declare `fails` |
 | `count`, `count_where` | `0` |
 | `aggregate(init, f)` | `init` |
@@ -137,6 +139,9 @@ Zero signs do not split keys: `+0.0` and `-0.0` are equal (and hash-compatible).
   first duplicate key in iteration order; the duplicate check runs before the value
   selector.
 - `first` and `last` reuse `std.NotFound` for the empty-sequence failure.
+- `element_at` fails `std.NotFound` when the 0-based `u64` index is out of range
+  (including on an empty sequence); `element_at_opt` returns `Option<T>` and never
+  traps (D-06, D-12).
 - `std.Overflow` is reserved for the Phase 2 `sum` terminal; it is not raised by the
   Phase 1 surface.
 - Absence of an element is expressed with `Option<T>`, never with a sentinel value or

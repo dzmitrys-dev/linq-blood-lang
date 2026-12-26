@@ -1,0 +1,29 @@
+/// Access terminals for `Seq<T>`: `element_at` and `element_at_opt`.
+namespace linq
+
+/// Element at the 0-based `u64` index (C# `ElementAt`); fails `std.NotFound`
+/// when the index is out of range, including `std.u64.MAX` and an empty sequence.
+/// Scans by equality without indexing the internal Vec, so out-of-range never traps.
+pub fn Seq.element_at<T>(move s: Seq<T>, index: u64) -> T fails { std.NotFound } {
+    let at: u64 = 0
+    for x in move s.items {
+        if at == index {
+            return x
+        }
+        at += 1
+    }
+    fail std.NotFound {}
+}
+
+/// Element at the 0-based `u64` index as `.Some`, or `.None` when the index is
+/// out of range or the sequence is empty (C# `ElementAtOrDefault`); never traps.
+pub fn Seq.element_at_opt<T>(move s: Seq<T>, index: u64) -> Option<T> {
+    let at: u64 = 0
+    for x in move s.items {
+        if at == index {
+            return .Some(x)
+        }
+        at += 1
+    }
+    .None
+}

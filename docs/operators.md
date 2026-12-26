@@ -85,7 +85,7 @@ records Phase 1 differences from System.Linq; semantics are frozen in
 | `ToLookup` | `to_lookup` | `Map<K, Vec<V>>`; duplicate values append in encounter order |
 | `ForEach` | `each` | `(move T) -> ()`; order preserved |
 | `Index` | `index` | yields `(u64, T)` with 0-based positions |
-| `ElementAt` | future `element_at` (Phase 2) | not part of Phase 1 |
+| `ElementAt` / `ElementAtOrDefault` | `element_at` / `element_at_opt` | 0-based `u64` index; `element_at` fails `std.NotFound` out of range; `element_at_opt` returns `Option<T>` and never traps |
 
 ## Explicit omissions
 
