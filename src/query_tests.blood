@@ -239,3 +239,185 @@ test "query fallible callbacks propagate" {
     }
     std.test.assert_eq("query select stops at failure", visited, 3)
 }
+
+@derive(Copy, Eq, Show, std.Default)
+priv struct QRow {
+    pub id: u64,
+    pub k: u64
+}
+
+@derive(Copy, Eq, Show, std.Default)
+priv struct QIn {
+    pub id: u64,
+    pub k: u64
+}
+
+priv fn q_rows() -> Vec<QRow> {
+    std.slice.to_vec([
+        QRow { id: 1, k: 2 },
+        QRow { id: 2, k: 1 },
+        QRow { id: 3, k: 2 },
+        QRow { id: 4, k: 3 }
+    ])
+}
+
+priv fn q_inner() -> Vec<QIn> {
+    std.slice.to_vec([
+        QIn { id: 10, k: 2 },
+        QIn { id: 11, k: 1 },
+        QIn { id: 12, k: 2 },
+        QIn { id: 13, k: 4 }
+    ])
+}
+
+priv fn q_opt_code(move o: Option<u64>, move i: Option<u64>) -> u64 {
+    let left: u64 = match move o {
+        .Some(v) => v
+        .None => 0
+    }
+    let right: u64 = match move i {
+        .Some(v) => v
+        .None => 0
+    }
+    left * 10 + right
+}
+
+priv fn q_bucket_code(move b: Vec<QIn>) -> u64 {
+    let code: u64 = 0
+    for i in move b {
+        code = code * 100 + i.id
+    }
+    code
+}
+
+test "query join and group_join parity" {
+    let eager_join = linq.from_vec(q_rows())
+        .join(linq.from_vec(q_inner()), { r => r.k }, { i => i.k }, { move r, move i => (r.id, i.id) })
+        .to_vec()
+    let dsl_join = linq.query.from_vec(q_rows())
+        .join(linq.query.from_vec(q_inner()), { r => r.k }, { i => i.k }, { move r, move i => (r.id, i.id) })
+        .to_vec()
+    std.test.assert_eq("query join len", dsl_join.len(), 5)
+    std.test.assert_eq("query join eager len", dsl_join.len(), eager_join.len())
+    std.test.assert_eq("query join 0", dsl_join[0], (1u64, 10u64))
+    std.test.assert_eq("query join 1", dsl_join[1], (1u64, 12u64))
+    std.test.assert_eq("query join 2", dsl_join[2], (2u64, 11u64))
+    std.test.assert_eq("query join 3", dsl_join[3], (3u64, 10u64))
+    std.test.assert_eq("query join 4", dsl_join[4], (3u64, 12u64))
+    std.test.assert_eq("query join parity 0", dsl_join[0], eager_join[0])
+    std.test.assert_eq("query join parity 2", dsl_join[2], eager_join[2])
+    std.test.assert_eq("query join parity 4", dsl_join[4], eager_join[4])
+
+    let dsl_opts = linq.query.from_vec(std.slice.to_vec([Option<u64>.Some(1), Option<u64>.None]))
+        .join(
+            linq.query.from_vec(std.slice.to_vec([Option<u64>.None, Option<u64>.Some(1)])),
+            { o => o },
+            { o => o },
+            { move o, move i => q_opt_code(move o, move i) },
+        )
+        .to_vec()
+    let eager_opts = linq.from_vec(std.slice.to_vec([Option<u64>.Some(1), Option<u64>.None]))
+        .join(
+            linq.from_vec(std.slice.to_vec([Option<u64>.None, Option<u64>.Some(1)])),
+            { o => o },
+            { o => o },
+            { move o, move i => q_opt_code(move o, move i) },
+        )
+        .to_vec()
+    std.test.assert_eq("query join option keys len", dsl_opts.len(), 2)
+    std.test.assert_eq("query join option some", dsl_opts[0], 11u64)
+    std.test.assert_eq("query join option none", dsl_opts[1], 0u64)
+    std.test.assert_eq("query join option parity", dsl_opts, eager_opts)
+
+    let empty_inner: Vec<QIn> = []
+    let empty_join = linq.query.from_vec(q_rows())
+        .join(linq.query.from_vec(move empty_inner), { r => r.k }, { i => i.k }, { move r, move i => (r.id, i.id) })
+        .to_vec()
+    std.test.assert_eq("query join empty inner", empty_join.len(), 0)
+
+    let eager_gj = linq.from_vec(q_rows())
+        .group_join(linq.from_vec(q_inner()), { r => r.k }, { i => i.k }, { move r, move b => (r.id, b.len()) })
+        .to_vec()
+    let dsl_gj = linq.query.from_vec(q_rows())
+        .group_join(linq.query.from_vec(q_inner()), { r => r.k }, { i => i.k }, { move r, move b => (r.id, b.len()) })
+        .to_vec()
+    std.test.assert_eq("query group_join len", dsl_gj.len(), 4)
+    std.test.assert_eq("query group_join eager len", dsl_gj.len(), eager_gj.len())
+    std.test.assert_eq("query group_join 0", dsl_gj[0], (1u64, 2u64))
+    std.test.assert_eq("query group_join 1", dsl_gj[1], (2u64, 1u64))
+    std.test.assert_eq("query group_join 2", dsl_gj[2], (3u64, 2u64))
+    std.test.assert_eq("query group_join 3", dsl_gj[3], (4u64, 0u64))
+    std.test.assert_eq("query group_join parity 0", dsl_gj[0], eager_gj[0])
+    std.test.assert_eq("query group_join parity 3", dsl_gj[3], eager_gj[3])
+
+    let dsl_buckets = linq.query.from_vec(q_rows())
+        .group_join(linq.query.from_vec(q_inner()), { r => r.k }, { i => i.k }, { move r, move b => (r.id, q_bucket_code(move b)) })
+        .to_vec()
+    let eager_buckets = linq.from_vec(q_rows())
+        .group_join(linq.from_vec(q_inner()), { r => r.k }, { i => i.k }, { move r, move b => (r.id, q_bucket_code(move b)) })
+        .to_vec()
+    std.test.assert_eq("query group_join bucket order 0", dsl_buckets[0], (1u64, 1012u64))
+    std.test.assert_eq("query group_join bucket order 1", dsl_buckets[1], (2u64, 11u64))
+    std.test.assert_eq("query group_join bucket order 3", dsl_buckets[3], (4u64, 0u64))
+    std.test.assert_eq("query group_join bucket parity 0", dsl_buckets[0], eager_buckets[0])
+    std.test.assert_eq("query group_join bucket parity 2", dsl_buckets[2], eager_buckets[2])
+
+    let empty_outer: Vec<QRow> = []
+    let empty_gj = linq.query.from_vec(move empty_outer)
+        .group_join(linq.query.from_vec(q_inner()), { r => r.k }, { i => i.k }, { move r, move b => (r.id, b.len()) })
+        .to_vec()
+    std.test.assert_eq("query group_join empty outer", empty_gj.len(), 0)
+}
+
+test "query distinct and let parity" {
+    let xs = std.slice.to_vec([1u64, 2, 1, 3, 2])
+    let distinct = linq.query.from_vec(xs.clone()).distinct().to_vec()
+    let eager_distinct = linq.from_vec(xs.clone()).distinct().to_vec()
+    std.test.assert_eq("query distinct first occurrence", distinct, std.slice.to_vec([1u64, 2, 3]))
+    std.test.assert_eq("query distinct parity", distinct, eager_distinct)
+    let empty_distinct: Vec<u64> = []
+    std.test.assert_eq("query distinct empty", linq.query.from_vec(move empty_distinct).distinct().to_vec().len(), 0)
+
+    let by_dsl = linq.query.from_vec(q_rows())
+        .distinct_by({ r => r.k })
+        .select({ move r => r.id })
+        .to_vec()
+    let by_eager = linq.from_vec(q_rows())
+        .distinct_by({ r => r.k })
+        .select({ move r => r.id })
+        .to_vec()
+    std.test.assert_eq("query distinct_by first per key", by_dsl, std.slice.to_vec([1u64, 2, 4]))
+    std.test.assert_eq("query distinct_by parity", by_dsl, by_eager)
+
+    let seq = std.slice.to_vec([1u64, 2, 3])
+    let pairs = linq.query.from_vec(seq.clone()).let_({ x => x * 10 }).to_vec()
+    std.test.assert_eq("query let len", pairs.len(), 3)
+    std.test.assert_eq("query let pair0", pairs[0], (1u64, 10u64))
+    std.test.assert_eq("query let pair1", pairs[1], (2u64, 20u64))
+    std.test.assert_eq("query let pair2", pairs[2], (3u64, 30u64))
+    let projected = linq.query.from_vec(seq.clone())
+        .let_({ x => x * 10 })
+        .select({ move p => p.0 + p.1 })
+        .to_vec()
+    std.test.assert_eq("query let select sum", projected, std.slice.to_vec([11u64, 22, 33]))
+    let total: u64 = 0
+    linq.query.from_vec(move seq).let_({ x => x * 10 }).each({ move p =>
+        let (orig, computed) = p
+        total += orig + computed
+    })
+    std.test.assert_eq("query let each destructure", total, 66u64)
+
+    let scale: u64 = 10
+    let captured = linq.query.from_vec(std.slice.to_vec([4u64, 5]))
+        .let_({ x => x * scale })
+        .select({ move p => p.1 })
+        .to_vec()
+    std.test.assert_eq("query let capturing f", captured, std.slice.to_vec([40u64, 50]))
+
+    let texts = char_texts(["ab", "cde"])
+    let lens = linq.query.from_vec(move texts)
+        .let_({ s => s.len() })
+        .select({ move p => p.1 })
+        .to_vec()
+    std.test.assert_eq("query let non-copy str", lens, std.slice.to_vec([2u64, 3]))
+}
