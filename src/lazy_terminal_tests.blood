@@ -100,3 +100,111 @@ test "lazy aggregate each fallible" {
         .Ok(_) => assert false
     }
 }
+
+test "lazy find find_map position" {
+    std.test.assert_eq("find", linq.iter.from(0..5).find({ x => x > 2 }), Option<u64>.Some(3))
+    std.test.assert_eq("find none", linq.iter.from(0..5).find({ x => x > 9 }), Option<u64>.None)
+    let fm = linq.iter.from(0..5).find_map({ move x =>
+        if x > 2 { .Some(x * 2) } else { .None }
+    })
+    std.test.assert_eq("find_map", fm, Option<u64>.Some(6))
+    std.test.assert_eq("position", linq.iter.from(0..5).position({ x => x == 3 }), Option<u64>.Some(3))
+    std.test.assert_eq("position none", linq.iter.from(0..5).position({ x => x == 9 }), Option<u64>.None)
+}
+
+test "lazy min max min_by max_by" {
+    std.test.assert_eq("min", linq.iter.from_vec(sorted_u64([3, 1, 2])).min(), Option<u64>.Some(1))
+    std.test.assert_eq("max", linq.iter.from_vec(sorted_u64([3, 1, 2])).max(), Option<u64>.Some(3))
+    std.test.assert_eq("min empty", linq.iter.from(0..0).min(), Option<u64>.None)
+    std.test.assert_eq("max empty", linq.iter.from(0..0).max(), Option<u64>.None)
+
+    let items = std.slice.to_vec([
+        Entry { id: 1, score: 5 },
+        Entry { id: 2, score: 3 },
+        Entry { id: 3, score: 3 }
+    ])
+    let mn = linq.iter.from_vec(items).min_by({ e => e.score })
+    match move mn {
+        .Some(x) => { std.test.assert_eq("min_by tie", x.id, 2) }
+        .None => assert false
+    }
+    let items2 = std.slice.to_vec([
+        Entry { id: 1, score: 5 },
+        Entry { id: 2, score: 3 },
+        Entry { id: 3, score: 3 }
+    ])
+    let mx = linq.iter.from_vec(items2).max_by({ e => e.score })
+    match move mx {
+        .Some(x) => { std.test.assert_eq("max_by tie", x.id, 1) }
+        .None => assert false
+    }
+    let empty_by: Vec<Entry> = []
+    let no_min_by = linq.iter.from_vec(move empty_by).min_by({ e => e.score })
+    match move no_min_by {
+        .Some(_x) => assert false,
+        .None => {}
+    }
+    let empty_by2: Vec<Entry> = []
+    let no_max_by = linq.iter.from_vec(move empty_by2).max_by({ e => e.score })
+    match move no_max_by {
+        .Some(_x) => assert false,
+        .None => {}
+    }
+
+    let nan_items: Vec<f64> = [std.f64.NAN, 2.0, 1.0]
+    let mn_nan = linq.iter.from_vec(move nan_items).min()
+    match move mn_nan {
+        .Some(v) => { std.test.assert_eq("min nan", v, 1.0) }
+        .None => assert false
+    }
+}
+
+test "lazy sum average first last element_at" {
+    std.test.assert_eq("sum", linq.iter.from(0..5).sum()?, 10)
+    std.test.assert_eq("sum empty", linq.iter.from(0..0).sum()?, 0)
+    let overflow = try linq.iter.from_vec(sorted_u64([std.u64.MAX, 1])).sum()
+    match move overflow {
+        .Err(e) => { assert e == std.Overflow {} }
+        .Ok(_) => assert false
+    }
+    std.test.assert_eq("average", linq.iter.from(0..5).average()?, 2.0)
+    let empty_avg = try linq.iter.from(0..0).average()
+    match move empty_avg {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+
+    std.test.assert_eq("first", linq.iter.from(0..4).first()?, 0)
+    std.test.assert_eq("first_opt", linq.iter.from(0..4).first_opt(), Option<u64>.Some(0))
+    std.test.assert_eq("first_or_default", linq.iter.from(0..0).first_or_default(), 0u64)
+    let empty_first = try linq.iter.from(0..0).first()
+    match move empty_first {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+    std.test.assert_eq("last", linq.iter.from(0..4).last()?, 3)
+    std.test.assert_eq("last_opt", linq.iter.from(0..4).last_opt(), Option<u64>.Some(3))
+    let empty_last = try linq.iter.from(0..0).last()
+    match move empty_last {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+    std.test.assert_eq("element_at", linq.iter.from(0..4).element_at(2)?, 2)
+    std.test.assert_eq("element_at_opt", linq.iter.from(0..4).element_at_opt(9), Option<u64>.None)
+    let out_of_range = try linq.iter.from(0..4).element_at(9)
+    match move out_of_range {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+    let max_index = try linq.iter.from(0..4).element_at(std.u64.MAX)
+    match move max_index {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+    let empty_at = try linq.iter.from(0..0).element_at(0)
+    match move empty_at {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+    std.test.assert_eq("element_at_opt max", linq.iter.from(0..4).element_at_opt(std.u64.MAX), Option<u64>.None)
+}
