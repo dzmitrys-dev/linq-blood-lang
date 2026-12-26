@@ -309,6 +309,123 @@ pub fn Seq.position<T>(move s: Seq<T>, keep: T -> bool) -> Option<u64> {
     .None
 }
 
+/// Smallest element by `std.Ord`, following `std.num.min` semantics (equal
+/// operands keep the first; NaN loses to an ordered operand; two NaNs stay NaN);
+/// returns `.None` on an empty sequence.
+pub fn Seq.min<T: std.Ord>(move s: Seq<T>) -> Option<T> {
+    let out: Option<T> = .None
+    for x in move s.items {
+        out = match move out {
+            .Some(best) => .Some(std.num.min(best, x))
+            .None => .Some(x)
+        }
+    }
+    out
+}
+
+/// Largest element by `std.Ord`, following `std.num.max` semantics (equal
+/// operands keep the first; NaN loses to an ordered operand; two NaNs stay NaN);
+/// returns `.None` on an empty sequence.
+pub fn Seq.max<T: std.Ord>(move s: Seq<T>) -> Option<T> {
+    let out: Option<T> = .None
+    for x in move s.items {
+        out = match move out {
+            .Some(best) => .Some(std.num.max(best, x))
+            .None => .Some(x)
+        }
+    }
+    out
+}
+
+/// True when `candidate` is strictly better for `min_by` under `std.Ord`:
+/// unordered (NaN) candidates lose, unordered incumbents are replaced,
+/// and equal ordered keys keep the incumbent (first wins ties).
+priv fn key_better_min<K: std.Ord>(candidate: K, incumbent: K) -> bool {
+    if std.Ord.unordered(candidate) {
+        false
+    } else if std.Ord.unordered(incumbent) {
+        true
+    } else {
+        std.Ord.cmp(candidate, incumbent) == .Less
+    }
+}
+
+/// True when `candidate` is strictly better for `max_by` under `std.Ord`:
+/// unordered (NaN) candidates lose, unordered incumbents are replaced,
+/// and equal ordered keys keep the incumbent (first wins ties).
+priv fn key_better_max<K: std.Ord>(candidate: K, incumbent: K) -> bool {
+    if std.Ord.unordered(candidate) {
+        false
+    } else if std.Ord.unordered(incumbent) {
+        true
+    } else {
+        std.Ord.cmp(candidate, incumbent) == .Greater
+    }
+}
+
+/// Element with the smallest key from a borrowing key selector (`T -> K`); ties
+/// keep the first encountered element, unordered NaN keys lose to ordered keys,
+/// an all-unordered input keeps the first element, and empty returns `.None`.
+pub fn Seq.min_by<T, K: std.Ord>(move s: Seq<T>, key: T -> K) -> Option<T> {
+    let out: Option<T> = .None
+    let best_key: Option<K> = .None
+    for x in move s.items {
+        let k = key(x)
+        match move best_key {
+            .Some(bk) => {
+                if key_better_min(k, bk) {
+                    out = .Some(x)
+                    best_key = .Some(k)
+                } else {
+                    best_key = .Some(bk)
+                }
+            }
+            .None => {
+                out = .Some(x)
+                best_key = .Some(k)
+            }
+        }
+    }
+    out
+}
+
+/// Element with the largest key from a borrowing key selector (`T -> K`); ties
+/// keep the first encountered element, unordered NaN keys lose to ordered keys,
+/// an all-unordered input keeps the first element, and empty returns `.None`.
+pub fn Seq.max_by<T, K: std.Ord>(move s: Seq<T>, key: T -> K) -> Option<T> {
+    let out: Option<T> = .None
+    let best_key: Option<K> = .None
+    for x in move s.items {
+        let k = key(x)
+        match move best_key {
+            .Some(bk) => {
+                if key_better_max(k, bk) {
+                    out = .Some(x)
+                    best_key = .Some(k)
+                } else {
+                    best_key = .Some(bk)
+                }
+            }
+            .None => {
+                out = .Some(x)
+                best_key = .Some(k)
+            }
+        }
+    }
+    out
+}
+
+/// Left fold in encounter order applying `f: (move A, move T) -> A` to the
+/// accumulator and each element starting from `init`; an empty sequence returns
+/// `init`. Arithmetic and overflow inside `f` are the callback's responsibility.
+pub fn Seq.aggregate<T, A>(move s: Seq<T>, move init: A, f: (move A, move T) -> A) -> A {
+    let acc = move init
+    for x in move s.items {
+        acc = f(acc, x)
+    }
+    acc
+}
+
 /// Move the internal Vec out of the Seq without copying.
 pub fn Seq.to_vec<T>(move s: Seq<T>) -> Vec<T> {
     s.items
