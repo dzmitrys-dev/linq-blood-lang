@@ -1,0 +1,90 @@
+/// Method-chain query DSL (namespace `linq.query`).
+namespace linq.query
+
+/// Opaque Form Q query wrapper over an owned eager `linq.Seq<T>` (C# `IEnumerable<T>` query
+/// shape). It holds the eager sequence directly, not a deferred plan: every clause executes
+/// immediately, there are no stored closures, no accessors, and it is move-only and
+/// single-use (not `Copy`).
+pub struct Query<T> {
+    priv seq: linq.Seq<T>
+}
+
+/// Wrap an owned eager `linq.Seq<T>` in a `Query<T>` (C# `AsQueryable` analogue; Form Q
+/// entry). Evaluates immediately over the eager `Seq<T>` core.
+pub fn from<T>(move s: linq.Seq<T>) -> Query<T> {
+    Query { seq: s }
+}
+
+/// Query over an owned `Vec<T>` (C# source converter `AsEnumerable` over a list); delegates
+/// to `linq.from_vec`. Evaluates immediately over the eager `Seq<T>` core.
+pub fn from_vec<T>(move items: Vec<T>) -> Query<T> {
+    from(linq.from_vec(move items))
+}
+
+/// Query cloning slice elements (C# source converter over an array); delegates to
+/// `linq.from_slice`. Evaluates immediately over the eager `Seq<T>` core.
+pub fn from_slice<T: std.Clone>(xs: [T]) -> Query<T> {
+    from(linq.from_slice(xs))
+}
+
+/// Query over moved map entries in iteration order (C# source converter over a dictionary);
+/// delegates to `linq.from_map`. Evaluates immediately over the eager `Seq<T>` core.
+pub fn from_map<K, V>(move m: Map<K, V>) -> Query<(K, V)> {
+    from(linq.from_map(move m))
+}
+
+/// Query cloning set items (C# source converter over a set); delegates to `linq.from_set`.
+/// Evaluates immediately over the eager `Seq<T>` core.
+pub fn from_set<T: std.Clone>(move s: Set<T>) -> Query<T> {
+    from(linq.from_set(move s))
+}
+
+/// Query over zero or one option element (C# source converter over an optional value);
+/// delegates to `linq.from_option`. Evaluates immediately over the eager `Seq<T>` core.
+pub fn from_option<T>(move o: Option<T>) -> Query<T> {
+    from(linq.from_option(move o))
+}
+
+/// Query over Unicode scalars of a string (C# source converter over characters); delegates to
+/// `linq.from_str`. Evaluates immediately over the eager `Seq<T>` core.
+pub fn from_str(s: str) -> Query<std.text.Char> {
+    from(linq.from_str(s))
+}
+
+/// Query over half-open `std.Range` values (C# `Range` source); delegates to
+/// `linq.from_range`. Evaluates immediately over the eager `Seq<T>` core.
+pub fn from_range(move r: std.Range) -> Query<u64> {
+    from(linq.from_range(move r))
+}
+
+/// Query over inclusive `std.InclusiveRange` values (C# inclusive range source); delegates to
+/// `linq.from_range_inclusive`. Evaluates immediately over the eager `Seq<T>` core.
+pub fn from_range_inclusive(move r: std.InclusiveRange) -> Query<u64> {
+    from(linq.from_range_inclusive(move r))
+}
+
+/// Keep only elements satisfying the predicate, preserving order (C# `Where`); delegates
+/// immediately to `Seq.where` and returns a new `Query<T>`; the predicate may fail
+/// (`fails E`) and the first failure propagates via `?`.
+pub fn Query.where<T>(move q: Query<T>, keep: T -> bool fails E) -> Query<T> fails E {
+    Query { seq: q.seq.where(keep)? }
+}
+
+/// Project each element with a consuming callback, preserving order (C# `Select`); delegates
+/// immediately to `Seq.select` and returns a new `Query<U>`; the callback may fail
+/// (`fails E`) and the first failure propagates via `?`.
+pub fn Query.select<T, U>(move q: Query<T>, f: (move T) -> U fails E) -> Query<U> fails E {
+    Query { seq: q.seq.select(f)? }
+}
+
+/// Materialize query elements into an owned `Vec<T>` (C# `ToList`); delegates immediately to
+/// `Seq.to_vec`.
+pub fn Query.to_vec<T>(move q: Query<T>) -> Vec<T> {
+    q.seq.to_vec()
+}
+
+/// Number of elements as `u64` (C# `Count`); delegates immediately to `Seq.count` and
+/// returns `0` on an empty query.
+pub fn Query.count<T>(move q: Query<T>) -> u64 {
+    q.seq.count()
+}
