@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Eager Operator Breadth & Native Sources
 status: executing
-stopped_at: Completed 02-04-PLAN.md
-last_updated: "2026-12-26T16:29:57.589Z"
+stopped_at: Completed 02-05-PLAN.md
+last_updated: "2026-12-26T16:38:17.447Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 01 complete, transitioned to Phase 2
-state_head: a7ac72b71f89fd49da4c3bce6a66c052a267beee
+state_head: 2a4a71a309b27449a26e38d79e684a02070b87a6
 progress:
   total_phases: 7
   completed_phases: 1
   total_plans: 11
-  completed_plans: 9
+  completed_plans: 10
   percent: 14
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 02 (Eager Operator Breadth & Native Sources) — READY TO EXECUTE
-Plan: 5 of 6
+Plan: 6 of 6
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 01 complete, transitioned to Phase 2
 Progress: [█░░░░░░░░░] 14%
@@ -64,6 +64,7 @@ Progress: [█░░░░░░░░░] 14%
 | Phase 02 P02 | 4 min | 3 tasks | 4 files |
 | Phase 02 P03 | 4 min | 3 tasks | 6 files |
 | Phase 02 P04 | 4 min (252 s) | 2 tasks | 5 files |
+| Phase 02 P05 | 6 min (393 s) | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -117,6 +118,11 @@ Recent decisions affecting current work:
 - [Phase 02]: Borrowed-slice helpers take xs: [T] read-borrow: where_slice_copy<T: std.Copy>, where_slice_clone<T: std.Clone>, select_slice(f: T -> U from { xs, f }) with owned U, count_where_slice -> u64; Vec and arrays auto-borrow (EAGER-35, D-11, T-02-15)
 - [Phase 02]: CountExt<T> is scalar-only (count_where -> u64, any_where -> bool, all_where -> bool, position -> Option<u64>) for Vec<T> and [T] with for...else short-circuit bodies and no std inherent name collisions (EAGER-35, D-11, D-13, T-02-15)
 - [Phase 02]: TDD RED evidence recorded semantically for both tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1 / 02-01 / 02-02 / 02-03 precedent
+- [Phase 02]: Ordered<T> wraps Seq<T> plus groups: Vec<u64> tie-group ids compressed with std.Ord.cmp(...) == .Equal; no stored key selectors/closures and no order_by_with overload (EAGER-07, EAGER-08, D-01, D-12, T-02-18)
+- [Phase 02]: Seq.order_by/order_by_descending sort precomputed Vec<(T, K)> pairs with stable Vec.sort_by + std.Ord.cmp (no K: Clone, no sort_by_key); NaN follows std.Ord (last ascending, first descending, NaN keys tie-grouped and refinable) (D-01, D-12, T-02-19)
+- [Phase 02]: Ordered.then_by/then_by_descending refine ties only by stably re-sorting (element, old group, new key) and re-compressing equal (group, key) runs (D-01)
+- [Phase 02]: Ordered delegates all 29 Seq pipeline operators and 32 terminals (63 Ordered methods): ? on every failing delegation, non-ordering operators return Seq, order_by variants return fresh Ordered, failure rows preserved (D-01, D-13, T-02-20)
+- [Phase 02]: Task 3 contains assertion corrected to fixture row ORow{id:1,a:2,b:1} true plus ORow{id:1,a:2,b:2} false (plan bullet fixture mismatch deviation); EAGER-07/EAGER-08 ready and marked complete
 
 ### Pending Todos
 
@@ -139,6 +145,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T16:29:57.534Z
-Stopped at: Completed 02-04-PLAN.md
+Last session: 2026-12-26T16:38:17.384Z
+Stopped at: Completed 02-05-PLAN.md
 Resume file: None

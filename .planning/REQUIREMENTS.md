@@ -23,8 +23,8 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **EAGER-04**: `select` проектирует `T -> U`
 - [x] **EAGER-05**: `index` даёт пары `(u64, T)`
 - [x] **EAGER-06**: `select_many` разворачивает `T -> iterable<U>` в плоскую последовательность
-- [ ] **EAGER-07**: `order_by` и `order_by_descending` стабильно сортируют по ключу `T -> K` (`K: std.Ord`)
-- [ ] **EAGER-08**: `then_by` и `then_by_descending` уточняют порядок через ordered-builder тип
+- [x] **EAGER-07**: `order_by` и `order_by_descending` стабильно сортируют по ключу `T -> K` (`K: std.Ord`)
+- [x] **EAGER-08**: `then_by` и `then_by_descending` уточняют порядок через ordered-builder тип
 - [x] **EAGER-09**: `reverse` меняет порядок элементов
 - [x] **EAGER-10**: `group_by` возвращает `Map<K, Vec<V>>` в порядке первого появления групп
 - [ ] **EAGER-11**: `to_lookup` возвращает multimap `Map<K, Vec<V>>`; дубликаты ключей дописываются
@@ -172,8 +172,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | EAGER-04 | Phase 1 | Complete |
 | EAGER-05 | Phase 1 | Complete |
 | EAGER-06 | Phase 2 | Complete |
-| EAGER-07 | Phase 2 | Pending |
-| EAGER-08 | Phase 2 | Pending |
+| EAGER-07 | Phase 2 | Complete |
+| EAGER-08 | Phase 2 | Complete |
 | EAGER-09 | Phase 2 | Complete |
 | EAGER-10 | Phase 2 | Complete |
 | EAGER-11 | Phase 2 | Pending |
