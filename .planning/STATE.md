@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Foundation, Semantics Contract & Eager Core
 status: executing
-stopped_at: Completed 01-02-PLAN.md
-last_updated: "2026-12-26T14:17:41.875Z"
+stopped_at: Completed 01-03-PLAN.md
+last_updated: "2026-12-26T14:23:15.936Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 01 execution started
-state_head: ade4b9450b10c6188bb82f6e742eed894d56c826
+state_head: e536dded6102940486940f73e362da60451fa447
 progress:
   total_phases: 7
   completed_phases: 0
   total_plans: 5
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 01 (Foundation, Semantics Contract & Eager Core) — EXECUTING
-Plan: 3 of 5
+Plan: 4 of 5
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 01 execution started
 Progress: [░░░░░░░░░░] 0%
@@ -57,6 +57,7 @@ Progress: [░░░░░░░░░░] 0%
 |------|----------|-------|-------|
 | Phase 01 P01 | 2 min | 2 tasks | 6 files |
 | Phase 01 P02 | 1 min | 2 tasks | 4 files |
+| Phase 01 P03 | 2 min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -75,6 +76,10 @@ Recent decisions affecting current work:
 - [Phase 01]: docs/contract.md records D-14 refinement: key selector T -> K borrows and runs first; duplicate-key check happens before (move T) -> V value selector; Seq<(K,V)> selectors extract p.0/p.1
 - [Phase 01]: docs/operators.md freezes 8 constructors, 6 pipeline operators and 23 Phase 1 terminals; broader System.Linq families and lazy/DSL/SQL forms marked as later-phase roadmap items; explicit omissions table included
 - [Phase 01]: README.md consumer guidance documents only Dep { name: "linq", caps: [.Clock] } (transitive pkg/sql .Clock) and warns sql.pg/pg/tls/tls.io are test-only with unaudited crypto/TLS
+- [Phase 01]: filter_map/index/take/skip follow the verified 01-PATTERNS bodies: consuming move s: Seq<T>, no Clone bound, zero subtraction on counts (D-06, D-12)
+- [Phase 01]: any/any_where/all_where use for...else short-circuit shape (lint-clean); all_where is vacuously true on empty (D-09) and no all() method was added (D-16)
+- [Phase 01]: count_where returns u64 counting matching elements (read-borrow T -> bool); count() delegates to s.items.len()
+- [Phase 01]: TDD RED evidence recorded semantically for both tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching the 01-01 precedent
 
 ### Pending Todos
 
@@ -97,6 +102,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T14:17:41.839Z
-Stopped at: Completed 01-02-PLAN.md
+Last session: 2026-12-26T14:23:15.881Z
+Stopped at: Completed 01-03-PLAN.md
 Resume file: None

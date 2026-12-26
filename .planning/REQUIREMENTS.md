@@ -18,10 +18,10 @@ Requirements for initial release. Each maps to roadmap phases.
 ### Eager / Fluent Pipeline (`linq.from`)
 
 - [ ] **EAGER-01**: `linq.from(...)` / конструкторы `from_vec`, `from_slice`, `from_map`, `from_set`, `from_option`, `from_str`, `from_range` принимают источники `Vec<T>`, `[T]`, `Map<K,V>`, `Set<T>`, `Option<T>`, `str`, `Range` и возвращают `Seq<T>`
-- [ ] **EAGER-02**: `where` фильтрует элементы по предикату с сохранением порядка
-- [ ] **EAGER-03**: `filter_map` принимает `T -> Option<U>` и оставляет только `.Some`
-- [ ] **EAGER-04**: `select` проектирует `T -> U`
-- [ ] **EAGER-05**: `index` даёт пары `(u64, T)`
+- [x] **EAGER-02**: `where` фильтрует элементы по предикату с сохранением порядка
+- [x] **EAGER-03**: `filter_map` принимает `T -> Option<U>` и оставляет только `.Some`
+- [x] **EAGER-04**: `select` проектирует `T -> U`
+- [x] **EAGER-05**: `index` даёт пары `(u64, T)`
 - [ ] **EAGER-06**: `select_many` разворачивает `T -> iterable<U>` в плоскую последовательность
 - [ ] **EAGER-07**: `order_by` и `order_by_descending` стабильно сортируют по ключу `T -> K` (`K: std.Ord`)
 - [ ] **EAGER-08**: `then_by` и `then_by_descending` уточняют порядок через ordered-builder тип
@@ -37,10 +37,10 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **EAGER-18**: `union` и `union_by` объединяют последовательности без дублей
 - [ ] **EAGER-19**: `intersect` и `intersect_by` оставляют пересечение без дублей
 - [ ] **EAGER-20**: `except` и `except_by` оставляют разницу без дублей
-- [ ] **EAGER-21**: `take` и `skip` ограничивают количество элементов
+- [x] **EAGER-21**: `take` и `skip` ограничивают количество элементов
 - [ ] **EAGER-22**: `take_while` и `skip_while` ограничивают по предикату
 - [ ] **EAGER-23**: `chunk(size)` разбивает последовательность на `Vec<T>`-чанки
-- [ ] **EAGER-24**: `any` и `all` (с предикатом и без) работают с коротким замыканием
+- [x] **EAGER-24**: `any` и `all` (с предикатом и без) работают с коротким замыканием
 - [ ] **EAGER-25**: `contains` проверяет наличие элемента; `sequence_equal` сравнивает последовательности
 - [ ] **EAGER-26**: `first`/`first_opt`/`first_or_default` и `last`/`last_opt`; `first`/`last` при пустой последовательности падают `std.NotFound`
 - [ ] **EAGER-27**: `single`/`single_opt`: `single` падает при 0 или >1 совпадении; ошибка типизирована
@@ -167,10 +167,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | PKG-04 | Phase 1 | Complete |
 | PKG-05 | Phase 6 | Pending |
 | EAGER-01 | Phase 1 | Pending |
-| EAGER-02 | Phase 1 | Pending |
-| EAGER-03 | Phase 1 | Pending |
-| EAGER-04 | Phase 1 | Pending |
-| EAGER-05 | Phase 1 | Pending |
+| EAGER-02 | Phase 1 | Complete |
+| EAGER-03 | Phase 1 | Complete |
+| EAGER-04 | Phase 1 | Complete |
+| EAGER-05 | Phase 1 | Complete |
 | EAGER-06 | Phase 2 | Pending |
 | EAGER-07 | Phase 2 | Pending |
 | EAGER-08 | Phase 2 | Pending |
@@ -186,10 +186,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | EAGER-18 | Phase 2 | Pending |
 | EAGER-19 | Phase 2 | Pending |
 | EAGER-20 | Phase 2 | Pending |
-| EAGER-21 | Phase 1 | Pending |
+| EAGER-21 | Phase 1 | Complete |
 | EAGER-22 | Phase 2 | Pending |
 | EAGER-23 | Phase 2 | Pending |
-| EAGER-24 | Phase 1 | Pending |
+| EAGER-24 | Phase 1 | Complete |
 | EAGER-25 | Phase 2 | Pending |
 | EAGER-26 | Phase 1 | Pending |
 | EAGER-27 | Phase 2 | Pending |
