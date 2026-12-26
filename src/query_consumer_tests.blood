@@ -59,3 +59,23 @@ test "query consumer namespace qualified" {
     let first_err: Result<u64, std.NotFound> = try linq.query.from_vec(move empty_vec).first()
     assert first_err.is_err()
 }
+
+@derive(Copy, Eq, Show)
+priv struct QCOrd {
+    pub id: u64,
+    pub k: u64
+}
+
+priv fn qc_orows() -> Vec<QCOrd> {
+    std.slice.to_vec([
+        QCOrd { id: 1, k: 2 },
+        QCOrd { id: 2, k: 1 },
+        QCOrd { id: 3, k: 2 }
+    ])
+}
+
+test "query consumer ordered query" {
+    let oq: linq.query.OrderedQuery<QCOrd> = linq.query.from_vec(qc_orows()).order_by({ r => r.k })
+    let ids = oq.then_by({ r => r.id }).select({ move r => r.id }).to_vec()
+    std.test.assert_eq("consumer ordered ids", ids, std.slice.to_vec([2u64, 1, 3]))
+}

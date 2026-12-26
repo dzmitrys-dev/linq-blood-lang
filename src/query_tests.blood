@@ -421,3 +421,393 @@ test "query distinct and let parity" {
         .to_vec()
     std.test.assert_eq("query let non-copy str", lens, std.slice.to_vec([2u64, 3]))
 }
+
+@derive(Copy, Eq, Show, std.Default)
+priv struct QOrd {
+    pub id: u64,
+    pub a: u64,
+    pub b: u64
+}
+
+@derive(Copy, Show)
+priv struct QF {
+    pub id: u64,
+    pub k: f64
+}
+
+priv fn q_orows() -> Vec<QOrd> {
+    std.slice.to_vec([
+        QOrd { id: 1, a: 2, b: 1 },
+        QOrd { id: 2, a: 1, b: 2 },
+        QOrd { id: 3, a: 2, b: 2 },
+        QOrd { id: 4, a: 1, b: 1 },
+        QOrd { id: 5, a: 2, b: 1 }
+    ])
+}
+
+priv fn q_frows() -> Vec<QF> {
+    std.slice.to_vec([
+        QF { id: 1, k: 2.0 },
+        QF { id: 2, k: std.f64.NAN },
+        QF { id: 3, k: 1.0 },
+        QF { id: 4, k: std.f64.NAN },
+        QF { id: 5, k: 2.0 }
+    ])
+}
+
+priv fn q_ordered_fail_where(move o: linq.query.OrderedQuery<QOrd>) -> u64 fails { QBang } {
+    let kept = o.where({ r =>
+        if r.id == 3 {
+            fail QBang { at: 3 }
+        }
+        true
+    })?
+    kept.count()
+}
+
+test "query group_by and continuations parity" {
+    let groups = linq.query.from_vec(q_rows()).group_by({ r => r.k })
+    let eager_groups = linq.from_vec(q_rows()).group_by({ r => r.k })
+    std.test.assert_eq("query group_by len", groups.len(), eager_groups.len())
+    std.test.assert_eq("query group_by keys", std.slice.to_vec(groups.keys_view()), std.slice.to_vec([2u64, 1, 3]))
+    std.test.assert_eq("query group_by eager keys", std.slice.to_vec(groups.keys_view()), std.slice.to_vec(eager_groups.keys_view()))
+    if groups.get_view(2u64) is .Some(bucket) {
+        std.test.assert_eq("query group_by bucket2 len", bucket.len(), 2)
+        std.test.assert_eq("query group_by bucket2 row0", bucket[0].id, 1)
+        std.test.assert_eq("query group_by bucket2 row1", bucket[1].id, 3)
+    } else {
+        assert false
+    }
+    if groups.get_view(1u64) is .Some(bucket) {
+        std.test.assert_eq("query group_by bucket1 len", bucket.len(), 1)
+        std.test.assert_eq("query group_by bucket1 row0", bucket[0].id, 2)
+    } else {
+        assert false
+    }
+    if groups.get_view(3u64) is .Some(bucket) {
+        std.test.assert_eq("query group_by bucket3 len", bucket.len(), 1)
+        std.test.assert_eq("query group_by bucket3 row0", bucket[0].id, 4)
+    } else {
+        assert false
+    }
+    let empty_groups: Vec<QRow> = []
+    std.test.assert_eq("query group_by empty len", linq.query.from_vec(move empty_groups).group_by({ r => r.k }).len(), 0)
+
+    let cont = linq.query.from_vec(q_rows())
+        .group_by_into({ r => r.k }, { move g =>
+            g.select({ move e => (e.0, e.1.len()) })
+        })
+        .to_vec()
+    std.test.assert_eq("query group_by_into len", cont.len(), 3)
+    std.test.assert_eq("query group_by_into 0", cont[0], (2u64, 2u64))
+    std.test.assert_eq("query group_by_into 1", cont[1], (1u64, 1u64))
+    std.test.assert_eq("query group_by_into 2", cont[2], (3u64, 1u64))
+
+    let eager_entries = linq.from_vec(q_rows()).group_by({ r => r.k }).into_entries()
+    let eager_counts: Vec<(u64, u64)> = []
+    for entry in move eager_entries {
+        let (k, b) = entry
+        eager_counts.push((k, b.len()))
+    }
+    std.test.assert_eq("query group_by_into parity len", cont.len(), eager_counts.len())
+    std.test.assert_eq("query group_by_into parity 0", cont[0], eager_counts[0])
+    std.test.assert_eq("query group_by_into parity 1", cont[1], eager_counts[1])
+    std.test.assert_eq("query group_by_into parity 2", cont[2], eager_counts[2])
+
+    let cont_ordered = linq.query.from_vec(q_rows())
+        .group_by_into({ r => r.k }, { move g =>
+            g.order_by_descending({ e => e.0 }).select({ move e => (e.0, e.1.len()) })
+        })
+        .to_vec()
+    std.test.assert_eq("query group_by_into ordered len", cont_ordered.len(), 3)
+    std.test.assert_eq("query group_by_into ordered 0", cont_ordered[0], (3u64, 1u64))
+    std.test.assert_eq("query group_by_into ordered 1", cont_ordered[1], (2u64, 2u64))
+    std.test.assert_eq("query group_by_into ordered 2", cont_ordered[2], (1u64, 1u64))
+
+    let bias: u64 = 100
+    let cont_capture = linq.query.from_vec(q_rows())
+        .group_by_into({ r => r.k }, { move g =>
+            g.select({ move e => (e.0 + bias, e.1.len() + bias) })
+        })
+        .to_vec()
+    std.test.assert_eq("query group_by_into capture len", cont_capture.len(), 3)
+    std.test.assert_eq("query group_by_into capture 0", cont_capture[0], (102u64, 102u64))
+    std.test.assert_eq("query group_by_into capture 1", cont_capture[1], (101u64, 101u64))
+    std.test.assert_eq("query group_by_into capture 2", cont_capture[2], (103u64, 101u64))
+
+    let cont_calls: u64 = 0
+    let empty_c: Vec<QRow> = []
+    let empty_cont = linq.query.from_vec(move empty_c)
+        .group_by_into({ r => r.k }, { move g =>
+            cont_calls += 1
+            g.select({ move e => (e.0, e.1.len()) })
+        })
+        .to_vec()
+    std.test.assert_eq("query group_by_into empty calls", cont_calls, 1)
+    std.test.assert_eq("query group_by_into empty len", empty_cont.len(), 0)
+}
+
+test "query into continuation captures" {
+    let cutoff: u64 = 2
+    let out = linq.query.from_vec(std.slice.to_vec([1u64, 2, 3, 4]))
+        .into({ move q => q.where({ x => x > cutoff }).select({ move x => x * 10 }) })
+        .to_vec()
+    std.test.assert_eq("query into captured where select", out, std.slice.to_vec([30u64, 40]))
+    let eager_out = linq.from_vec(std.slice.to_vec([1u64, 2, 3, 4]))
+        .where({ x => x > cutoff })
+        .select({ move x => x * 10 })
+        .to_vec()
+    std.test.assert_eq("query into parity", out, eager_out)
+    let chained = linq.query.from_vec(std.slice.to_vec([1u64, 2, 3, 4]))
+        .into({ move q => q.where({ x => x > 1 }) })
+        .into({ move q => q.select({ move x => x + 100 }) })
+        .to_vec()
+    std.test.assert_eq("query into chain", chained, std.slice.to_vec([102u64, 103, 104]))
+    let nested = linq.query.from_vec(std.slice.to_vec([1u64, 2, 3, 4]))
+        .into({ move q => q.where({ x => x > 1 }).into({ move inner => inner.select({ move x => x + cutoff }) }) })
+        .to_vec()
+    std.test.assert_eq("query into nested", nested, std.slice.to_vec([4u64, 5, 6]))
+    let ordered_into = linq.query.from_vec(std.slice.to_vec([1u64, 2, 3, 4]))
+        .into({ move q => q.order_by_descending({ x => x }).select({ move x => x }) })
+        .to_vec()
+    std.test.assert_eq("query into ordered", ordered_into, std.slice.to_vec([4u64, 3, 2, 1]))
+    let empty_into: Vec<u64> = []
+    let empty_out = linq.query.from_vec(move empty_into)
+        .into({ move q => q.select({ move x => x * 10 }) })
+        .to_vec()
+    std.test.assert_eq("query into empty", empty_out.len(), 0)
+}
+
+test "query ordered clauses and metadata drop" {
+    let xs = q_orows()
+    let ids = linq.query.from_vec(xs.clone()).order_by({ r => r.a }).then_by({ r => r.b }).select({ move r => r.id }).to_vec()
+    let eager_ids = linq.from_vec(xs.clone()).order_by({ r => r.a }).then_by({ r => r.b }).select({ move r => r.id }).to_vec()
+    std.test.assert_eq("query ordered parity", ids, eager_ids)
+    std.test.assert_eq("query ordered ids", ids, std.slice.to_vec([4u64, 2, 1, 5, 3]))
+    let ties = linq.query.from_vec(xs.clone()).order_by({ r => r.a }).select({ move r => r.id }).to_vec()
+    let eager_ties = linq.from_vec(xs.clone()).order_by({ r => r.a }).select({ move r => r.id }).to_vec()
+    std.test.assert_eq("query ordered tie stability", ties, eager_ties)
+    std.test.assert_eq("query ordered tie order", ties, std.slice.to_vec([2u64, 4, 1, 3, 5]))
+
+    let desc = linq.query.from_vec(xs.clone()).order_by_descending({ r => r.a }).then_by_descending({ r => r.b }).select({ move r => r.id }).to_vec()
+    let eager_desc = linq.from_vec(xs.clone()).order_by_descending({ r => r.a }).then_by_descending({ r => r.b }).select({ move r => r.id }).to_vec()
+    std.test.assert_eq("query ordered desc parity", desc, eager_desc)
+    std.test.assert_eq("query ordered desc ids", desc, std.slice.to_vec([3u64, 1, 5, 2, 4]))
+
+    let resort = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .order_by_descending({ r => r.id })
+        .select({ move r => r.id })
+        .to_vec()
+    let eager_resort = linq.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .order_by_descending({ r => r.id })
+        .select({ move r => r.id })
+        .to_vec()
+    std.test.assert_eq("query ordered resort parity", resort, eager_resort)
+    std.test.assert_eq("query ordered resort ids", resort, std.slice.to_vec([5u64, 4, 3, 2, 1]))
+
+    let empty_rows: Vec<QOrd> = []
+    std.test.assert_eq("query ordered empty count", linq.query.from_vec(move empty_rows).order_by({ r => r.a }).count(), 0)
+
+    let after = linq.query.from_vec(xs.clone()).order_by({ r => r.a }).then_by({ r => r.b }).where({ r => r.id > 2 }).select({ move r => r.id }).to_vec()
+    let eager_after = linq.from_vec(xs.clone()).order_by({ r => r.a }).then_by({ r => r.b }).where({ r => r.id > 2 }).select({ move r => r.id }).to_vec()
+    std.test.assert_eq("query ordered then where parity", after, eager_after)
+    std.test.assert_eq("query ordered then where ids", after, std.slice.to_vec([4u64, 5, 3]))
+    let dropped: linq.query.Query<u64> = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .where({ r => r.id > 2 })
+        .select({ move r => r.id })
+    std.test.assert_eq("query ordered where typed query", dropped.to_vec(), eager_after)
+
+    let sel = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .select({ move r => r.id * 10 })
+        .to_vec()
+    let eager_sel = linq.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .select({ move r => r.id * 10 })
+        .to_vec()
+    std.test.assert_eq("query ordered select parity", sel, eager_sel)
+    std.test.assert_eq("query ordered select ids", sel, std.slice.to_vec([40u64, 20, 10, 50, 30]))
+
+    let sm = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .select_many({ move r => std.slice.to_vec([r.id, r.id + 10]) })
+        .to_vec()
+    let eager_sm = linq.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .select_many({ move r => std.slice.to_vec([r.id, r.id + 10]) })
+        .to_vec()
+    std.test.assert_eq("query ordered select_many parity", sm, eager_sm)
+
+    let od = linq.query.from_vec(xs.clone()).order_by({ r => r.a }).distinct().select({ move r => r.id }).to_vec()
+    let eager_od = linq.from_vec(xs.clone()).order_by({ r => r.a }).distinct().select({ move r => r.id }).to_vec()
+    std.test.assert_eq("query ordered distinct parity", od, eager_od)
+
+    let odb = linq.query.from_vec(xs.clone()).order_by({ r => r.a }).distinct_by({ r => r.a }).select({ move r => r.id }).to_vec()
+    let eager_odb = linq.from_vec(xs.clone()).order_by({ r => r.a }).distinct_by({ r => r.a }).select({ move r => r.id }).to_vec()
+    std.test.assert_eq("query ordered distinct_by parity", odb, eager_odb)
+    std.test.assert_eq("query ordered distinct_by ids", odb, std.slice.to_vec([2u64, 1]))
+
+    let olet = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .let_({ r => r.b })
+        .select({ move p => (p.0.id, p.1) })
+        .to_vec()
+    let eager_olet = linq.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .select({ move r => (r.id, r.b) })
+        .to_vec()
+    std.test.assert_eq("query ordered let len", olet.len(), eager_olet.len())
+    std.test.assert_eq("query ordered let 0", olet[0], eager_olet[0])
+    std.test.assert_eq("query ordered let 4", olet[4], eager_olet[4])
+
+    let ojoin = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .join(linq.query.from_vec(q_inner()), { r => r.a }, { i => i.k }, { move r, move i => (r.id, i.id) })
+        .to_vec()
+    let eager_ojoin = linq.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .join(linq.from_vec(q_inner()), { r => r.a }, { i => i.k }, { move r, move i => (r.id, i.id) })
+        .to_vec()
+    std.test.assert_eq("query ordered join len", ojoin.len(), eager_ojoin.len())
+    std.test.assert_eq("query ordered join len 8", ojoin.len(), 8)
+    std.test.assert_eq("query ordered join 0", ojoin[0], eager_ojoin[0])
+    std.test.assert_eq("query ordered join 7", ojoin[7], eager_ojoin[7])
+
+    let ogj = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .group_join(linq.query.from_vec(q_inner()), { r => r.a }, { i => i.k }, { move r, move b => (r.id, b.len()) })
+        .to_vec()
+    let eager_ogj = linq.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .group_join(linq.from_vec(q_inner()), { r => r.a }, { i => i.k }, { move r, move b => (r.id, b.len()) })
+        .to_vec()
+    std.test.assert_eq("query ordered group_join len", ogj.len(), eager_ogj.len())
+    std.test.assert_eq("query ordered group_join 0", ogj[0], eager_ogj[0])
+    std.test.assert_eq("query ordered group_join 4", ogj[4], eager_ogj[4])
+
+    let ogb: Map<u64, Vec<QOrd>> = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .group_by({ r => r.b })
+    let eager_ogb = linq.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .group_by({ r => r.b })
+    std.test.assert_eq("query ordered group_by len", ogb.len(), eager_ogb.len())
+    std.test.assert_eq("query ordered group_by keys", std.slice.to_vec(ogb.keys_view()), std.slice.to_vec(eager_ogb.keys_view()))
+    std.test.assert_eq("query ordered group_by keys expected", std.slice.to_vec(ogb.keys_view()), std.slice.to_vec([1u64, 2]))
+}
+
+test "query ordered terminals and NaN" {
+    let xs = q_orows()
+    let ordered_ids = linq.query.from_vec(xs.clone()).order_by({ r => r.a }).then_by({ r => r.b }).select({ move r => r.id }).to_vec()
+    std.test.assert_eq("query ordered terminal to_vec", ordered_ids, std.slice.to_vec([4u64, 2, 1, 5, 3]))
+    std.test.assert_eq("query ordered terminal count", linq.query.from_vec(xs.clone()).order_by({ r => r.a }).then_by({ r => r.b }).count(), 5)
+    std.test.assert_eq("query ordered terminal count_where", linq.query.from_vec(xs.clone()).order_by({ r => r.a }).count_where({ r => r.a == 2 }), 3)
+    assert linq.query.from_vec(xs.clone()).order_by({ r => r.a }).any()
+    assert linq.query.from_vec(xs.clone()).order_by({ r => r.a }).any_where({ r => r.id == 5 })
+    assert linq.query.from_vec(xs.clone()).order_by({ r => r.a }).all_where({ r => r.a >= 1 })
+    let first = linq.query.from_vec(xs.clone()).order_by({ r => r.a }).then_by({ r => r.b }).first()?
+    std.test.assert_eq("query ordered terminal first", first.id, 4)
+    let first_opt = linq.query.from_vec(xs.clone()).order_by({ r => r.a }).then_by({ r => r.b }).first_opt()
+    if first_opt is .Some(r) {
+        std.test.assert_eq("query ordered terminal first_opt", r.id, 4)
+    } else {
+        assert false
+    }
+    std.test.assert_eq("query ordered terminal first_or_default", linq.query.from_vec(xs.clone()).order_by({ r => r.a }).then_by({ r => r.b }).first_or_default().id, 4)
+    let seen: Vec<u64> = []
+    linq.query.from_vec(xs.clone()).order_by({ r => r.a }).then_by({ r => r.b }).each({ move r => seen.push(r.id) })
+    std.test.assert_eq("query ordered terminal each", seen, std.slice.to_vec([4u64, 2, 1, 5, 3]))
+    std.test.assert_eq("query ordered terminal aggregate", linq.query.from_vec(xs.clone()).order_by({ r => r.a }).then_by({ r => r.b }).aggregate(0u64, { move acc, move r => acc + r.id }), 15)
+    let eager_aggregate = linq.from_vec(xs.clone()).order_by({ r => r.a }).then_by({ r => r.b }).aggregate(0u64, { move acc, move r => acc + r.id })
+    std.test.assert_eq("query ordered terminal aggregate parity", linq.query.from_vec(xs.clone()).order_by({ r => r.a }).then_by({ r => r.b }).aggregate(0u64, { move acc, move r => acc + r.id }), eager_aggregate)
+
+    let empty_first: Vec<QOrd> = []
+    let first_err: Result<QOrd, std.NotFound> = try linq.query.from_vec(move empty_first).order_by({ r => r.a }).first()
+    assert first_err.is_err()
+    let empty_opt: Vec<QOrd> = []
+    let opt_val = linq.query.from_vec(move empty_opt).order_by({ r => r.a }).first_opt()
+    match move opt_val {
+        .None => {}
+        .Some(_) => assert false
+    }
+    let empty_def: Vec<QOrd> = []
+    std.test.assert_eq("query ordered terminal empty first_or_default", linq.query.from_vec(move empty_def).order_by({ r => r.a }).first_or_default().id, 0)
+
+    let ow_res = try q_ordered_fail_where(linq.query.from_vec(q_orows()).order_by({ r => r.a }))
+    match move ow_res {
+        .Err(e) => { std.test.assert_eq("query ordered where err", e.at, 3) }
+        .Ok(_) => assert false
+    }
+    let osel_res: Result<Vec<u64>, QBang> = try {
+        let mapped = linq.query.from_vec(q_orows())
+            .order_by({ r => r.a })
+            .select({ move r =>
+                if r.id == 1 {
+                    fail QBang { at: 1 }
+                }
+                r.id
+            })?
+        mapped.to_vec()
+    }
+    match move osel_res {
+        .Err(e) => { std.test.assert_eq("query ordered select err", e.at, 1) }
+        .Ok(_) => assert false
+    }
+    let oseen: Vec<u64> = []
+    let oeach_res: Result<(), QBang> = try {
+        linq.query.from_vec(q_orows())
+            .order_by({ r => r.a })
+            .each({ move r =>
+                if r.id == 3 {
+                    fail QBang { at: 3 }
+                }
+                oseen.push(r.id)
+            })?
+    }
+    match move oeach_res {
+        .Err(e) => { std.test.assert_eq("query ordered each err", e.at, 3) }
+        .Ok(_) => assert false
+    }
+    std.test.assert_eq("query ordered each stops", oseen, std.slice.to_vec([2u64, 4, 1]))
+    let oagg_res: Result<u64, QBang> = try {
+        linq.query.from_vec(q_orows())
+            .order_by({ r => r.a })
+            .aggregate(0u64, { move acc, move r =>
+                if r.id == 3 {
+                    fail QBang { at: 3 }
+                }
+                acc + r.id
+            })?
+    }
+    match move oagg_res {
+        .Err(e) => { std.test.assert_eq("query ordered aggregate err", e.at, 3) }
+        .Ok(_) => assert false
+    }
+
+    let nan_ids = linq.query.from_vec(q_frows()).order_by({ r => r.k }).select({ move r => r.id }).to_vec()
+    let eager_nan_ids = linq.from_vec(q_frows()).order_by({ r => r.k }).select({ move r => r.id }).to_vec()
+    std.test.assert_eq("query nan ordered ascending ids", nan_ids, std.slice.to_vec([3u64, 1, 5, 2, 4]))
+    std.test.assert_eq("query nan ordered ascending parity", nan_ids, eager_nan_ids)
+    let desc_nan_ids = linq.query.from_vec(q_frows()).order_by_descending({ r => r.k }).select({ move r => r.id }).to_vec()
+    let eager_desc_nan_ids = linq.from_vec(q_frows()).order_by_descending({ r => r.k }).select({ move r => r.id }).to_vec()
+    std.test.assert_eq("query nan ordered descending ids", desc_nan_ids, std.slice.to_vec([2u64, 4, 1, 5, 3]))
+    std.test.assert_eq("query nan ordered descending parity", desc_nan_ids, eager_desc_nan_ids)
+}
