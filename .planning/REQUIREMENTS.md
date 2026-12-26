@@ -9,10 +9,10 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Package & Contracts
 
-- [ ] **PKG-01**: Пакет `linq` (`package.blood`, name `linq`, namespace `linq`, MIT, `toolchain: "0.0.23"`) собирается для Blood 0.0.23; runtime-зависимость только `pkg/sql`; test-only зависимости `pkg/verify`, `pkg/sql.sqlite`, `pkg/sql.pg` (+ нужные grants); без `main()` в библиотечном пакете
+- [x] **PKG-01**: Пакет `linq` (`package.blood`, name `linq`, namespace `linq`, MIT, `toolchain: "0.0.23"`) собирается для Blood 0.0.23; runtime-зависимость только `pkg/sql`; test-only зависимости `pkg/verify`, `pkg/sql.sqlite`, `pkg/sql.pg` (+ нужные grants); без `main()` в библиотечном пакете
 - [ ] **PKG-02**: Библиотека проходит `blood check`, `blood test`, `blood lint` без ошибок; lint-конфиг настроен (в т.ч. `unmarked_copy`)
-- [ ] **PKG-03**: Единый словарь имён: операторы в `snake_case` по System.Linq, один канонический оператор на операцию (без дублей `map`/`filter`), `filter_map` — единственное документированное дополнение
-- [ ] **PKG-04**: Документированный семантический контракт: пустые последовательности, ties, ошибки, overflow/NaN, порядок, ownership/move-конвенции
+- [x] **PKG-03**: Единый словарь имён: операторы в `snake_case` по System.Linq, один канонический оператор на операцию (без дублей `map`/`filter`), `filter_map` — единственное документированное дополнение
+- [x] **PKG-04**: Документированный семантический контракт: пустые последовательности, ties, ошибки, overflow/NaN, порядок, ownership/move-конвенции
 - [ ] **PKG-05**: Все четыре формы API доступны из одного пакета в модулях `linq`, `linq.iter`, `linq.query`, `linq.sql`
 
 ### Eager / Fluent Pipeline (`linq.from`)
@@ -161,10 +161,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| PKG-01 | Phase 1 | Pending |
+| PKG-01 | Phase 1 | Complete |
 | PKG-02 | Phase 1 | Pending |
-| PKG-03 | Phase 1 | Pending |
-| PKG-04 | Phase 1 | Pending |
+| PKG-03 | Phase 1 | Complete |
+| PKG-04 | Phase 1 | Complete |
 | PKG-05 | Phase 6 | Pending |
 | EAGER-01 | Phase 1 | Pending |
 | EAGER-02 | Phase 1 | Pending |

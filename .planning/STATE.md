@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Foundation, Semantics Contract & Eager Core
 status: executing
-stopped_at: Completed 01-01-PLAN.md
-last_updated: "2026-12-26T14:13:33.137Z"
+stopped_at: Completed 01-02-PLAN.md
+last_updated: "2026-12-26T14:17:41.875Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 01 execution started
-state_head: 739a99620b8e9c7d842ab4b14d225b0d98432ecd
+state_head: ade4b9450b10c6188bb82f6e742eed894d56c826
 progress:
   total_phases: 7
   completed_phases: 0
   total_plans: 5
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 01 (Foundation, Semantics Contract & Eager Core) — EXECUTING
-Plan: 2 of 5
+Plan: 3 of 5
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 01 execution started
 Progress: [░░░░░░░░░░] 0%
@@ -56,6 +56,7 @@ Progress: [░░░░░░░░░░] 0%
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 01 P01 | 2 min | 2 tasks | 6 files |
+| Phase 01 P02 | 1 min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -71,6 +72,9 @@ Recent decisions affecting current work:
 - [Phase 01]: Every Seq.from_* associated constructor delegates to the matching free linq.from_* function (D-01)
 - [Phase 01]: Task 2 used TDD RED->GREEN commits (test(01-01) db26693 then feat(01-01) 739a996); task 1 tracer wrote its test first and observed RED before implementing in c5e80ea
 - [Phase 01]: from_str scalar count asserted via to_vec().len() because Seq.count arrives in plan 01-03
+- [Phase 01]: docs/contract.md records D-14 refinement: key selector T -> K borrows and runs first; duplicate-key check happens before (move T) -> V value selector; Seq<(K,V)> selectors extract p.0/p.1
+- [Phase 01]: docs/operators.md freezes 8 constructors, 6 pipeline operators and 23 Phase 1 terminals; broader System.Linq families and lazy/DSL/SQL forms marked as later-phase roadmap items; explicit omissions table included
+- [Phase 01]: README.md consumer guidance documents only Dep { name: "linq", caps: [.Clock] } (transitive pkg/sql .Clock) and warns sql.pg/pg/tls/tls.io are test-only with unaudited crypto/TLS
 
 ### Pending Todos
 
@@ -93,6 +97,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T14:13:33.112Z
-Stopped at: Completed 01-01-PLAN.md
+Last session: 2026-12-26T14:17:41.839Z
+Stopped at: Completed 01-02-PLAN.md
 Resume file: None
