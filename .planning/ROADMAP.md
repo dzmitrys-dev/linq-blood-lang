@@ -56,10 +56,10 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. `distinct`/`distinct_by`, `union`/`union_by`, `intersect`/`intersect_by`, and `except`/`except_by` keep first-occurrence order without duplicates; `contains`/`sequence_equal`, `single`/`single_opt` (typed error for 0 or more than 1 match), `element_at`/`element_at_opt`, and `take_while`/`skip_while` behave per contract.
   4. `linq.Num` is implemented for `u8..u64`, `i8..i64`, `f32`, and `f64`; `sum` uses `checked_add` and fails `std.Overflow`; `average` returns `f64`; `range(start, count)` uses C# count semantics (not end), and `repeat(value, count)`/`empty<T>()` generate sequences.
   5. Fallible eager callbacks (`fails E`) propagate via `?` for `select`/`where`/`aggregate`/`each` plus `collect_result`; free functions over `[T]` and a scalar-only extension trait (e.g. `count_where`) work without colliding with `std` inherent names.
-**Plans**: 2/6 plans executed
+**Plans**: 3/6 plans executed
 - [x] 02-01-PLAN.md
 - [x] 02-02-PLAN.md
-- [ ] 02-03-PLAN.md
+- [x] 02-03-PLAN.md
 - [ ] 02-04-PLAN.md
 - [ ] 02-05-PLAN.md
 - [ ] 02-06-PLAN.md
@@ -142,7 +142,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation, Semantics Contract & Eager Core | 5/5 | Complete    | 2026-12-26 |
-| 2. Eager Operator Breadth & Native Sources | 2/6 | In Progress | - |
+| 2. Eager Operator Breadth & Native Sources | 3/6 | In Progress | - |
 | 3. Lazy `std.Iter` Core | 0/TBD | Not started | - |
 | 4. Method-Chain Query DSL | 0/TBD | Not started | - |
 | 5. Typed SQL Builder Core | 0/TBD | Not started | - |

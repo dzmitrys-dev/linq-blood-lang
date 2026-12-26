@@ -22,24 +22,24 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **EAGER-03**: `filter_map` принимает `T -> Option<U>` и оставляет только `.Some`
 - [x] **EAGER-04**: `select` проектирует `T -> U`
 - [x] **EAGER-05**: `index` даёт пары `(u64, T)`
-- [ ] **EAGER-06**: `select_many` разворачивает `T -> iterable<U>` в плоскую последовательность
+- [x] **EAGER-06**: `select_many` разворачивает `T -> iterable<U>` в плоскую последовательность
 - [ ] **EAGER-07**: `order_by` и `order_by_descending` стабильно сортируют по ключу `T -> K` (`K: std.Ord`)
 - [ ] **EAGER-08**: `then_by` и `then_by_descending` уточняют порядок через ordered-builder тип
-- [ ] **EAGER-09**: `reverse` меняет порядок элементов
+- [x] **EAGER-09**: `reverse` меняет порядок элементов
 - [x] **EAGER-10**: `group_by` возвращает `Map<K, Vec<V>>` в порядке первого появления групп
 - [ ] **EAGER-11**: `to_lookup` возвращает multimap `Map<K, Vec<V>>`; дубликаты ключей дописываются
 - [x] **EAGER-12**: `join` (inner join) сопоставляет outer/inner по ключам (`K: Eq + Hash`) с result selector
 - [x] **EAGER-13**: `group_join` отдаёт для каждого outer-элемента `Vec<Inner>` совпадений
-- [ ] **EAGER-14**: `zip` объединяет элементы попарно до длины короткой последовательности
-- [ ] **EAGER-15**: `default_if_empty(fallback)` подставляет явный fallback, если последовательность пуста
-- [ ] **EAGER-16**: `concat`, `append`, `prepend` конкатенируют последовательности/элементы
+- [x] **EAGER-14**: `zip` объединяет элементы попарно до длины короткой последовательности
+- [x] **EAGER-15**: `default_if_empty(fallback)` подставляет явный fallback, если последовательность пуста
+- [x] **EAGER-16**: `concat`, `append`, `prepend` конкатенируют последовательности/элементы
 - [x] **EAGER-17**: `distinct` и `distinct_by` сохраняют первое вхождение (через `Eq + Hash`)
 - [x] **EAGER-18**: `union` и `union_by` объединяют последовательности без дублей
 - [x] **EAGER-19**: `intersect` и `intersect_by` оставляют пересечение без дублей
 - [x] **EAGER-20**: `except` и `except_by` оставляют разницу без дублей
 - [x] **EAGER-21**: `take` и `skip` ограничивают количество элементов
-- [ ] **EAGER-22**: `take_while` и `skip_while` ограничивают по предикату
-- [ ] **EAGER-23**: `chunk(size)` разбивает последовательность на `Vec<T>`-чанки
+- [x] **EAGER-22**: `take_while` и `skip_while` ограничивают по предикату
+- [x] **EAGER-23**: `chunk(size)` разбивает последовательность на `Vec<T>`-чанки
 - [x] **EAGER-24**: `any` и `all` (с предикатом и без) работают с коротким замыканием
 - [x] **EAGER-25**: `contains` проверяет наличие элемента; `sequence_equal` сравнивает последовательности
 - [x] **EAGER-26**: `first`/`first_opt`/`first_or_default` и `last`/`last_opt`; `first`/`last` при пустой последовательности падают `std.NotFound`
@@ -171,24 +171,24 @@ Which phases cover which requirements. Updated during roadmap creation.
 | EAGER-03 | Phase 1 | Complete |
 | EAGER-04 | Phase 1 | Complete |
 | EAGER-05 | Phase 1 | Complete |
-| EAGER-06 | Phase 2 | Pending |
+| EAGER-06 | Phase 2 | Complete |
 | EAGER-07 | Phase 2 | Pending |
 | EAGER-08 | Phase 2 | Pending |
-| EAGER-09 | Phase 2 | Pending |
+| EAGER-09 | Phase 2 | Complete |
 | EAGER-10 | Phase 2 | Complete |
 | EAGER-11 | Phase 2 | Pending |
 | EAGER-12 | Phase 2 | Complete |
 | EAGER-13 | Phase 2 | Complete |
-| EAGER-14 | Phase 2 | Pending |
-| EAGER-15 | Phase 2 | Pending |
-| EAGER-16 | Phase 2 | Pending |
+| EAGER-14 | Phase 2 | Complete |
+| EAGER-15 | Phase 2 | Complete |
+| EAGER-16 | Phase 2 | Complete |
 | EAGER-17 | Phase 2 | Complete |
 | EAGER-18 | Phase 2 | Complete |
 | EAGER-19 | Phase 2 | Complete |
 | EAGER-20 | Phase 2 | Complete |
 | EAGER-21 | Phase 1 | Complete |
-| EAGER-22 | Phase 2 | Pending |
-| EAGER-23 | Phase 2 | Pending |
+| EAGER-22 | Phase 2 | Complete |
+| EAGER-23 | Phase 2 | Complete |
 | EAGER-24 | Phase 1 | Complete |
 | EAGER-25 | Phase 2 | Complete |
 | EAGER-26 | Phase 1 | Complete |
