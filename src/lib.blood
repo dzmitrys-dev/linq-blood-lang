@@ -180,6 +180,57 @@ pub fn Seq.skip<T>(move s: Seq<T>, n: u64) -> Seq<T> {
     Seq { items: out }
 }
 
+/// True when the sequence has at least one element (C# `Any()`); short-circuits
+/// on the first element and returns `false` on empty.
+pub fn Seq.any<T>(move s: Seq<T>) -> bool {
+    for x in move s.items {
+        break true
+    } else {
+        false
+    }
+}
+
+/// True when any element satisfies the predicate (C# `Any(predicate)`);
+/// stops at the first match and returns `false` on empty.
+pub fn Seq.any_where<T>(move s: Seq<T>, keep: T -> bool) -> bool {
+    for x in move s.items {
+        if keep(x) {
+            break true
+        }
+    } else {
+        false
+    }
+}
+
+/// True when every element satisfies the predicate (C# `All(predicate)`);
+/// stops at the first mismatch and returns `true` vacuously on empty.
+pub fn Seq.all_where<T>(move s: Seq<T>, keep: T -> bool) -> bool {
+    for x in move s.items {
+        if !keep(x) {
+            break false
+        }
+    } else {
+        true
+    }
+}
+
+/// Number of elements as `u64` (C# `Count()`); returns `0` on empty.
+pub fn Seq.count<T>(move s: Seq<T>) -> u64 {
+    s.items.len()
+}
+
+/// Number of elements satisfying the predicate as `u64` (C# `Count(predicate)`);
+/// returns `0` on empty.
+pub fn Seq.count_where<T>(move s: Seq<T>, keep: T -> bool) -> u64 {
+    let out: u64 = 0
+    for x in move s.items {
+        if keep(x) {
+            out += 1
+        }
+    }
+    out
+}
+
 /// Move the internal Vec out of the Seq without copying.
 pub fn Seq.to_vec<T>(move s: Seq<T>) -> Vec<T> {
     s.items
