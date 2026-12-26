@@ -430,3 +430,53 @@ pub fn Seq.aggregate<T, A>(move s: Seq<T>, move init: A, f: (move A, move T) -> 
 pub fn Seq.to_vec<T>(move s: Seq<T>) -> Vec<T> {
     s.items
 }
+
+/// Materialize a `Map` from a borrowing key selector (`T -> K`) and a consuming value
+/// selector (`(move T) -> V`): the key is computed first, and a duplicate key fails
+/// `Error.DuplicateKey` before the value selector runs. Entries keep key insertion
+/// order, an empty sequence returns an empty `Map`, and no `T: std.Clone` bound is
+/// required. NaN keys follow the `std.Map` limitation documented in `docs/contract.md`.
+pub fn Seq.to_map<T, K: std.Eq + std.Hash, V>(move s: Seq<T>, key: T -> K, val: (move T) -> V) -> Map<K, V> fails { Error } {
+    let out: Map<K, V> = Map.new()
+    for x in move s.items {
+        let k = key(x)
+        if out.contains(k) {
+            fail Error.DuplicateKey
+        }
+        out.insert(k, val(x))
+    }
+    out
+}
+
+/// Collect unique elements into a `Set` (`T: std.Eq + std.Hash`), collapsing equal
+/// values in encounter order; an empty sequence returns an empty `Set`. NaN keys
+/// follow the `std.Set` limitation documented in `docs/contract.md`.
+pub fn Seq.to_set<T: std.Eq + std.Hash>(move s: Seq<T>) -> Set<T> {
+    let out: Set<T> = Set.new()
+    for x in move s.items {
+        out.insert(x)
+    }
+    out
+}
+
+/// Materialize a multimap `Map<K, Vec<V>>` from a borrowing key selector (`T -> K`)
+/// and a consuming value selector (`(move T) -> V`): duplicate-key values are appended
+/// in encounter order and keys keep insertion order; an empty sequence returns an
+/// empty `Map`, and no `T: std.Clone` bound is required.
+pub fn Seq.to_lookup<T, K: std.Eq + std.Hash, V>(move s: Seq<T>, key: T -> K, val: (move T) -> V) -> Map<K, Vec<V>> {
+    let out: Map<K, Vec<V>> = Map.new()
+    for x in move s.items {
+        let k = key(x)
+        let v = val(x)
+        out.push_entry(k, v)
+    }
+    out
+}
+
+/// Visit every element in encounter order with a consuming callback
+/// (`(move T) -> ()`); an empty sequence performs zero calls.
+pub fn Seq.each<T>(move s: Seq<T>, f: (move T) -> ()) {
+    for x in move s.items {
+        f(x)
+    }
+}
