@@ -42,6 +42,19 @@ test "lazy take skip take_while skip_while" {
     std.test.assert_eq("take 0", linq.iter.from(0..10).take(0).to_vec().len(), 0)
     std.test.assert_eq("skip MAX", linq.iter.from(0..3).skip(std.u64.MAX).to_vec().len(), 0)
     std.test.assert_eq("take MAX", linq.iter.from(0..3).take(std.u64.MAX).to_vec(), sorted_u64([0, 1, 2]))
+
+    // Non-fused source: skip preserves its remaining count across a transient
+    // `.None`, so it still skips exactly n yielded elements.
+    let revived = linq.iter.from(LazyRevive { at: 0 }).skip(2)
+    let r0 = std.Iter.next(mut revived)
+    let r1 = std.Iter.next(mut revived)
+    let r2 = std.Iter.next(mut revived)
+    let r3 = std.Iter.next(mut revived)
+    assert r0 is .None
+    assert r1 is .None
+    assert r2 is .Some(4)
+    assert r3 is .None
+
     let tw = linq.iter.from(0..10).take_while({ x => x < 3 }).to_vec()
     std.test.assert_eq("take_while", tw, sorted_u64([0, 1, 2]))
     let sw = linq.iter.from(0..6).skip_while({ x => x < 3 }).to_vec()

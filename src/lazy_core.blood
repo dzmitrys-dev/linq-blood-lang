@@ -184,7 +184,8 @@ impl<I: std.Iter<T>, T> std.Iter<T> for SkipIt<I, T> {
             match std.Iter.next(mut s.inner) {
                 .Some(_x) => { s.left -= 1 }
                 .None => {
-                    s.left = 0
+                    // Preserve the remaining skip count across transient
+                    // `.None`: only `.fuse()` makes exhaustion sticky.
                     return .None
                 }
             }
@@ -193,8 +194,9 @@ impl<I: std.Iter<T>, T> std.Iter<T> for SkipIt<I, T> {
     }
 }
 
-/// Drop the first `n` elements (C# `Skip`): `skip(std.u64.MAX)` on a finite
-/// source is empty without underflow; streaming and zero-allocation.
+/// Drop the first `n` elements (C# `Skip`): a guarded countdown that never
+/// decrements at zero, so `skip(std.u64.MAX)` on a finite source is empty
+/// without underflow; streaming and zero-allocation.
 pub fn Lazy.skip<I: std.Iter<T>, T>(move s: Lazy<I, T>, n: u64) -> Lazy<SkipIt<I, T>, T> {
     Lazy { inner: SkipIt { inner: s.inner, left: n } }
 }
