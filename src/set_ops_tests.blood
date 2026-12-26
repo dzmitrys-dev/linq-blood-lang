@@ -1,0 +1,98 @@
+namespace linq
+
+priv fn key_rows(ids: [u64], keys: [u64]) -> Vec<Entry> {
+    let out: Vec<Entry> = []
+    let i: u64 = 0
+    for id in ids {
+        out.push(Entry { id: id, score: keys[i] })
+        i += 1
+    }
+    out
+}
+
+test "distinct and distinct_by first occurrence" {
+    std.test.assert_eq(
+        "distinct order",
+        from_vec(sorted_u64([3, 1, 2, 3, 1])).distinct().to_vec(),
+        sorted_u64([3, 1, 2])
+    )
+    let empty: Vec<u64> = []
+    std.test.assert_eq("distinct empty", from_vec(move empty).distinct().count(), 0)
+    let by_key = from_vec(key_rows([1, 2, 3, 4], [5, 6, 5, 7]))
+        .distinct_by { r => r.score }
+        .select { move r => r.id }
+        .to_vec()
+    std.test.assert_eq("distinct_by ids", by_key, sorted_u64([1, 2, 4]))
+    let nan = std.f64.NAN
+    let nan_len = from_vec(std.slice.to_vec([nan, nan, 1.0f64])).distinct().count()
+    std.test.assert_eq("distinct nan length", nan_len, 3)
+}
+
+test "union and union_by first then unseen" {
+    std.test.assert_eq(
+        "union order",
+        from_vec(sorted_u64([3, 1, 2, 3]))
+            .union(from_vec(sorted_u64([2, 4, 1, 4, 5])))
+            .to_vec(),
+        sorted_u64([3, 1, 2, 4, 5])
+    )
+    let empty: Vec<u64> = []
+    std.test.assert_eq(
+        "union empty first",
+        from_vec(move empty).union(from_vec(sorted_u64([2, 2]))).to_vec(),
+        sorted_u64([2])
+    )
+    let by_key = from_vec(key_rows([1, 2, 3], [5, 6, 5]))
+        .union_by(from_vec(key_rows([4, 5], [6, 7])), { r => r.score })
+        .select { move r => r.id }
+        .to_vec()
+    std.test.assert_eq("union_by ids", by_key, sorted_u64([1, 2, 5]))
+}
+
+test "intersect and intersect_by order and empty" {
+    std.test.assert_eq(
+        "intersect order",
+        from_vec(sorted_u64([3, 1, 2, 3, 1]))
+            .intersect(from_vec(sorted_u64([2, 4, 1])))
+            .to_vec(),
+        sorted_u64([1, 2])
+    )
+    std.test.assert_eq(
+        "intersect no overlap",
+        from_vec(sorted_u64([1]))
+            .intersect(from_vec(sorted_u64([2])))
+            .count(),
+        0
+    )
+    let by_key = from_vec(key_rows([1, 2, 3, 4], [5, 6, 5, 8]))
+        .intersect_by(from_vec(key_rows([9, 9], [6, 8])), { r => r.score })
+        .select { move r => r.id }
+        .to_vec()
+    std.test.assert_eq("intersect_by ids", by_key, sorted_u64([2, 4]))
+}
+
+test "except and except_by order and empty" {
+    std.test.assert_eq(
+        "except order",
+        from_vec(sorted_u64([3, 1, 2, 3, 1]))
+            .except(from_vec(sorted_u64([2, 4])))
+            .to_vec(),
+        sorted_u64([3, 1])
+    )
+    let empty: Vec<u64> = []
+    std.test.assert_eq(
+        "except empty first",
+        from_vec(move empty).except(from_vec(sorted_u64([1, 2]))).count(),
+        0
+    )
+    std.test.assert_eq(
+        "except all removed",
+        from_vec(sorted_u64([1, 2])).except(from_vec(sorted_u64([1, 2]))).count(),
+        0
+    )
+    let by_key = from_vec(key_rows([1, 2, 3, 4], [5, 6, 5, 8]))
+        .except_by(from_vec(key_rows([9, 9], [6, 8])), { r => r.score })
+        .select { move r => r.id }
+        .to_vec()
+    std.test.assert_eq("except_by ids", by_key, sorted_u64([1]))
+}
