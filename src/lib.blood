@@ -28,12 +28,12 @@ pub fn from_slice<T: std.Clone>(xs: [T]) -> Seq<T> {
 }
 
 /// Move map entries in iteration order.
-pub fn from_map<K: std.Eq + std.Hash, V>(move m: Map<K, V>) -> Seq<(K, V)> {
+pub fn from_map<K, V>(move m: Map<K, V>) -> Seq<(K, V)> {
     Seq { items: m.into_entries() }
 }
 
 /// Clone set items into an owned Seq.
-pub fn from_set<T: std.Clone + std.Eq + std.Hash>(move s: Set<T>) -> Seq<T> {
+pub fn from_set<T: std.Clone>(move s: Set<T>) -> Seq<T> {
     Seq { items: s.items() }
 }
 
@@ -85,12 +85,12 @@ pub fn Seq.from_slice<T: std.Clone>(xs: [T]) -> Seq<T> {
 }
 
 /// Move map entries in iteration order (associated function form of `from_map`).
-pub fn Seq.from_map<K: std.Eq + std.Hash, V>(move m: Map<K, V>) -> Seq<(K, V)> {
+pub fn Seq.from_map<K, V>(move m: Map<K, V>) -> Seq<(K, V)> {
     from_map(move m)
 }
 
 /// Clone set items into an owned Seq (associated function form of `from_set`).
-pub fn Seq.from_set<T: std.Clone + std.Eq + std.Hash>(move s: Set<T>) -> Seq<T> {
+pub fn Seq.from_set<T: std.Clone>(move s: Set<T>) -> Seq<T> {
     from_set(move s)
 }
 

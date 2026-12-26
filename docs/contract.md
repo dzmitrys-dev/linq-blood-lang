@@ -30,8 +30,8 @@ Each constructor normalizes one native Blood source into an owned `Vec<T>` (D-01
 |---|---|---|---|---|
 | `from_vec` | `move items: Vec<T>` | moves the `Vec` (no clone) | `T` | `Vec` order |
 | `from_slice` | `xs: [T]` | clones each element; requires `T: std.Clone`; the source slice stays readable | `T` | slice order |
-| `from_map` | `move m: Map<K, V>` | consumes the `Map` via `into_entries()` (no clone, no `Clone` bound) | `(K, V)` pairs | `Map` entry order |
-| `from_set` | `move s: Set<T>` | consumes the `Set` and clones each item via `Set.items()`; requires `T: std.Clone + std.Eq + std.Hash` | `T` | `Set` entry order |
+| `from_map` | `move m: Map<K, V>` | consumes the `Map` via `into_entries()` (no clone, no generic bounds) | `(K, V)` pairs | `Map` entry order |
+| `from_set` | `move s: Set<T>` | consumes the `Set` and clones each item via `Set.items()`; requires `T: std.Clone` | `T` | `Set` entry order |
 | `from_option` | `move o: Option<T>` | moves the `Some` payload; `None` produces an empty sequence | `T` | 0 or 1 element |
 | `from_str` | `s: str` | copies Unicode scalars from `s.chars()` into owned values; the `str` stays usable | `std.text.Char` | scalar order |
 | `from_range` | `move r: std.Range` | yields owned `u64` values over `[cur, end)` | `u64` | ascending |
@@ -171,8 +171,8 @@ D-05):
 |---|---|---|---|
 | `from_vec` | yes (moves `Vec<T>`) | no | none |
 | `from_slice` | no (borrows slice) | yes | `T: std.Clone` |
-| `from_map` | yes (consumes `Map`) | no | `K: std.Eq + std.Hash` |
-| `from_set` | yes (consumes `Set`) | yes (`Set.items()`) | `T: std.Clone + std.Eq + std.Hash` |
+| `from_map` | yes (consumes `Map`) | no | none |
+| `from_set` | yes (consumes `Set`) | yes (`Set.items()`) | `T: std.Clone` |
 | `from_option` | yes (moves `Some` payload) | no | none |
 | `from_str` | no (borrows `str`) | copies scalars | none |
 | `from_range` | yes (moves `std.Range`) | no | none |

@@ -112,3 +112,17 @@ test "empty sources construct empty seqs" {
     std.test.assert_eq("empty range", from_range(std.iter.range(3, 3)).to_vec().len(), 0)
     std.test.assert_eq("empty incl range", from_range_inclusive(std.iter.range_inclusive(5, 2)).to_vec().len(), 0)
 }
+
+@derive(Copy)
+priv struct BareKey {
+    id: u64
+}
+
+test "from_map and from_set require no Eq Hash bounds" {
+    let empty_map: Map<BareKey, u64> = Map.new()
+    std.test.assert_eq("bare map", from_map(move empty_map).count(), 0)
+    std.test.assert_eq("bare map assoc", Seq.from_map(move Map<BareKey, u64>.new()).count(), 0)
+    let empty_set: Set<BareKey> = Set.new()
+    std.test.assert_eq("bare set", from_set(move empty_set).count(), 0)
+    std.test.assert_eq("bare set assoc", Seq.from_set(move Set<BareKey>.new()).count(), 0)
+}
