@@ -42,12 +42,12 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **EAGER-23**: `chunk(size)` разбивает последовательность на `Vec<T>`-чанки
 - [x] **EAGER-24**: `any` и `all` (с предикатом и без) работают с коротким замыканием
 - [ ] **EAGER-25**: `contains` проверяет наличие элемента; `sequence_equal` сравнивает последовательности
-- [ ] **EAGER-26**: `first`/`first_opt`/`first_or_default` и `last`/`last_opt`; `first`/`last` при пустой последовательности падают `std.NotFound`
+- [x] **EAGER-26**: `first`/`first_opt`/`first_or_default` и `last`/`last_opt`; `first`/`last` при пустой последовательности падают `std.NotFound`
 - [ ] **EAGER-27**: `single`/`single_opt`: `single` падает при 0 или >1 совпадении; ошибка типизирована
 - [ ] **EAGER-28**: `element_at` и `element_at_opt` возвращают элемент по `u64`-индексу
-- [ ] **EAGER-29**: `find`, `find_map`, `position` возвращают `Option`
+- [x] **EAGER-29**: `find`, `find_map`, `position` возвращают `Option`
 - [ ] **EAGER-30**: Трейт `linq.Num` (zero/add/division/conversion) реализован для `u8..u64`, `i8..i64`, `f32`, `f64`; `sum` использует `checked_add` и падает `std.Overflow`; `average` возвращает `f64`
-- [ ] **EAGER-31**: `min`, `max`, `min_by`, `max_by`, `aggregate`, `count` (→ `u64`, опциональный предикат) работают с определённой семантикой пустых/ties
+- [x] **EAGER-31**: `min`, `max`, `min_by`, `max_by`, `aggregate`, `count` (→ `u64`, опциональный предикат) работают с определённой семантикой пустых/ties
 - [ ] **EAGER-32**: `range(start, count)` (семантика C# — count, не end), `repeat(value, count)`, `empty<T>()`
 - [ ] **EAGER-33**: `to_vec`, `to_map` (дубликат ключа — ошибка), `to_set`, `to_lookup`, `each`
 - [ ] **EAGER-34**: Fallible eager callbacks (`fails E`) для `select`/`where`/`aggregate`/`each` с пробросом через `?`; базовый `collect_result` для Result-элементов
@@ -191,12 +191,12 @@ Which phases cover which requirements. Updated during roadmap creation.
 | EAGER-23 | Phase 2 | Pending |
 | EAGER-24 | Phase 1 | Complete |
 | EAGER-25 | Phase 2 | Pending |
-| EAGER-26 | Phase 1 | Pending |
+| EAGER-26 | Phase 1 | Complete |
 | EAGER-27 | Phase 2 | Pending |
 | EAGER-28 | Phase 2 | Pending |
-| EAGER-29 | Phase 1 | Pending |
+| EAGER-29 | Phase 1 | Complete |
 | EAGER-30 | Phase 2 | Pending |
-| EAGER-31 | Phase 1 | Pending |
+| EAGER-31 | Phase 1 | Complete |
 | EAGER-32 | Phase 2 | Pending |
 | EAGER-33 | Phase 1 | Pending |
 | EAGER-34 | Phase 2 | Pending |

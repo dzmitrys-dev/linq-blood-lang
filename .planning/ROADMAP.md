@@ -33,11 +33,11 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. A `Seq<T>` pipeline of `where`, `filter_map`, `select`, `index`, and `take`/`skip` produces the expected elements in documented order, and `any`/`all` short-circuit.
   4. Element access and scalar terminals behave per the contract: `first*`/`last*` fail `std.NotFound` on empty, `find`/`find_map`/`position` return `Option`, `min`/`max`/`min_by`/`max_by`/`aggregate`/`count` follow documented empty/ties rules, and `to_vec`/`to_map`/`to_set`/`to_lookup`/`each` materialize results.
   5. The naming and semantic contract is documented in the repo: canonical `snake_case` operator vocabulary (one canonical operator per operation, `filter_map` the only addition), the C# mapping table frame, and rules for empty sequences, ties, errors, overflow/NaN, ordering, and ownership/move conventions.
-**Plans:** 3/5 plans executed
+**Plans:** 4/5 plans executed
 - [x] 01-01-PLAN.md
 - [x] 01-02-PLAN.md
 - [x] 01-03-PLAN.md
-- [ ] 01-04-PLAN.md
+- [x] 01-04-PLAN.md
 - [ ] 01-05-PLAN.md
 - [ ] `01-01-PLAN.md` — Walking skeleton: package manifest/lock/lint config, minimal `Seq<T>` pipeline, all 8 source constructors
 - [ ] `01-02-PLAN.md` — Naming/semantics contract docs (`docs/operators.md`, `docs/contract.md`), README skeleton, MIT LICENSE
@@ -129,7 +129,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation, Semantics Contract & Eager Core | 3/5 | In Progress | - |
+| 1. Foundation, Semantics Contract & Eager Core | 4/5 | In Progress | - |
 | 2. Eager Operator Breadth & Native Sources | 0/TBD | Not started | - |
 | 3. Lazy `std.Iter` Core | 0/TBD | Not started | - |
 | 4. Method-Chain Query DSL | 0/TBD | Not started | - |

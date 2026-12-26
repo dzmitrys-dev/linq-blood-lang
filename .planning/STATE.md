@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Foundation, Semantics Contract & Eager Core
 status: executing
-stopped_at: Completed 01-03-PLAN.md
-last_updated: "2026-12-26T14:23:15.936Z"
+stopped_at: Completed 01-04-PLAN.md
+last_updated: "2026-12-26T14:29:46.704Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 01 execution started
-state_head: e536dded6102940486940f73e362da60451fa447
+state_head: be4a683389b42877beaab9c0fd71e5de5f1d084f
 progress:
   total_phases: 7
   completed_phases: 0
   total_plans: 5
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 01 (Foundation, Semantics Contract & Eager Core) — EXECUTING
-Plan: 4 of 5
+Plan: 5 of 5
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 01 execution started
 Progress: [░░░░░░░░░░] 0%
@@ -58,6 +58,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P01 | 2 min | 2 tasks | 6 files |
 | Phase 01 P02 | 1 min | 2 tasks | 4 files |
 | Phase 01 P03 | 2 min | 2 tasks | 3 files |
+| Phase 01 P04 | 3 min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -80,6 +81,10 @@ Recent decisions affecting current work:
 - [Phase 01]: any/any_where/all_where use for...else short-circuit shape (lint-clean); all_where is vacuously true on empty (D-09) and no all() method was added (D-16)
 - [Phase 01]: count_where returns u64 counting matching elements (read-borrow T -> bool); count() delegates to s.items.len()
 - [Phase 01]: TDD RED evidence recorded semantically for both tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching the 01-01 precedent
+- [Phase 01]: first/last fail std.NotFound on empty; first_opt/last_opt return Option; first_or_default is an explicit T: std.Default opt-in (no first_or/last_or_default) (D-09, D-11)
+- [Phase 01]: find/find_map/position return Option; find_map consumes T and skips None; position returns a 0-based u64 index (EAGER-29)
+- [Phase 01]: min/max use std.num.min/max; min_by/max_by use std.Ord.unordered + cmp (first-wins ties; NaN keys lose to ordered, all-NaN keeps first); aggregate is a left fold returning init on empty (D-10, D-12, D-13)
+- [Phase 01]: TDD RED evidence recorded semantically for both tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching the 01-01/01-03 precedent
 
 ### Pending Todos
 
@@ -102,6 +107,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T14:23:15.881Z
-Stopped at: Completed 01-03-PLAN.md
+Last session: 2026-12-26T14:29:46.659Z
+Stopped at: Completed 01-04-PLAN.md
 Resume file: None
