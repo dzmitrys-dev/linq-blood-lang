@@ -1,0 +1,150 @@
+namespace linq
+
+@derive(Copy, Eq, Show)
+priv struct ORow {
+    pub id: u64,
+    pub a: u64,
+    pub b: u64
+}
+
+@derive(Copy, Show)
+priv struct NRow {
+    pub id: u64,
+    pub k: f64
+}
+
+priv fn orows() -> Vec<ORow> {
+    std.slice.to_vec([
+        ORow { id: 1, a: 2, b: 1 },
+        ORow { id: 2, a: 1, b: 2 },
+        ORow { id: 3, a: 2, b: 2 },
+        ORow { id: 4, a: 1, b: 1 },
+        ORow { id: 5, a: 2, b: 1 }
+    ])
+}
+
+priv fn ids(move xs: Vec<ORow>) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for r in move xs {
+        out.push(r.id)
+    }
+    out
+}
+
+priv fn nids(move xs: Vec<NRow>) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for r in move xs {
+        out.push(r.id)
+    }
+    out
+}
+
+test "order_by stable ties and descending" {
+    let by_a = from_vec(orows()).order_by { r => r.a }
+    std.test.assert_eq("order_by stable ties", ids(by_a.seq.to_vec()), sorted_u64([2, 4, 1, 3, 5]))
+
+    let desc_a = from_vec(orows()).order_by_descending { r => r.a }
+    std.test.assert_eq(
+        "order_by_descending stable ties",
+        ids(desc_a.seq.to_vec()),
+        sorted_u64([1, 3, 5, 2, 4])
+    )
+
+    let by_tuple = from_vec(orows()).order_by { r => (r.a, r.b) }
+    std.test.assert_eq("order_by tuple key", ids(by_tuple.seq.to_vec()), sorted_u64([4, 2, 1, 5, 3]))
+
+    let words_by_key = from_vec(char_texts(["bb", "a", "cc", "b"])).order_by { w => w.clone() }
+    std.test.assert_eq(
+        "order_by str key",
+        words_by_key.seq.to_vec(),
+        char_texts(["a", "b", "bb", "cc"])
+    )
+
+    let no_rows: Vec<ORow> = []
+    let empty_sorted = from_vec(move no_rows).order_by { r => r.a }
+    std.test.assert_eq("order_by empty", empty_sorted.seq.count(), 0)
+
+    let no_rows_chain: Vec<ORow> = []
+    let empty_chain = from_vec(move no_rows_chain).order_by { r => r.a }.then_by { r => r.b }
+    std.test.assert_eq("order_by then_by empty", empty_chain.seq.count(), 0)
+
+    let one_row = std.slice.to_vec([ORow { id: 7, a: 0, b: 0 }])
+    let single_sorted = from_vec(move one_row).order_by { r => r.a }
+    std.test.assert_eq("order_by singleton", ids(single_sorted.seq.to_vec()), sorted_u64([7]))
+
+    let nan = std.f64.NAN
+    let nan_rows = std.slice.to_vec([
+        NRow { id: 1, k: 2.0 },
+        NRow { id: 2, k: nan },
+        NRow { id: 3, k: 1.0 },
+        NRow { id: 4, k: nan },
+        NRow { id: 5, k: 2.0 }
+    ])
+    let nan_sorted = from_vec(move nan_rows).order_by { r => r.k }
+    std.test.assert_eq(
+        "order_by nan last ascending",
+        nids(nan_sorted.seq.to_vec()),
+        sorted_u64([3, 1, 5, 2, 4])
+    )
+
+    let desc_nan_ordered = from_vec(std.slice.to_vec([nan, 1.0f64, nan, 2.0]))
+        .order_by_descending { x => x }
+    let desc_nan = desc_nan_ordered.seq.to_vec()
+    std.test.assert_eq("desc nan len", desc_nan.len(), 4)
+    assert std.f64.is_nan(desc_nan[0])
+    assert std.f64.is_nan(desc_nan[1])
+    std.test.assert_eq("desc nan then 2", desc_nan[2], 2.0)
+    std.test.assert_eq("desc nan then 1", desc_nan[3], 1.0)
+}
+
+test "then_by and then_by_descending refine ties" {
+    let by_ab = from_vec(orows()).order_by { r => r.a }.then_by { r => r.b }
+    std.test.assert_eq("then_by", ids(by_ab.seq.to_vec()), sorted_u64([4, 2, 1, 5, 3]))
+
+    let by_a_desc_b = from_vec(orows())
+        .order_by { r => r.a }
+        .then_by_descending { r => r.b }
+    std.test.assert_eq("then_by_descending", ids(by_a_desc_b.seq.to_vec()), sorted_u64([2, 4, 3, 1, 5]))
+
+    let triple = from_vec(orows())
+        .order_by_descending { r => r.a }
+        .then_by { r => r.b }
+        .then_by_descending { r => r.id }
+    std.test.assert_eq("triple chain", ids(triple.seq.to_vec()), sorted_u64([5, 1, 3, 4, 2]))
+
+    let words_then_ordered = from_vec(char_texts(["bb", "a", "cc", "b"]))
+        .order_by { w => w.len() }
+        .then_by { w => w.clone() }
+    std.test.assert_eq(
+        "str len then_by",
+        words_then_ordered.seq.to_vec(),
+        char_texts(["a", "b", "bb", "cc"])
+    )
+
+    let no_rows: Vec<ORow> = []
+    let empty_refined = from_vec(move no_rows)
+        .order_by { r => r.a }
+        .then_by { r => r.b }
+        .then_by_descending { r => r.id }
+    std.test.assert_eq("empty refine", empty_refined.seq.count(), 0)
+
+    let one_row = std.slice.to_vec([ORow { id: 7, a: 0, b: 0 }])
+    let single_refined = from_vec(move one_row).order_by { r => r.a }.then_by { r => r.b }
+    std.test.assert_eq("singleton refine", ids(single_refined.seq.to_vec()), sorted_u64([7]))
+
+    let nan = std.f64.NAN
+    let tuple_rows: Vec<(f64, u64)> = std.slice.to_vec([
+        (nan, 2u64),
+        (1.0, 3u64),
+        (nan, 1u64)
+    ])
+    let refined_ordered = from_vec(move tuple_rows).order_by { p => p.0 }.then_by { p => p.1 }
+    let refined = refined_ordered.seq.to_vec()
+    std.test.assert_eq("nan tuple len", refined.len(), 3)
+    std.test.assert_eq("nan tuple first ordered", refined[0].0, 1.0)
+    std.test.assert_eq("nan tuple first id", refined[0].1, 3)
+    assert std.f64.is_nan(refined[1].0)
+    std.test.assert_eq("nan tuple second id", refined[1].1, 1)
+    assert std.f64.is_nan(refined[2].0)
+    std.test.assert_eq("nan tuple third id", refined[2].1, 2)
+}
