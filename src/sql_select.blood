@@ -74,11 +74,55 @@ pub fn from<T: sql.Table>() -> SelectQ<T> {
     base_select<T>(T.table(), T.cols())
 }
 
+/// Start a typed SELECT from the derived table `T` aliased as `alias` (C# `from t as alias`
+/// query source): renders `FROM "table" AS "alias"` with alias-qualified default projections
+/// `T.cols_as(alias)`. The alias passes through `push_ident`, so pkg/sql validates it and quotes
+/// it at build time with invalid aliases surfacing a deferred `sql.Error.Usage`.
+pub fn from_as<T: sql.Table>(alias: str) -> SelectQ<T> {
+    let fb = sql.begin(2u64, 16u64)
+    fb.push_query(T.table())
+    fb.lit(" AS ")
+    fb.push_ident(alias)
+    base_select<T>(fb.finish(), T.cols_as(alias))
+}
+
 /// Project a typed column or expression (C# `Select`); the first explicit call replaces the
 /// default `T.cols()` projection and later calls append to it.
 pub fn SelectQ.select<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> SelectQ<T> {
     let out: SelectQ<T> = move q
     out.projs.push(column_query(col))
+    out
+}
+
+/// Project a typed column or expression with an output alias (C# `Select(x => x as alias)` /
+/// SQL `expr AS alias`); the first explicit projection replaces the default `T.cols()` and later
+/// calls append. The alias passes through `push_ident`, so pkg/sql validates it and quotes it at
+/// build with invalid aliases surfacing a deferred `sql.Error.Usage`.
+pub fn SelectQ.select_as<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C, alias: str) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    let eb = sql.begin(4u64, 16u64)
+    col.write_column(mut eb)
+    eb.lit(" AS ")
+    eb.push_ident(alias)
+    out.projs.push(eb.finish())
+    out
+}
+
+/// Add a pre-built raw projection `sql.Query` (explicit raw-query escape hatch, e.g.
+/// `T.cols_as(alias)`); the first explicit projection replaces the default `T.cols()` and later
+/// calls append. Callers pass trusted SQL such as `T.cols_as(alias)` or validated `sql.ident`
+/// because the query text is spliced verbatim into the SELECT list.
+pub fn SelectQ.select_query<T>(move q: SelectQ<T>, move proj: sql.Query) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    out.projs.push(proj)
+    out
+}
+
+/// Emit `SELECT DISTINCT` for the query's projections (C# `Distinct`); the flag persists across
+/// later clause calls until cleared by `count()`.
+pub fn SelectQ.distinct<T>(move q: SelectQ<T>) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    out.distinct_flag = true
     out
 }
 
@@ -92,9 +136,25 @@ pub fn SelectQ.where<T>(move q: SelectQ<T>, move pred: sql.Query) -> SelectQ<T> 
     out
 }
 
+/// Conditionally add a WHERE predicate (C# `if (cond) query = query.Where(pred)`): when `cond` is
+/// true a non-empty predicate is appended; when false an ok predicate is omitted, while an
+/// errored predicate is preserved so its deferred `sql.Error` is never silently dropped.
+pub fn SelectQ.where_if<T>(move q: SelectQ<T>, cond: bool, move pred: sql.Query) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    if cond {
+        if !pred.is_empty() {
+            out.wheres.push(pred)
+        }
+    } else if !pred.is_ok() {
+        out.wheres.push(pred)
+    }
+    out
+}
+
 priv fn render_body<T>(q: SelectQ<T>) -> sql.Query {
     let b = sql.begin(16u64, 128u64)
     b.lit("SELECT ")
+    if q.distinct_flag { b.lit("DISTINCT ") }
     if q.projs.len() > 0u64 {
         for i in 0u64..q.projs.len() {
             if i > 0u64 { b.lit(", ") }
