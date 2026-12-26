@@ -77,6 +77,12 @@ pub fn Query.select<T, U>(move q: Query<T>, f: (move T) -> U fails E) -> Query<U
     Query { seq: q.seq.select(f)? }
 }
 
+/// Flatten each projected `Vec<U>` in order (C# `SelectMany`); delegates immediately to
+/// `Seq.select_many` and returns a new `Query<U>`.
+pub fn Query.select_many<T, U>(move q: Query<T>, f: (move T) -> Vec<U>) -> Query<U> {
+    Query { seq: q.seq.select_many(f) }
+}
+
 /// Materialize query elements into an owned `Vec<T>` (C# `ToList`); delegates immediately to
 /// `Seq.to_vec`.
 pub fn Query.to_vec<T>(move q: Query<T>) -> Vec<T> {
@@ -87,4 +93,61 @@ pub fn Query.to_vec<T>(move q: Query<T>) -> Vec<T> {
 /// returns `0` on an empty query.
 pub fn Query.count<T>(move q: Query<T>) -> u64 {
     q.seq.count()
+}
+
+/// Number of elements satisfying the predicate as `u64` (C# `Count(predicate)`); delegates
+/// immediately to `Seq.count_where` and returns `0` on an empty query.
+pub fn Query.count_where<T>(move q: Query<T>, keep: T -> bool) -> u64 {
+    q.seq.count_where(keep)
+}
+
+/// True when the query has at least one element (C# `Any()`); delegates immediately to
+/// `Seq.any` and short-circuits on the first element.
+pub fn Query.any<T>(move q: Query<T>) -> bool {
+    q.seq.any()
+}
+
+/// True when any element satisfies the predicate (C# `Any(predicate)`); delegates
+/// immediately to `Seq.any_where` and short-circuits at the first match.
+pub fn Query.any_where<T>(move q: Query<T>, keep: T -> bool) -> bool {
+    q.seq.any_where(keep)
+}
+
+/// True when every element satisfies the predicate (C# `All(predicate)`); delegates
+/// immediately to `Seq.all_where`, short-circuits at the first mismatch and is vacuously
+/// `true` on an empty query.
+pub fn Query.all_where<T>(move q: Query<T>, keep: T -> bool) -> bool {
+    q.seq.all_where(keep)
+}
+
+/// First element of the query (C# `First()`); delegates immediately to `Seq.first` and
+/// fails `std.NotFound` on an empty query.
+pub fn Query.first<T>(move q: Query<T>) -> T fails { std.NotFound } {
+    q.seq.first()?
+}
+
+/// First element as `.Some`, or `.None` on an empty query (C# `FirstOrDefault` analogue);
+/// delegates immediately to `Seq.first_opt`.
+pub fn Query.first_opt<T>(move q: Query<T>) -> Option<T> {
+    q.seq.first_opt()
+}
+
+/// First element or `T.default()` on an empty query (C# `FirstOrDefault`); delegates
+/// immediately to `Seq.first_or_default` and requires the explicit `T: std.Default` bound.
+pub fn Query.first_or_default<T: std.Default>(move q: Query<T>) -> T {
+    q.seq.first_or_default()
+}
+
+/// Visit every element in encounter order (C# `ForEach`); delegates immediately to
+/// `Seq.each`, performs zero calls on an empty query, and the callback may fail (`fails E`)
+/// with the first failure propagating via `?`.
+pub fn Query.each<T>(move q: Query<T>, f: (move T) -> () fails E) fails E {
+    q.seq.each(f)?
+}
+
+/// Left fold in encounter order starting from `init` (C# `Aggregate`); delegates
+/// immediately to `Seq.aggregate` and returns `init` on an empty query; the callback may
+/// fail (`fails E`) and the first failure propagates via `?`.
+pub fn Query.aggregate<T, A>(move q: Query<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
+    q.seq.aggregate(move init, f)?
 }
