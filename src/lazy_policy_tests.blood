@@ -1,0 +1,109 @@
+namespace linq
+
+@derive(Copy, Show)
+pub struct LazyGt {
+    pub n: u64
+}
+
+impl Pred<u64> for LazyGt {
+    fn check(p: LazyGt, x: u64) -> bool {
+        x > p.n
+    }
+}
+
+@derive(Copy, Show)
+pub struct LazyAddN {
+    pub n: u64
+}
+
+impl MapFn<u64, u64> for LazyAddN {
+    fn apply(m: LazyAddN, x: u64) -> u64 {
+        x + m.n
+    }
+}
+
+@derive(Copy, Show)
+pub struct LazyHalfEven {
+    pub add: u64
+}
+
+impl FilterMapper<u64, u64> for LazyHalfEven {
+    fn apply(m: LazyHalfEven, x: u64) -> Option<u64> {
+        if x % 2 == 0 {
+            .Some(x / 2 + m.add)
+        } else {
+            .None
+        }
+    }
+}
+
+@derive(Copy, Show)
+pub struct LazyModKey {
+    pub m: u64
+}
+
+impl MapFn<u64, u64> for LazyModKey {
+    fn apply(k: LazyModKey, x: u64) -> u64 {
+        x % k.m
+    }
+}
+
+@derive(Copy, Show)
+pub struct LazyBelow {
+    pub limit: u64
+}
+
+impl Pred<u64> for LazyBelow {
+    fn check(p: LazyBelow, x: u64) -> bool {
+        x < p.limit
+    }
+}
+
+@derive(Show)
+pub struct LazyKeepBelow {
+    pub limit: u64,
+    pub bounds: Vec<u64>
+}
+
+impl Pred<u64> for LazyKeepBelow {
+    fn check(p: LazyKeepBelow, x: u64) -> bool {
+        x < p.limit && p.bounds.len() > 0
+    }
+}
+
+@derive(Show)
+pub struct LazyAddAny {
+    pub offsets: Vec<u64>
+}
+
+impl MapFn<u64, u64> for LazyAddAny {
+    fn apply(m: LazyAddAny, x: u64) -> u64 {
+        x + m.offsets[0]
+    }
+}
+
+test "lazy policies copy and non copy" {
+    let out = linq.iter.from(0..10)
+        .where_with(LazyGt { n: 5u64 })
+        .select_with(LazyAddN { n: 100u64 })
+        .filter_map_with(LazyHalfEven { add: 1u64 })
+        .to_vec()
+    std.test.assert_eq("copy policies", out, sorted_u64([54, 55]))
+
+    let bounds: Vec<u64> = sorted_u64([1, 2])
+    let kept = linq.iter.from(0..6)
+        .where_with(LazyKeepBelow { limit: 4u64, bounds: bounds })
+        .select_with(LazyAddAny { offsets: sorted_u64([10]) })
+        .to_vec()
+    std.test.assert_eq("non copy policies", kept, sorted_u64([10, 11, 12, 13]))
+
+    let modded = linq.iter.from(0..5).select_with(LazyModKey { m: 2u64 }).to_vec()
+    std.test.assert_eq("mod key policy", modded, sorted_u64([0, 1, 0, 1, 0]))
+}
+
+test "lazy take_while skip_while policies" {
+    let tw = linq.iter.from(0..6).take_while_with(LazyBelow { limit: 3u64 }).to_vec()
+    std.test.assert_eq("take_while_with", tw, sorted_u64([0, 1, 2]))
+    let sw = linq.iter.from(0..6).skip_while_with(LazyBelow { limit: 3u64 }).to_vec()
+    std.test.assert_eq("skip_while_with", sw, sorted_u64([3, 4, 5]))
+}

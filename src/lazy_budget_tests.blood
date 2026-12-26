@@ -71,6 +71,21 @@ priv fn lazy_budget_chain_zip(n: u64) -> u64 {
     total
 }
 
+@budget(max_heap_allocs: 0)
+priv fn lazy_budget_policies(n: u64) -> u64 {
+    let it = linq.iter.from(0..n)
+        .where_with(LazyGt { n: 1u64 })
+        .select_with(LazyAddN { n: 2u64 })
+        .filter_map_with(LazyHalfEven { add: 0u64 })
+        .take(5)
+    let total: u64 = 0
+    let it2 = move it
+    while std.Iter.next(mut it2) is .Some(x) {
+        total += x
+    }
+    total
+}
+
 test "lazy zero allocation streaming wrappers" {
     assert lazy_budget_where_select(1000) > 0
     assert lazy_budget_filter_map(1000) > 0
@@ -80,4 +95,8 @@ test "lazy zero allocation streaming wrappers" {
 test "lazy zero allocation combining adapters" {
     assert lazy_budget_index_fuse(1000) > 0
     assert lazy_budget_chain_zip(20) > 0
+}
+
+test "lazy zero allocation policy wrappers" {
+    assert lazy_budget_policies(1000) > 0
 }
