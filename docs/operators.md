@@ -72,9 +72,12 @@ Grouping operator returning `Map<K, Vec<T>>` (1): `group_by`.
 `i64`, `f32` and `f64`. `sum` folds with `checked_add` (empty -> `zero()`, integer
 overflow -> `std.Overflow`, floats IEEE `NaN`/`Infinity`); `average` accumulates
 `to_f64` in `f64` and returns `f64` (empty -> `std.NotFound`, values above `2^53` lose
-precision, integer `sum` overflow is not inherited). `Num.div` is plain `/` and is never
-called by `sum`/`average`; integer divide-by-zero and `MIN / -1` trap per Blood
-arithmetic.
+precision, integer `sum` overflow is not inherited). `Num.add` is plain `+` and is never
+called by `sum`/`average` (which use `checked_add`); integer overflow traps
+`integer_overflow` per Blood checked arithmetic (not a typed failure; use `checked_add`
+for `std.Overflow`), while floats follow IEEE 754 (`NaN`/`Infinity` propagate). `Num.div`
+is plain `/` and is never called by `sum`/`average`; integer divide-by-zero and
+`MIN / -1` trap per Blood arithmetic; floats follow IEEE `inf`/`NaN`.
 
 ### Fallible callbacks
 

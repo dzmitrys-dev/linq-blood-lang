@@ -300,7 +300,10 @@ Zero signs do not split keys: `+0.0` and `-0.0` are equal (and hash-compatible).
   `zero() -> Self from {}`, `add`, `checked_add` (`fails { std.Overflow }`), `div` and
   `to_f64` for `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32`, `i64`, `f32` and `f64`
   (D-08). Integer `checked_add` delegates to `std.<T>.checked_add`; float `checked_add`
-  is `a + b` and never fails.
+  is `a + b` and never fails. `add` is plain `a + b`: under Blood's checked arithmetic
+  integer overflow traps `integer_overflow` (not a typed failure; use `checked_add` for
+  `std.Overflow`), while floats follow IEEE 754 (`NaN`/`Infinity` propagate and overflow
+  yields `Infinity`). `sum` and `average` never call `Num.add`.
 - `sum` folds with `checked_add` in encounter order: empty returns `zero()`, integer
   overflow fails `std.Overflow`, and float sums follow IEEE 754 (`NaN` / `Infinity`
   propagate and never fail).

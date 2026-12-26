@@ -2,14 +2,19 @@ namespace linq
 
 /// Numeric abstraction behind `sum` and `average` (C# numeric generic constraints):
 /// implemented for the ten primitive numeric types `u8`, `u16`, `u32`, `u64`, `i8`, `i16`,
-/// `i32`, `i64`, `f32` and `f64`. `zero` is the additive identity, `add` is plain unchecked
-/// addition, `checked_add` is integer checked addition failing `std.Overflow` (float
+/// `i32`, `i64`, `f32` and `f64`. `zero` is the additive identity; `add` is plain addition
+/// `a + b` (Blood integer arithmetic is checked, so integer overflow traps
+/// `integer_overflow` instead of returning a typed failure — use `checked_add` for
+/// `std.Overflow`; floats follow IEEE 754, where overflow yields `Infinity` and `NaN`
+/// propagates), `checked_add` is integer checked addition failing `std.Overflow` (float
 /// implementations never fail; overflow yields `Infinity`), `div` is plain division (integer
 /// division traps on zero / `MIN / -1`; floats follow IEEE) and `to_f64` converts to `f64`.
 pub trait Num {
     /// Additive identity of the type (`0` for integers, `0.0` for floats).
     fn zero() -> Self from {}
-    /// Unchecked addition `a + b`.
+    /// Plain addition `a + b`: integer overflow traps `integer_overflow` under Blood
+    /// checked arithmetic (not a typed failure; use `checked_add` for `std.Overflow`);
+    /// floats follow IEEE 754 (`Infinity`/`NaN` propagate without trapping).
     fn add(a: Self, b: Self) -> Self
     /// Checked addition `a + b` failing `std.Overflow` for integers; floats never fail.
     fn checked_add(a: Self, b: Self) -> Self fails { std.Overflow }
