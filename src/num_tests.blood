@@ -1,0 +1,78 @@
+namespace linq
+
+test "num trait values and division" {
+    let z: u8 = Num.zero()
+    std.test.assert_eq("u8 zero", z, 0)
+    let zf: f64 = Num.zero()
+    std.test.assert_eq("f64 zero", zf, 0.0)
+    std.test.assert_eq("u8 add", Num.add(2u8, 3), 5)
+    std.test.assert_eq("u8 div", Num.div(6u8, 2), 3)
+    std.test.assert_eq("u64 div", Num.div(7u64, 2), 3)
+    std.test.assert_eq("f64 div", Num.div(1.0f64, 4.0), 0.25)
+    assert std.f64.is_infinite(Num.div(1.0f64, 0.0))
+    std.test.assert_eq("to_f64 u8", Num.to_f64(3u8), 3.0)
+    std.test.assert_eq("checked_add ok", Num.checked_add(200u8, 55)?, 255)
+    let overflow = try Num.checked_add(200u8, 100)
+    assert overflow.is_err()
+}
+
+test "sum and average all numeric types" {
+    std.test.assert_eq("sum u64", from_vec(sorted_u64([1, 2, 3])).sum()?, 6)
+    let no_vals: Vec<u64> = []
+    std.test.assert_eq("sum empty u64", from_vec(move no_vals).sum()?, 0)
+    std.test.assert_eq("sum u8", from_vec(std.slice.to_vec([200u8, 55])).sum()?, 255)
+    std.test.assert_eq("sum i8", from_vec(std.slice.to_vec([-100i8, 50])).sum()?, -50)
+    std.test.assert_eq("sum i64", from_vec(std.slice.to_vec([-2i64, 5])).sum()?, 3)
+    std.test.assert_eq("sum u16", from_vec(std.slice.to_vec([1u16, 2])).sum()?, 3)
+    std.test.assert_eq("sum u32", from_vec(std.slice.to_vec([1u32, 2])).sum()?, 3)
+    std.test.assert_eq("sum i16", from_vec(std.slice.to_vec([1i16, -2])).sum()?, -1)
+    std.test.assert_eq("sum i32", from_vec(std.slice.to_vec([1i32, -2])).sum()?, -1)
+    std.test.assert_eq("sum f64", from_vec(std.slice.to_vec([1.5f64, 2.5])).sum()?, 4.0)
+    std.test.assert_eq("sum f32", from_vec(std.slice.to_vec([1.0f32, 2.0])).sum()?, 3.0)
+
+    std.test.assert_eq("avg u64", from_vec(sorted_u64([1, 2, 3, 4])).average()?, 2.5)
+    std.test.assert_eq("avg i64", from_vec(std.slice.to_vec([-2i64, 2])).average()?, 0.0)
+    std.test.assert_eq("avg u8", from_vec(std.slice.to_vec([1u8, 2])).average()?, 1.5)
+    std.test.assert_eq("avg i8", from_vec(std.slice.to_vec([1i8, 2])).average()?, 1.5)
+    std.test.assert_eq("avg u16", from_vec(std.slice.to_vec([1u16, 2])).average()?, 1.5)
+    std.test.assert_eq("avg u32", from_vec(std.slice.to_vec([1u32, 2])).average()?, 1.5)
+    std.test.assert_eq("avg i16", from_vec(std.slice.to_vec([1i16, 2])).average()?, 1.5)
+    std.test.assert_eq("avg i32", from_vec(std.slice.to_vec([1i32, 2])).average()?, 1.5)
+    std.test.assert_eq("avg f64", from_vec(std.slice.to_vec([1.0f64, 2.0])).average()?, 1.5)
+    std.test.assert_eq("avg f32", from_vec(std.slice.to_vec([1.0f32, 2.0])).average()?, 1.5)
+
+    let no_avg: Vec<u64> = []
+    let none = try from_vec(move no_avg).average()
+    match move none {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+}
+
+test "sum overflow and float nan infinity" {
+    let u8_over = try from_vec(std.slice.to_vec([200u8, 100])).sum()
+    match move u8_over {
+        .Err(e) => { assert e == std.Overflow {} }
+        .Ok(_) => assert false
+    }
+    let u64_over = try from_vec(sorted_u64([std.u64.MAX, 1])).sum()
+    assert u64_over.is_err()
+    let i8_max = try from_vec(std.slice.to_vec([std.i8.MAX, 1])).sum()
+    assert i8_max.is_err()
+    let i8_min = try from_vec(std.slice.to_vec([std.i8.MIN, -1])).sum()
+    assert i8_min.is_err()
+
+    let nan = std.f64.NAN
+    let nan_sum = from_vec(std.slice.to_vec([nan, 1.0f64])).sum()?
+    assert std.f64.is_nan(nan_sum)
+    let inf = std.f64.INFINITY
+    let inf_sum = from_vec(std.slice.to_vec([inf, 1.0f64])).sum()?
+    assert std.f64.is_infinite(inf_sum)
+
+    let nan_avg = from_vec(std.slice.to_vec([nan, 1.0f64])).average()?
+    assert std.f64.is_nan(nan_avg)
+    let inf_avg = from_vec(std.slice.to_vec([inf, 1.0f64])).average()?
+    assert std.f64.is_infinite(inf_avg)
+    let big_avg = from_vec(sorted_u64([std.u64.MAX, std.u64.MAX])).average()?
+    std.test.assert_eq("big average", big_avg, std.u64.to_f64(std.u64.MAX))
+}
