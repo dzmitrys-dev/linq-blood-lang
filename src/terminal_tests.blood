@@ -130,3 +130,47 @@ test "aggregate left fold and empty seed" {
     let same = from_vec(sorted_u64([])).aggregate(move start, { move acc, move x => acc + x })
     std.test.assert_eq("empty seed", same, 7)
 }
+
+test "to_map and duplicate key error" {
+    let m = from_vec(sorted_u64([1, 2, 3])).to_map({ x => x }, { move x => x * 10 })?
+    std.test.assert_eq("map len", m.len(), 3)
+    std.test.assert_eq("map value", m.get(2) ?? 0, 20)
+    let bad = try from_vec(sorted_u64([1, 2, 3])).to_map({ x => x % 2 }, { move x => x })
+    match move bad {
+        .Err(e) => { assert e == Error.DuplicateKey }
+        .Ok(_) => assert false
+    }
+    let calls: u64 = 0
+    let dup = try from_vec(sorted_u64([1, 2])).to_map({ _x => 0u64 }, { move x =>
+        calls += 1
+        x
+    })
+    assert dup.is_err()
+    std.test.assert_eq("duplicate before value selector", calls, 1)
+}
+
+test "to_set and to_lookup" {
+    let st = from_vec(sorted_u64([1, 2, 1, 3, 2])).to_set()
+    std.test.assert_eq("set len", st.len(), 3)
+    assert st.contains(3)
+    std.test.assert_eq("empty set len", from_vec(sorted_u64([])).to_set().len(), 0)
+    let l = from_vec(sorted_u64([1, 2, 3, 4])).to_lookup({ x => x % 2 }, { move x => x * 10 })
+    std.test.assert_eq("lookup keys", l.len(), 2)
+    let evens = l.get(0) ?? []
+    std.test.assert_eq("evens", evens, sorted_u64([20, 40]))
+    let odds = l.get(1) ?? []
+    std.test.assert_eq("odds", odds, sorted_u64([10, 30]))
+}
+
+test "each visits in order" {
+    let seen: Vec<u64> = []
+    from_vec(sorted_u64([3, 1, 2])).each { move x =>
+        seen.push(x)
+    }
+    std.test.assert_eq("seen", seen, sorted_u64([3, 1, 2]))
+    let calls: u64 = 0
+    from_vec(sorted_u64([])).each { move _x =>
+        calls += 1
+    }
+    std.test.assert_eq("empty each calls", calls, 0)
+}
