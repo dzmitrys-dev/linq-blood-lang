@@ -1,0 +1,66 @@
+namespace linq
+
+test "query tracer entry where select to_vec" {
+    let xs = std.slice.to_vec([1u64, 2, 3])
+    let eager = linq.from_vec(xs.clone())
+        .where({ x => x > 1 })
+        .select({ move x => x * 10 })
+        .to_vec()
+    let dsl = linq.query.from_vec(xs.clone())
+        .where({ x => x > 1 })
+        .select({ move x => x * 10 })
+        .to_vec()
+    std.test.assert_eq("query tracer result", dsl, std.slice.to_vec([20u64, 30]))
+    std.test.assert_eq("query tracer eager parity", dsl, eager)
+
+    let typed: linq.query.Query<u64> = linq.query.from(linq.from_vec(std.slice.to_vec([7u64])))
+    std.test.assert_eq("query tracer from count", typed.count(), 1)
+    std.test.assert_eq("query tracer count", linq.query.from_vec(xs.clone()).count(), 3)
+    let empty_vec: Vec<u64> = []
+    std.test.assert_eq("query tracer empty count", linq.query.from_vec(move empty_vec).count(), 0)
+
+    let src = [4u64, 5]
+    let slice_query = linq.query.from_slice(src)
+    std.test.assert_eq("query tracer from_slice", slice_query.to_vec(), std.slice.to_vec([4u64, 5]))
+    std.test.assert_eq("query tracer from_slice source untouched", src[0], 4)
+
+    let m: Map<u64, str> = Map.new()
+    m.insert(2u64, "b")
+    m.insert(1u64, "a")
+    let entries = linq.query.from_map(move m).to_vec()
+    std.test.assert_eq("query tracer from_map len", entries.len(), 2)
+    std.test.assert_eq("query tracer from_map key0", entries[0].0, 2)
+    std.test.assert_eq("query tracer from_map val0", entries[0].1, "b")
+    std.test.assert_eq("query tracer from_map key1", entries[1].0, 1)
+    std.test.assert_eq("query tracer from_map val1", entries[1].1, "a")
+
+    let st: Set<u64> = Set.new()
+    st.insert(3u64)
+    st.insert(1u64)
+    st.insert(3u64)
+    std.test.assert_eq("query tracer from_set", linq.query.from_set(move st).to_vec(), std.slice.to_vec([3u64, 1]))
+
+    std.test.assert_eq("query tracer from_option some", linq.query.from_option(Option<u64>.Some(9)).to_vec(), std.slice.to_vec([9u64]))
+    let none_out = linq.query.from_option(Option<u64>.None).to_vec()
+    std.test.assert_eq("query tracer from_option none", none_out.len(), 0)
+
+    let chars = linq.query.from_str("ab")
+        .select({ move ch => std.text.from_scalar(ch) })
+        .to_vec()
+    std.test.assert_eq("query tracer from_str", chars, char_texts(["a", "b"]))
+
+    std.test.assert_eq("query tracer from_range", linq.query.from_range(std.iter.range(2, 4)).to_vec(), std.slice.to_vec([2u64, 3]))
+    std.test.assert_eq("query tracer from_range_inclusive", linq.query.from_range_inclusive(std.iter.range_inclusive(2, 3)).to_vec(), std.slice.to_vec([2u64, 3]))
+}
+
+test "query tracer immediate evaluation" {
+    let xs = std.slice.to_vec([1u64, 2, 3, 4])
+    let calls: u64 = 0
+    let threshold: u64 = 2
+    let filtered = linq.query.from_vec(xs.clone()).where({ x =>
+        calls += 1
+        x > threshold
+    })
+    std.test.assert_eq("query tracer where called before terminal", calls, 4)
+    std.test.assert_eq("query tracer where result", filtered.to_vec(), std.slice.to_vec([3u64, 4]))
+}
