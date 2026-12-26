@@ -1,0 +1,61 @@
+namespace consumer
+
+@derive(Copy, Eq, Show)
+priv struct QcRow {
+    pub id: u64,
+    pub k: u64
+}
+
+priv fn qc_rows() -> Vec<QcRow> {
+    std.slice.to_vec([
+        QcRow { id: 1, k: 2 },
+        QcRow { id: 2, k: 1 }
+    ])
+}
+
+test "query consumer namespace qualified" {
+    let out = linq.query.from_vec(std.slice.to_vec([1u64, 2, 3]))
+        .where({ x => x > 1 })
+        .select({ move x => x * 10 })
+        .to_vec()
+    std.test.assert_eq("consumer chain", out, std.slice.to_vec([20u64, 30]))
+
+    let typed: linq.query.Query<u64> = linq.query.from(linq.from_vec(std.slice.to_vec([7u64])))
+    std.test.assert_eq("consumer typed count", typed.count(), 1)
+
+    let rows = linq.query.from_vec(qc_rows())
+        .where({ r => r.k == 2 })
+        .select({ move r => r.id })
+        .to_vec()
+    std.test.assert_eq("consumer local fixture", rows, std.slice.to_vec([1u64]))
+    std.test.assert_eq("consumer count_where", linq.query.from_vec(qc_rows()).count_where({ r => r.k == 2 }), 1)
+
+    let fv = linq.query.from_vec(std.slice.to_vec([1u64, 2]))
+    std.test.assert_eq("consumer from_vec", fv.to_vec(), std.slice.to_vec([1u64, 2]))
+    let fs = linq.query.from_slice([4u64, 5])
+    std.test.assert_eq("consumer from_slice", fs.to_vec(), std.slice.to_vec([4u64, 5]))
+    let m: Map<u64, str> = Map.new()
+    m.insert(2u64, "b")
+    m.insert(1u64, "a")
+    let fm = linq.query.from_map(move m).to_vec()
+    std.test.assert_eq("consumer from_map len", fm.len(), 2)
+    std.test.assert_eq("consumer from_map key0", fm[0].0, 2)
+    std.test.assert_eq("consumer from_map val0", fm[0].1, "b")
+    let st: Set<u64> = Set.new()
+    st.insert(3u64)
+    st.insert(1u64)
+    std.test.assert_eq("consumer from_set", linq.query.from_set(move st).to_vec(), std.slice.to_vec([3u64, 1]))
+    std.test.assert_eq("consumer from_option some", linq.query.from_option(Option<u64>.Some(9)).to_vec(), std.slice.to_vec([9u64]))
+    let none_out = linq.query.from_option(Option<u64>.None).to_vec()
+    std.test.assert_eq("consumer from_option none", none_out.len(), 0)
+    let chars = linq.query.from_str("ab")
+        .select({ move ch => std.text.from_scalar(ch) })
+        .to_vec()
+    std.test.assert_eq("consumer from_str", chars, std.slice.to_vec(["a", "b"]))
+    std.test.assert_eq("consumer from_range", linq.query.from_range(std.iter.range(2, 4)).to_vec(), std.slice.to_vec([2u64, 3]))
+    std.test.assert_eq("consumer from_range_inclusive", linq.query.from_range_inclusive(std.iter.range_inclusive(2, 3)).to_vec(), std.slice.to_vec([2u64, 3]))
+
+    let empty_vec: Vec<u64> = []
+    let first_err: Result<u64, std.NotFound> = try linq.query.from_vec(move empty_vec).first()
+    assert first_err.is_err()
+}

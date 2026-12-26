@@ -64,3 +64,178 @@ test "query tracer immediate evaluation" {
     std.test.assert_eq("query tracer where called before terminal", calls, 4)
     std.test.assert_eq("query tracer where result", filtered.to_vec(), std.slice.to_vec([3u64, 4]))
 }
+
+@derive(Copy, Eq, Show)
+priv struct QBang {
+    pub at: u64
+}
+
+priv fn q_fail_select(move q: linq.query.Query<u64>) -> Vec<u64> fails { QBang } {
+    let mapped = q.select({ move x =>
+        if x == 3 {
+            fail QBang { at: 3 }
+        }
+        x * 2
+    })?
+    mapped.to_vec()
+}
+
+priv fn q_fail_where(move q: linq.query.Query<u64>) -> Vec<u64> fails { QBang } {
+    let kept = q.where({ x =>
+        if x == 3 {
+            fail QBang { at: 3 }
+        }
+        x % 2 == 1
+    })?
+    kept.to_vec()
+}
+
+priv fn q_fail_aggregate(move q: linq.query.Query<u64>) -> u64 fails { QBang } {
+    q.aggregate(0u64, { move acc, move x =>
+        if x == 3 {
+            fail QBang { at: 3 }
+        }
+        acc + x
+    })?
+}
+
+test "query select_many parity" {
+    let xs = std.slice.to_vec([1u64, 2, 3])
+    let eager = linq.from_vec(xs.clone())
+        .select_many({ move x => std.slice.to_vec([x, x * 10]) })
+        .to_vec()
+    let dsl = linq.query.from_vec(xs.clone())
+        .select_many({ move x => std.slice.to_vec([x, x * 10]) })
+        .to_vec()
+    std.test.assert_eq("query select_many result", dsl, std.slice.to_vec([1u64, 10, 2, 20, 3, 30]))
+    std.test.assert_eq("query select_many parity", dsl, eager)
+}
+
+test "query terminals parity and empty" {
+    let xs = std.slice.to_vec([1u64, 2, 3, 4])
+    std.test.assert_eq("query count_where value", linq.query.from_vec(xs.clone()).count_where({ x => x > 2 }), 2)
+    std.test.assert_eq("query count_where parity", linq.query.from_vec(xs.clone()).count_where({ x => x > 2 }), linq.from_vec(xs.clone()).count_where({ x => x > 2 }))
+    std.test.assert_eq("query any parity", linq.query.from_vec(xs.clone()).any(), linq.from_vec(xs.clone()).any())
+    std.test.assert_eq("query any_where parity", linq.query.from_vec(xs.clone()).any_where({ x => x % 2 == 0 }), linq.from_vec(xs.clone()).any_where({ x => x % 2 == 0 }))
+    std.test.assert_eq("query all_where parity", linq.query.from_vec(xs.clone()).all_where({ x => x > 0 }), linq.from_vec(xs.clone()).all_where({ x => x > 0 }))
+    std.test.assert_eq("query first parity", linq.query.from_vec(xs.clone()).first()?, linq.from_vec(xs.clone()).first()?)
+    std.test.assert_eq("query first_opt parity", linq.query.from_vec(xs.clone()).first_opt(), linq.from_vec(xs.clone()).first_opt())
+    std.test.assert_eq("query first_or_default parity", linq.query.from_vec(xs.clone()).first_or_default(), linq.from_vec(xs.clone()).first_or_default())
+    std.test.assert_eq("query aggregate value", linq.query.from_vec(xs.clone()).aggregate(0u64, { move acc, move x => acc + x }), 10)
+    std.test.assert_eq("query aggregate parity", linq.query.from_vec(xs.clone()).aggregate(0u64, { move acc, move x => acc + x }), linq.from_vec(xs.clone()).aggregate(0u64, { move acc, move x => acc + x }))
+
+    let seen_dsl: Vec<u64> = []
+    linq.query.from_vec(xs.clone()).each({ move x => seen_dsl.push(x) })
+    let seen_eager: Vec<u64> = []
+    linq.from_vec(xs.clone()).each({ move x => seen_eager.push(x) })
+    std.test.assert_eq("query each visits order", seen_dsl, std.slice.to_vec([1u64, 2, 3, 4]))
+    std.test.assert_eq("query each parity", seen_dsl, seen_eager)
+
+    let e1: Vec<u64> = []
+    std.test.assert_eq("query empty count", linq.query.from_vec(move e1).count(), 0)
+    let e2: Vec<u64> = []
+    assert !linq.query.from_vec(move e2).any()
+    let e3: Vec<u64> = []
+    assert !linq.query.from_vec(move e3).any_where({ x => x > 0 })
+    let e4: Vec<u64> = []
+    assert linq.query.from_vec(move e4).all_where({ x => x > 0 })
+    let e5: Vec<u64> = []
+    let first_err: Result<u64, std.NotFound> = try linq.query.from_vec(move e5).first()
+    assert first_err.is_err()
+    let e6: Vec<u64> = []
+    std.test.assert_eq("query empty first_opt", linq.query.from_vec(move e6).first_opt(), Option<u64>.None)
+    let e7: Vec<u64> = []
+    std.test.assert_eq("query empty first_or_default", linq.query.from_vec(move e7).first_or_default(), 0)
+    let e8: Vec<u64> = []
+    let each_calls: u64 = 0
+    linq.query.from_vec(move e8).each({ move _x => each_calls += 1 })
+    std.test.assert_eq("query empty each", each_calls, 0)
+    let e9: Vec<u64> = []
+    std.test.assert_eq("query empty aggregate", linq.query.from_vec(move e9).aggregate(7u64, { move acc, move x => acc + x }), 7)
+    let e10: Vec<u64> = []
+    std.test.assert_eq("query empty to_vec", linq.query.from_vec(move e10).to_vec().len(), 0)
+
+    let any_calls: u64 = 0
+    let any_hit = linq.query.from_vec(xs.clone()).any_where({ x =>
+        any_calls += 1
+        x >= 2
+    })
+    assert any_hit
+    std.test.assert_eq("query any_where short-circuit", any_calls, 2)
+    let any_eager_calls: u64 = 0
+    let any_eager_hit = linq.from_vec(xs.clone()).any_where({ x =>
+        any_eager_calls += 1
+        x >= 2
+    })
+    assert any_eager_hit
+    std.test.assert_eq("query any_where short-circuit parity", any_calls, any_eager_calls)
+
+    let all_calls: u64 = 0
+    let all_ok = linq.query.from_vec(xs.clone()).all_where({ x =>
+        all_calls += 1
+        x < 3
+    })
+    assert !all_ok
+    std.test.assert_eq("query all_where short-circuit", all_calls, 3)
+    let all_eager_calls: u64 = 0
+    let all_eager_ok = linq.from_vec(xs.clone()).all_where({ x =>
+        all_eager_calls += 1
+        x < 3
+    })
+    assert !all_eager_ok
+    std.test.assert_eq("query all_where short-circuit parity", all_calls, all_eager_calls)
+}
+
+test "query fallible callbacks propagate" {
+    let xs = std.slice.to_vec([1u64, 2, 3, 4])
+
+    let sel_err = try q_fail_select(linq.query.from_vec(xs.clone()))
+    match move sel_err {
+        .Err(e) => { std.test.assert_eq("query select err at", e.at, 3) }
+        .Ok(_) => assert false
+    }
+
+    let where_err = try q_fail_where(linq.query.from_vec(xs.clone()))
+    match move where_err {
+        .Err(e) => { std.test.assert_eq("query where err at", e.at, 3) }
+        .Ok(_) => assert false
+    }
+
+    let agg_err = try q_fail_aggregate(linq.query.from_vec(xs.clone()))
+    match move agg_err {
+        .Err(e) => { std.test.assert_eq("query aggregate err at", e.at, 3) }
+        .Ok(_) => assert false
+    }
+
+    let seen: Vec<u64> = []
+    let each_res: Result<(), QBang> = try {
+        linq.query.from_vec(xs.clone()).each({ move x =>
+            if x == 2 {
+                fail QBang { at: 2 }
+            }
+            seen.push(x)
+        })?
+    }
+    match move each_res {
+        .Err(e) => { std.test.assert_eq("query each err at", e.at, 2) }
+        .Ok(_) => assert false
+    }
+    std.test.assert_eq("query each stops at failure", seen, std.slice.to_vec([1u64]))
+
+    let visited: u64 = 0
+    let select_res: Result<Vec<u64>, QBang> = try {
+        let mapped = linq.query.from_vec(xs.clone()).select({ move x =>
+            visited += 1
+            if x == 3 {
+                fail QBang { at: 3 }
+            }
+            x * 2
+        })?
+        mapped.to_vec()
+    }
+    match move select_res {
+        .Err(e) => { std.test.assert_eq("query select stop err at", e.at, 3) }
+        .Ok(_) => assert false
+    }
+    std.test.assert_eq("query select stops at failure", visited, 3)
+}
