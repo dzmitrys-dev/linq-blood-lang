@@ -148,3 +148,196 @@ test "then_by and then_by_descending refine ties" {
     assert std.f64.is_nan(refined[2].0)
     std.test.assert_eq("nan tuple third id", refined[2].1, 2)
 }
+
+test "ordered delegates pipeline operators" {
+    let filtered = from_vec(orows()).order_by { r => r.a }.where { r => r.b == 2 }.to_vec()
+    std.test.assert_eq("ordered where", ids(move filtered), sorted_u64([2, 3]))
+
+    let selected = from_vec(orows()).order_by { r => r.a }.select { move r => r.id }.to_vec()
+    std.test.assert_eq("ordered select", selected, sorted_u64([2, 4, 1, 3, 5]))
+
+    let taken = from_vec(orows()).order_by { r => r.a }.take(2).to_vec()
+    std.test.assert_eq("ordered take", ids(move taken), sorted_u64([2, 4]))
+
+    let skipped = from_vec(orows()).order_by { r => r.a }.skip(3).to_vec()
+    std.test.assert_eq("ordered skip", ids(move skipped), sorted_u64([3, 5]))
+
+    let mapped_only = from_vec(orows())
+        .order_by { r => r.a }
+        .filter_map { move r =>
+            if r.id > 2 {
+                .Some(r.id)
+            } else {
+                .None
+            }
+        }
+        .to_vec()
+    std.test.assert_eq("ordered filter_map", mapped_only, sorted_u64([4, 3, 5]))
+
+    let indexed = from_vec(orows()).order_by { r => r.a }.index().to_vec()
+    std.test.assert_eq("ordered index len", indexed.len(), 5)
+    std.test.assert_eq("ordered index first pos", indexed[0].0, 0)
+    std.test.assert_eq("ordered index first id", indexed[0].1.id, 2)
+    std.test.assert_eq("ordered index second pos", indexed[1].0, 1)
+    std.test.assert_eq("ordered index second id", indexed[1].1.id, 4)
+
+    let reversed = from_vec(orows()).order_by { r => r.a }.reverse().to_vec()
+    std.test.assert_eq("ordered reverse", ids(move reversed), sorted_u64([5, 3, 1, 4, 2]))
+
+    let kept = from_vec(orows()).order_by { r => r.a }.take_while { r => r.a == 1 }.to_vec()
+    std.test.assert_eq("ordered take_while", ids(move kept), sorted_u64([2, 4]))
+
+    let dropped = from_vec(orows()).order_by { r => r.a }.skip_while { r => r.a == 1 }.to_vec()
+    std.test.assert_eq("ordered skip_while", ids(move dropped), sorted_u64([1, 3, 5]))
+
+    let chunks = from_vec(orows()).order_by { r => r.a }.chunk(2).to_vec()
+    std.test.assert_eq("ordered chunk count", chunks.len(), 3)
+    std.test.assert_eq("ordered chunk first len", chunks[0].len(), 2)
+    std.test.assert_eq("ordered chunk first id0", chunks[0][0].id, 2)
+    std.test.assert_eq("ordered chunk first id1", chunks[0][1].id, 4)
+    std.test.assert_eq("ordered chunk second id0", chunks[1][0].id, 1)
+    std.test.assert_eq("ordered chunk second id1", chunks[1][1].id, 3)
+    std.test.assert_eq("ordered chunk last len", chunks[2].len(), 1)
+    std.test.assert_eq("ordered chunk last id", chunks[2][0].id, 5)
+
+    let zipped = from_vec(orows())
+        .order_by { r => r.a }
+        .zip(from_vec(sorted_u64([10, 20])))
+        .to_vec()
+    std.test.assert_eq("ordered zip len", zipped.len(), 2)
+    std.test.assert_eq("ordered zip first id", zipped[0].0.id, 2)
+    std.test.assert_eq("ordered zip first value", zipped[0].1, 10)
+    std.test.assert_eq("ordered zip second id", zipped[1].0.id, 4)
+    std.test.assert_eq("ordered zip second value", zipped[1].1, 20)
+
+    let concatenated = from_vec(orows())
+        .order_by { r => r.a }
+        .concat(from_vec(std.slice.to_vec([ORow { id: 9, a: 0, b: 0 }])))
+        .to_vec()
+    std.test.assert_eq("ordered concat len", concatenated.len(), 6)
+    std.test.assert_eq("ordered concat ids", ids(move concatenated), sorted_u64([2, 4, 1, 3, 5, 9]))
+
+    let appended = from_vec(orows())
+        .order_by { r => r.a }
+        .append(ORow { id: 8, a: 0, b: 0 })
+        .to_vec()
+    std.test.assert_eq("ordered append", ids(move appended), sorted_u64([2, 4, 1, 3, 5, 8]))
+
+    let prepended = from_vec(orows())
+        .order_by { r => r.a }
+        .prepend(ORow { id: 6, a: 0, b: 0 })
+        .to_vec()
+    std.test.assert_eq("ordered prepend", ids(move prepended), sorted_u64([6, 2, 4, 1, 3, 5]))
+
+    let kept_fallback = from_vec(orows())
+        .order_by { r => r.a }
+        .default_if_empty(ORow { id: 99, a: 0, b: 0 })
+        .to_vec()
+    std.test.assert_eq("ordered default_if_empty kept", ids(move kept_fallback), sorted_u64([2, 4, 1, 3, 5]))
+    let no_rows: Vec<ORow> = []
+    let used_fallback = from_vec(move no_rows)
+        .order_by { r => r.a }
+        .default_if_empty(ORow { id: 99, a: 0, b: 0 })
+        .to_vec()
+    std.test.assert_eq("ordered default_if_empty fallback", ids(move used_fallback), sorted_u64([99]))
+
+    let flattened = from_vec(orows())
+        .order_by { r => r.a }
+        .select_many { move r => sorted_u64([r.id, r.id + 10]) }
+        .to_vec()
+    std.test.assert_eq(
+        "ordered select_many",
+        flattened,
+        sorted_u64([2, 12, 4, 14, 1, 11, 3, 13, 5, 15])
+    )
+
+    let distinct_vals = from_vec(sorted_u64([3, 1, 2, 3, 1]))
+        .order_by { x => x }
+        .distinct()
+        .to_vec()
+    std.test.assert_eq("ordered distinct", distinct_vals, sorted_u64([1, 2, 3]))
+    let union_vals = from_vec(sorted_u64([3, 1, 2, 3, 1]))
+        .order_by { x => x }
+        .union(from_vec(sorted_u64([2, 4])))
+        .to_vec()
+    std.test.assert_eq("ordered union", union_vals, sorted_u64([1, 2, 3, 4]))
+    let intersect_vals = from_vec(sorted_u64([3, 1, 2, 3, 1]))
+        .order_by { x => x }
+        .intersect(from_vec(sorted_u64([2, 3])))
+        .to_vec()
+    std.test.assert_eq("ordered intersect", intersect_vals, sorted_u64([2, 3]))
+    let except_vals = from_vec(sorted_u64([3, 1, 2, 3, 1]))
+        .order_by { x => x }
+        .except(from_vec(sorted_u64([2])))
+        .to_vec()
+    std.test.assert_eq("ordered except", except_vals, sorted_u64([1, 3]))
+
+    let distinct_by_rows = from_vec(orows()).order_by { r => r.a }.distinct_by { r => r.b }.to_vec()
+    std.test.assert_eq("ordered distinct_by", ids(move distinct_by_rows), sorted_u64([2, 4]))
+    let union_by_vals = from_vec(sorted_u64([3, 1, 2, 3, 1]))
+        .order_by { x => x }
+        .union_by(from_vec(sorted_u64([2, 4])), { x => x })
+        .to_vec()
+    std.test.assert_eq("ordered union_by", union_by_vals, sorted_u64([1, 2, 3, 4]))
+    let intersect_by_vals = from_vec(sorted_u64([3, 1, 2, 3, 1]))
+        .order_by { x => x }
+        .intersect_by(from_vec(sorted_u64([2, 3])), { x => x })
+        .to_vec()
+    std.test.assert_eq("ordered intersect_by", intersect_by_vals, sorted_u64([2, 3]))
+    let except_by_vals = from_vec(sorted_u64([3, 1, 2, 3, 1]))
+        .order_by { x => x }
+        .except_by(from_vec(sorted_u64([2])), { x => x })
+        .to_vec()
+    std.test.assert_eq("ordered except_by", except_by_vals, sorted_u64([1, 3]))
+
+    let grouped = from_vec(orows()).order_by { r => r.a }.group_by { r => r.b }
+    std.test.assert_eq("ordered group_by len", grouped.len(), 2)
+    std.test.assert_eq("ordered group_by key order", std.slice.to_vec(grouped.keys_view()), sorted_u64([2, 1]))
+    if grouped.get_view(2u64) is .Some(bucket2) {
+        std.test.assert_eq("ordered group_by b2 len", bucket2.len(), 2)
+        std.test.assert_eq("ordered group_by b2 id0", bucket2[0].id, 2)
+        std.test.assert_eq("ordered group_by b2 id1", bucket2[1].id, 3)
+    } else {
+        assert false
+    }
+    if grouped.get_view(1u64) is .Some(bucket1) {
+        std.test.assert_eq("ordered group_by b1 len", bucket1.len(), 3)
+        std.test.assert_eq("ordered group_by b1 id0", bucket1[0].id, 4)
+        std.test.assert_eq("ordered group_by b1 id1", bucket1[1].id, 1)
+        std.test.assert_eq("ordered group_by b1 id2", bucket1[2].id, 5)
+    } else {
+        assert false
+    }
+
+    let joined = from_vec(sorted_u64([1, 2, 3]))
+        .order_by { x => x }
+        .join(
+            from_vec(sorted_u64([2, 3, 9])),
+            { x => x },
+            { x => x },
+            { move a, move b => (a, b) }
+        )
+        .to_vec()
+    std.test.assert_eq("ordered join len", joined.len(), 2)
+    std.test.assert_eq("ordered join first", joined[0], (2u64, 2u64))
+    std.test.assert_eq("ordered join second", joined[1], (3u64, 3u64))
+
+    let group_joined = from_vec(sorted_u64([1, 2, 3]))
+        .order_by { x => x }
+        .group_join(
+            from_vec(sorted_u64([1, 3])),
+            { x => x },
+            { x => x },
+            { move o, move bucket => (o, bucket.len()) }
+        )
+        .to_vec()
+    std.test.assert_eq("ordered group_join len", group_joined.len(), 3)
+    std.test.assert_eq("ordered group_join 1", group_joined[0], (1u64, 1u64))
+    std.test.assert_eq("ordered group_join 2 empty", group_joined[1], (2u64, 0u64))
+    std.test.assert_eq("ordered group_join 3", group_joined[2], (3u64, 1u64))
+
+    let fresh_desc = from_vec(orows()).order_by { r => r.a }.order_by_descending { r => r.a }
+    std.test.assert_eq("ordered fresh order_by_descending", ids(fresh_desc.seq.to_vec()), sorted_u64([1, 3, 5, 2, 4]))
+    let fresh_asc = from_vec(orows()).order_by { r => r.a }.order_by { r => r.b }
+    std.test.assert_eq("ordered fresh order_by", ids(fresh_asc.seq.to_vec()), sorted_u64([4, 1, 5, 2, 3]))
+}
