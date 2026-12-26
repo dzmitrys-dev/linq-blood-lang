@@ -18,9 +18,100 @@ pub fn from_vec<T>(move items: Vec<T>) -> Seq<T> {
     Seq { items: items }
 }
 
+/// Clone slice elements into an owned Seq.
+pub fn from_slice<T: std.Clone>(xs: [T]) -> Seq<T> {
+    let out: Vec<T> = []
+    for x in xs {
+        out.push(x.clone())
+    }
+    Seq { items: out }
+}
+
+/// Move map entries in iteration order.
+pub fn from_map<K: std.Eq + std.Hash, V>(move m: Map<K, V>) -> Seq<(K, V)> {
+    Seq { items: m.into_entries() }
+}
+
+/// Clone set items into an owned Seq.
+pub fn from_set<T: std.Clone + std.Eq + std.Hash>(move s: Set<T>) -> Seq<T> {
+    Seq { items: s.items() }
+}
+
+/// Zero or one element from an Option.
+pub fn from_option<T>(move o: Option<T>) -> Seq<T> {
+    let out: Vec<T> = []
+    match move o {
+        .Some(x) => { out.push(x) }
+        .None => {}
+    }
+    Seq { items: out }
+}
+
+/// Code points of a UTF-8 string.
+pub fn from_str(s: str) -> Seq<std.text.Char> {
+    let out: Vec<std.text.Char> = []
+    for c in s.chars() {
+        out.push(c)
+    }
+    Seq { items: out }
+}
+
+/// Half-open range as owned u64 values.
+pub fn from_range(move r: std.Range) -> Seq<u64> {
+    let out: Vec<u64> = []
+    for x in r {
+        out.push(x)
+    }
+    Seq { items: out }
+}
+
+/// Inclusive range as owned u64 values.
+pub fn from_range_inclusive(move r: std.InclusiveRange) -> Seq<u64> {
+    let out: Vec<u64> = []
+    for x in r {
+        out.push(x)
+    }
+    Seq { items: out }
+}
+
 /// Wrap an owned Vec without copying (associated function form of `from_vec`).
 pub fn Seq.from_vec<T>(move items: Vec<T>) -> Seq<T> {
     from_vec(move items)
+}
+
+/// Clone slice elements into an owned Seq (associated function form of `from_slice`).
+pub fn Seq.from_slice<T: std.Clone>(xs: [T]) -> Seq<T> {
+    from_slice(xs)
+}
+
+/// Move map entries in iteration order (associated function form of `from_map`).
+pub fn Seq.from_map<K: std.Eq + std.Hash, V>(move m: Map<K, V>) -> Seq<(K, V)> {
+    from_map(move m)
+}
+
+/// Clone set items into an owned Seq (associated function form of `from_set`).
+pub fn Seq.from_set<T: std.Clone + std.Eq + std.Hash>(move s: Set<T>) -> Seq<T> {
+    from_set(move s)
+}
+
+/// Zero or one element from an Option (associated function form of `from_option`).
+pub fn Seq.from_option<T>(move o: Option<T>) -> Seq<T> {
+    from_option(move o)
+}
+
+/// Code points of a UTF-8 string (associated function form of `from_str`).
+pub fn Seq.from_str(s: str) -> Seq<std.text.Char> {
+    from_str(s)
+}
+
+/// Half-open range as owned u64 values (associated function form of `from_range`).
+pub fn Seq.from_range(move r: std.Range) -> Seq<u64> {
+    from_range(move r)
+}
+
+/// Inclusive range as owned u64 values (associated function form of `from_range_inclusive`).
+pub fn Seq.from_range_inclusive(move r: std.InclusiveRange) -> Seq<u64> {
+    from_range_inclusive(move r)
 }
 
 /// Keep only elements satisfying the predicate, preserving order.
