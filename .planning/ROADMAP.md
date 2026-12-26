@@ -12,7 +12,7 @@
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Foundation, Semantics Contract & Eager Core** - Package scaffold, naming/semantics contract, and minimal end-to-end `Seq<T>` pipeline
+- [x] **Phase 1: Foundation, Semantics Contract & Eager Core** - Package scaffold, naming/semantics contract, and minimal end-to-end `Seq<T>` pipeline (completed 2026-12-26)
 - [ ] **Phase 2: Eager Operator Breadth & Native Sources** - Complete Form E operator families, `linq.Num`, fallible callbacks, and `[T]` helpers
 - [ ] **Phase 3: Lazy `std.Iter` Core** - Form L: lazy adapters, policy callbacks, terminals, sources, and zero-allocation proofs
 - [ ] **Phase 4: Method-Chain Query DSL** - Form Q: `linq.query.from(...)` clauses and parity with eager results
@@ -33,7 +33,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. A `Seq<T>` pipeline of `where`, `filter_map`, `select`, `index`, and `take`/`skip` produces the expected elements in documented order, and `any`/`all` short-circuit.
   4. Element access and scalar terminals behave per the contract: `first*`/`last*` fail `std.NotFound` on empty, `find`/`find_map`/`position` return `Option`, `min`/`max`/`min_by`/`max_by`/`aggregate`/`count` follow documented empty/ties rules, and `to_vec`/`to_map`/`to_set`/`to_lookup`/`each` materialize results.
   5. The naming and semantic contract is documented in the repo: canonical `snake_case` operator vocabulary (one canonical operator per operation, `filter_map` the only addition), the C# mapping table frame, and rules for empty sequences, ties, errors, overflow/NaN, ordering, and ownership/move conventions.
-**Plans:** 5/5 plans executed
+**Plans:** 5/5 plans complete
 - [x] 01-01-PLAN.md
 - [x] 01-02-PLAN.md
 - [x] 01-03-PLAN.md
@@ -129,7 +129,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation, Semantics Contract & Eager Core | 5/5 | In Progress | - |
+| 1. Foundation, Semantics Contract & Eager Core | 5/5 | Complete    | 2026-12-26 |
 | 2. Eager Operator Breadth & Native Sources | 0/TBD | Not started | - |
 | 3. Lazy `std.Iter` Core | 0/TBD | Not started | - |
 | 4. Method-Chain Query DSL | 0/TBD | Not started | - |
