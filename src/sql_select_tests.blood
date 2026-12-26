@@ -1,0 +1,73 @@
+namespace linq
+
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "users")
+pub struct SelUser {
+    pub id: i64,
+    pub email: str,
+    pub bio: Option<str>,
+    pub age: i64
+}
+
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "orders")
+pub struct SelOrder {
+    pub id: i64,
+    pub user_id: i64,
+    pub total: f64,
+    pub note: Option<str>
+}
+
+test "sql tracer select from where build" {
+    let cols = SelUser.c()
+    std.test.assert_eq("tracer col name", cols.id.name(), "id")
+    std.test.assert_eq("tracer col table", cols.id.table(), "users")
+    std.test.assert_eq("tracer table name", SelUser.table_name(), "users")
+    std.test.assert_eq("tracer pk column", SelUser.pk_column(), "id")
+    std.test.assert_eq("tracer pk name", SelUser.pk().name(), "id")
+
+    let (ts, tp) = SelUser.table().build(.Sqlite)?
+    std.test.assert_eq("tracer table sql", ts, "\"users\"")
+    std.test.assert_eq("tracer table params", tp.len(), 0u64)
+    let (cs, cp) = SelUser.cols().build(.Sqlite)?
+    std.test.assert_eq("tracer cols sql", cs, "\"id\", \"email\", \"bio\", \"age\"")
+    std.test.assert_eq("tracer cols params", cp.len(), 0u64)
+    let (cas, cap) = SelUser.cols_as("u").build(.Sqlite)?
+    std.test.assert_eq("tracer cols_as sql", cas, "\"u\".\"id\", \"u\".\"email\", \"u\".\"bio\", \"u\".\"age\"")
+    std.test.assert_eq("tracer cols_as params", cap.len(), 0u64)
+
+    let q0 = linq.sql.from<SelUser>()
+    let (s0, p0) = q0.build(.Sqlite)?
+    std.test.assert_eq("tracer default select sqlite", s0, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\"")
+    std.test.assert_eq("tracer default select sqlite params", p0.len(), 0u64)
+    let (s0p, p0p) = q0.build(.Postgres)?
+    std.test.assert_eq("tracer default select pg", s0p, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\"")
+    std.test.assert_eq("tracer default select pg params", p0p.len(), 0u64)
+
+    let q1 = linq.sql.from<SelUser>().where(linq.sql.eq(SelUser.c().id, 7i64))
+    let (s1, p1) = q1.build(.Sqlite)?
+    std.test.assert_eq("tracer where sqlite", s1, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"id\" = ?")
+    std.test.assert_eq("tracer where sqlite params", p1, std.slice.to_vec([sql.Val.Int(7i64)]))
+    let (s1p, p1p) = q1.build(.Postgres)?
+    std.test.assert_eq("tracer where pg", s1p, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"id\" = $1")
+    std.test.assert_eq("tracer where pg params", p1p, std.slice.to_vec([sql.Val.Int(7i64)]))
+
+    let q2 = linq.sql.from<SelUser>()
+        .select(SelUser.c().id)
+        .where(linq.sql.eq(SelUser.c().id, 7i64))
+    let (s2, p2) = q2.build(.Sqlite)?
+    std.test.assert_eq("tracer explicit select sqlite", s2, "SELECT \"id\" FROM \"users\" WHERE \"id\" = ?")
+    std.test.assert_eq("tracer explicit select sqlite params", p2, std.slice.to_vec([sql.Val.Int(7i64)]))
+    let (s2p, p2p) = q2.build(.Postgres)?
+    std.test.assert_eq("tracer explicit select pg", s2p, "SELECT \"id\" FROM \"users\" WHERE \"id\" = $1")
+    std.test.assert_eq("tracer explicit select pg params", p2p, std.slice.to_vec([sql.Val.Int(7i64)]))
+    let s2sql = q2.to_sql(.Postgres)?
+    std.test.assert_eq("tracer to_sql parity", s2sql, s2p)
+    let (s2q, p2q) = q2.to_query().build(.Sqlite)?
+    std.test.assert_eq("tracer to_query sql parity", s2q, s2)
+    std.test.assert_eq("tracer to_query param parity", p2q, p2)
+
+    std.test.assert_eq("tracer order table name", SelOrder.table_name(), "orders")
+    let (os, _) = SelOrder.table().build(.Sqlite)?
+    std.test.assert_eq("tracer order table sql", os, "\"orders\"")
+}
