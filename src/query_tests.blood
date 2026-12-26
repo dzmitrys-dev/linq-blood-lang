@@ -714,6 +714,58 @@ test "query ordered clauses and metadata drop" {
     std.test.assert_eq("query ordered group_by keys expected", std.slice.to_vec(ogb.keys_view()), std.slice.to_vec([1u64, 2]))
 }
 
+test "query ordered metadata drop types" {
+    let xs = q_orows()
+
+    let dropped_where: linq.query.Query<QOrd> = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .where({ r => r.id > 1 })
+    std.test.assert_eq("query ordered drop where count", dropped_where.count(), 4)
+
+    let dropped_select: linq.query.Query<u64> = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .select({ move r => r.id })
+    std.test.assert_eq("query ordered drop select ids", dropped_select.to_vec(), std.slice.to_vec([4u64, 2, 1, 5, 3]))
+
+    let dropped_sm: linq.query.Query<u64> = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .select_many({ move r => std.slice.to_vec([r.id, r.id + 10]) })
+    std.test.assert_eq("query ordered drop select_many count", dropped_sm.count(), 10)
+
+    let dropped_join: linq.query.Query<(u64, u64)> = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .join(linq.query.from_vec(q_inner()), { r => r.a }, { i => i.k }, { move r, move i => (r.id, i.id) })
+    std.test.assert_eq("query ordered drop join count", dropped_join.count(), 8)
+
+    let dropped_gj: linq.query.Query<(u64, u64)> = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .then_by({ r => r.b })
+        .group_join(linq.query.from_vec(q_inner()), { r => r.a }, { i => i.k }, { move r, move b => (r.id, b.len()) })
+    std.test.assert_eq("query ordered drop group_join count", dropped_gj.count(), 5)
+
+    let dropped_distinct: linq.query.Query<QOrd> = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .distinct()
+    std.test.assert_eq("query ordered drop distinct ids", dropped_distinct.select({ move r => r.id }).to_vec(), std.slice.to_vec([2u64, 4, 1, 3, 5]))
+
+    let dropped_distinct_by: linq.query.Query<QOrd> = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .distinct_by({ r => r.b })
+    std.test.assert_eq("query ordered drop distinct_by ids", dropped_distinct_by.select({ move r => r.id }).to_vec(), std.slice.to_vec([2u64, 4]))
+
+    let dropped_let: linq.query.Query<(QOrd, u64)> = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .let_({ r => r.b })
+    std.test.assert_eq("query ordered drop let pairs", dropped_let.select({ move p => (p.0.id, p.1) }).to_vec(), std.slice.to_vec([(2u64, 2u64), (4u64, 1u64), (1u64, 1u64), (3u64, 2u64), (5u64, 1u64)]))
+
+    let dropped_group_by: Map<u64, Vec<QOrd>> = linq.query.from_vec(xs.clone())
+        .order_by({ r => r.a })
+        .group_by({ r => r.b })
+    std.test.assert_eq("query ordered drop group_by keys", std.slice.to_vec(dropped_group_by.keys_view()), std.slice.to_vec([2u64, 1]))
+}
+
 test "query ordered terminals and NaN" {
     let xs = q_orows()
     let ordered_ids = linq.query.from_vec(xs.clone()).order_by({ r => r.a }).then_by({ r => r.b }).select({ move r => r.id }).to_vec()
