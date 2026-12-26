@@ -23,3 +23,27 @@ test "lazy from where select to_vec" {
     buf.extend(move linq.iter.from(0..3))
     std.test.assert_eq("extend lazy", buf, sorted_u64([0, 1, 2]))
 }
+
+test "lazy filter_map and select_many" {
+    let mapped = linq.iter.from(0..6)
+        .filter_map({ move x => if x % 2 == 1 { .Some(x * 3) } else { .None } })
+        .to_vec()
+    std.test.assert_eq("filter_map", mapped, sorted_u64([3, 9, 15]))
+
+    let flat = linq.iter.from(0..4)
+        .select_many({ move n => 0..n })
+        .to_vec()
+    std.test.assert_eq("select_many", flat, sorted_u64([0, 0, 1, 0, 1, 2]))
+}
+
+test "lazy take skip take_while skip_while" {
+    let out = linq.iter.from(0..10).skip(2).take(3).to_vec()
+    std.test.assert_eq("skip take", out, sorted_u64([2, 3, 4]))
+    std.test.assert_eq("take 0", linq.iter.from(0..10).take(0).to_vec().len(), 0)
+    std.test.assert_eq("skip MAX", linq.iter.from(0..3).skip(std.u64.MAX).to_vec().len(), 0)
+    std.test.assert_eq("take MAX", linq.iter.from(0..3).take(std.u64.MAX).to_vec(), sorted_u64([0, 1, 2]))
+    let tw = linq.iter.from(0..10).take_while({ x => x < 3 }).to_vec()
+    std.test.assert_eq("take_while", tw, sorted_u64([0, 1, 2]))
+    let sw = linq.iter.from(0..6).skip_while({ x => x < 3 }).to_vec()
+    std.test.assert_eq("skip_while", sw, sorted_u64([3, 4, 5]))
+}
