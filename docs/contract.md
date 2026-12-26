@@ -434,7 +434,7 @@ and release builds.
 | `filter_map` / `filter_map_with` | deferred, zero-alloc | `fn(move T) -> Option<U>` / `linq.FilterMapper<T, U>` (`apply`); keeps `.Some`, skips `.None` |
 | `select_many` | deferred, zero-alloc | `fn(move T) -> J` with `J: std.Iter<U>`; drains each inner iterator before the next outer element |
 | `take` | deferred, zero-alloc | `u64` count; `take(0)` returns `.None` without pulling; `take(std.u64.MAX)` keeps all |
-| `skip` | deferred, zero-alloc | `u64` count; compares without subtraction, so `skip(std.u64.MAX)` is empty without underflow |
+| `skip` | deferred, zero-alloc | `u64` guarded countdown (`while left > 0`, never decremented at zero); preserves the remaining count across transient `.None`, so `skip(std.u64.MAX)` on a finite source is empty without underflow |
 | `take_while` / `take_while_with` | deferred, zero-alloc | predicate stops at the first `false` and stays exhausted; order preserved |
 | `skip_while` / `skip_while_with` | deferred, zero-alloc | predicate runs until the first `false`; later elements pass without re-checking |
 | `chain` | deferred, zero-alloc | lazy concatenation: drains the first iterator then the second |
@@ -612,7 +612,10 @@ empty/ties/NaN/overflow/error rules:
   requires the explicit `T: std.Default` bound. `element_at` and `element_at_opt` scan
   with a `u64` equality counter without `Vec` indexing or subtraction, so empty inputs
   and `std.u64.MAX` never trap.
-- `take`/`skip` compare counts without subtraction (safe at `std.u64.MAX`).
+- `take`/`skip` use guarded `u64` countdowns (`take` returns `.None` before
+  decrementing at `left == 0`; `skip` decrements only while `left > 0` and preserves a
+  remaining count across transient `.None`), so neither decrements at zero and both are
+  safe at `std.u64.MAX`.
 - Lazy v1 has no `single`/`single_opt`, `contains`, `sequence_equal` or `to_lookup`.
 
 ### Result-item core (D-09)

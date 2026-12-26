@@ -160,9 +160,9 @@ Bounds and callbacks: `where`/`take_while`/`skip_while` take `fn(T) -> bool`
 `fn(move T) -> Option<U>`; `select_many` takes `fn(move T) -> J` with `J: std.Iter<U>`
 (flatten `Vec` rows via `linq.iter.from_vec`); `chain` concatenates (`C# Concat`; no
 `concat` alias); `zip` stops at the shorter side; `index` yields `(u64, T)`; `fuse`
-makes `.None` sticky; `take`/`skip` compare counts without subtraction (safe at
-`std.u64.MAX`). No streaming adapter declares `fails`/`needs` and none adds a clone
-bound.
+makes `.None` sticky; `take`/`skip` use guarded `u64` countdowns (never decremented at
+zero, safe at `std.u64.MAX`). No streaming adapter declares `fails`/`needs` and none
+adds a clone bound.
 
 ### Buffering adapters (explicit allocation)
 
@@ -395,7 +395,7 @@ zero-allocation; buffering adapters allocate and are noted below.
 | `Select` | `select` / `select_with` | `fn(move T) -> U` or `linq.MapFn<T, U>`; streaming zero-allocation |
 | `SelectMany` | `select_many` | iterator callback `fn(move T) -> J` with concrete `J: std.Iter<U>`; streaming zero-allocation; flatten `Vec` via `linq.iter.from_vec` |
 | `Concat` | `chain` | lazy canonical concatenation (no `concat` alias; eager `concat` stays); streaming zero-allocation |
-| `Take` / `Skip` | `take` / `skip` | `u64` counts; compare without subtraction, safe at `std.u64.MAX`; streaming zero-allocation |
+| `Take` / `Skip` | `take` / `skip` | `u64` counts; guarded countdowns (never decrement at zero), safe at `std.u64.MAX`; streaming zero-allocation |
 | `TakeWhile` / `SkipWhile` | `take_while` / `skip_while` (+ `take_while_with` / `skip_while_with`) | capture-free pointer or `linq.Pred<T>`; short-circuit after the first `false`; streaming zero-allocation |
 | `Chunk` | `chunk` | deferred buffering on first `next`; one chunk buffer; `chunk(0)` empty without pulling; trailing partial chunk kept; `T: std.Storable` |
 | `Distinct` / `DistinctBy` | `distinct` / `distinct_by` (+ `distinct_by_with`) | `distinct` deferred full buffer (`T: Eq + Hash + Storable`, no `Clone`); `distinct_by*` eager buffer at call returning `Lazy<VecIter<...>, ...>` (`T: Storable`, `K: Eq + Hash`); first-occurrence order; inherited NaN limitation |
