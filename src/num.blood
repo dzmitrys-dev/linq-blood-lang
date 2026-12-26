@@ -1,0 +1,127 @@
+namespace linq
+
+/// Numeric abstraction behind `sum` and `average` (C# numeric generic constraints):
+/// implemented for the ten primitive numeric types `u8`, `u16`, `u32`, `u64`, `i8`, `i16`,
+/// `i32`, `i64`, `f32` and `f64`. `zero` is the additive identity, `add` is plain unchecked
+/// addition, `checked_add` is integer checked addition failing `std.Overflow` (float
+/// implementations never fail; overflow yields `Infinity`), `div` is plain division (integer
+/// division traps on zero / `MIN / -1`; floats follow IEEE) and `to_f64` converts to `f64`.
+pub trait Num {
+    /// Additive identity of the type (`0` for integers, `0.0` for floats).
+    fn zero() -> Self from {}
+    /// Unchecked addition `a + b`.
+    fn add(a: Self, b: Self) -> Self
+    /// Checked addition `a + b` failing `std.Overflow` for integers; floats never fail.
+    fn checked_add(a: Self, b: Self) -> Self fails { std.Overflow }
+    /// Plain division `a / b` (integer division truncates).
+    fn div(a: Self, b: Self) -> Self
+    /// Convert `x` to `f64` (may lose precision above 2^53).
+    fn to_f64(x: Self) -> f64
+}
+
+impl Num for u8 {
+    fn zero() -> u8 { 0 }
+    fn add(a: u8, b: u8) -> u8 { a + b }
+    fn checked_add(a: u8, b: u8) -> u8 fails { std.Overflow } { std.u8.checked_add(a, b)? }
+    fn div(a: u8, b: u8) -> u8 { a / b }
+    fn to_f64(x: u8) -> f64 { std.u8.to_f64(x) }
+}
+
+impl Num for u16 {
+    fn zero() -> u16 { 0 }
+    fn add(a: u16, b: u16) -> u16 { a + b }
+    fn checked_add(a: u16, b: u16) -> u16 fails { std.Overflow } { std.u16.checked_add(a, b)? }
+    fn div(a: u16, b: u16) -> u16 { a / b }
+    fn to_f64(x: u16) -> f64 { std.u16.to_f64(x) }
+}
+
+impl Num for u32 {
+    fn zero() -> u32 { 0 }
+    fn add(a: u32, b: u32) -> u32 { a + b }
+    fn checked_add(a: u32, b: u32) -> u32 fails { std.Overflow } { std.u32.checked_add(a, b)? }
+    fn div(a: u32, b: u32) -> u32 { a / b }
+    fn to_f64(x: u32) -> f64 { std.u32.to_f64(x) }
+}
+
+impl Num for u64 {
+    fn zero() -> u64 { 0 }
+    fn add(a: u64, b: u64) -> u64 { a + b }
+    fn checked_add(a: u64, b: u64) -> u64 fails { std.Overflow } { std.u64.checked_add(a, b)? }
+    fn div(a: u64, b: u64) -> u64 { a / b }
+    fn to_f64(x: u64) -> f64 { std.u64.to_f64(x) }
+}
+
+impl Num for i8 {
+    fn zero() -> i8 { 0 }
+    fn add(a: i8, b: i8) -> i8 { a + b }
+    fn checked_add(a: i8, b: i8) -> i8 fails { std.Overflow } { std.i8.checked_add(a, b)? }
+    fn div(a: i8, b: i8) -> i8 { a / b }
+    fn to_f64(x: i8) -> f64 { std.i8.to_f64(x) }
+}
+
+impl Num for i16 {
+    fn zero() -> i16 { 0 }
+    fn add(a: i16, b: i16) -> i16 { a + b }
+    fn checked_add(a: i16, b: i16) -> i16 fails { std.Overflow } { std.i16.checked_add(a, b)? }
+    fn div(a: i16, b: i16) -> i16 { a / b }
+    fn to_f64(x: i16) -> f64 { std.i16.to_f64(x) }
+}
+
+impl Num for i32 {
+    fn zero() -> i32 { 0 }
+    fn add(a: i32, b: i32) -> i32 { a + b }
+    fn checked_add(a: i32, b: i32) -> i32 fails { std.Overflow } { std.i32.checked_add(a, b)? }
+    fn div(a: i32, b: i32) -> i32 { a / b }
+    fn to_f64(x: i32) -> f64 { std.i32.to_f64(x) }
+}
+
+impl Num for i64 {
+    fn zero() -> i64 { 0 }
+    fn add(a: i64, b: i64) -> i64 { a + b }
+    fn checked_add(a: i64, b: i64) -> i64 fails { std.Overflow } { std.i64.checked_add(a, b)? }
+    fn div(a: i64, b: i64) -> i64 { a / b }
+    fn to_f64(x: i64) -> f64 { std.i64.to_f64(x) }
+}
+
+impl Num for f32 {
+    fn zero() -> f32 { 0.0 }
+    fn add(a: f32, b: f32) -> f32 { a + b }
+    fn checked_add(a: f32, b: f32) -> f32 fails { std.Overflow } { a + b }
+    fn div(a: f32, b: f32) -> f32 { a / b }
+    fn to_f64(x: f32) -> f64 { std.f32.to_f64(x) }
+}
+
+impl Num for f64 {
+    fn zero() -> f64 { 0.0 }
+    fn add(a: f64, b: f64) -> f64 { a + b }
+    fn checked_add(a: f64, b: f64) -> f64 fails { std.Overflow } { a + b }
+    fn div(a: f64, b: f64) -> f64 { a / b }
+    fn to_f64(x: f64) -> f64 { x }
+}
+
+/// Sum all elements in encounter order (C# `Sum()`): folds with `Num.checked_add`, so
+/// integer overflow fails `std.Overflow`; an empty sequence returns `Num.zero()`. Float
+/// sums never fail (IEEE `NaN`/`Infinity` propagate).
+pub fn Seq.sum<T: Num>(move s: Seq<T>) -> T fails { std.Overflow } {
+    let acc: T = Num.zero()
+    for x in move s.items {
+        acc = Num.checked_add(acc, x)?
+    }
+    acc
+}
+
+/// Arithmetic average in `f64` (C# `Average()`): accumulated in `f64` via `Num.to_f64`
+/// and divided by the count as `f64`; an empty sequence fails `std.NotFound`. Integer sums
+/// are never computed, so `sum` overflow does not affect `average`; values above 2^53 lose
+/// precision, and `NaN`/`Infinity` propagate.
+pub fn Seq.average<T: Num>(move s: Seq<T>) -> f64 fails { std.NotFound } {
+    let n = s.items.len()
+    if n == 0 {
+        fail std.NotFound {}
+    }
+    let total: f64 = 0.0
+    for x in move s.items {
+        total += Num.to_f64(x)
+    }
+    total / std.u64.to_f64(n)
+}
