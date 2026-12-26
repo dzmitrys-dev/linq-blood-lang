@@ -11,7 +11,7 @@
     {
       "number": "2",
       "name": "Eager Operator Breadth & Native Sources",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "3",
@@ -44,5 +44,5 @@
     "label": "Advance to the next step",
     "reason": "Phase 2 of 7 · 14% · executing"
   },
-  "updated_at": "2026-12-26T15:57:11.298Z"
+  "updated_at": "2026-12-26T16:07:15.471Z"
 }
