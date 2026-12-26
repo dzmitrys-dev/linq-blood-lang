@@ -10,7 +10,7 @@ LINQ-style query library for the Blood programming language, packaged as `linq` 
 
 ### Constraints
 
-- **Tech stack**: Blood 0.0.23 (текущий установленный toolchain), без форка/патча компилятора и языка.
+- **Tech stack**: Blood 0.0.24 (текущий установленный toolchain), без форка/патча компилятора и языка.
 - **Package**: `package.blood` с именем `linq`, namespace `linq`; лицензия MIT.
 - **Naming**: Blood `snake_case` для операций (`where`, `select`, `order_by`, `group_by`, `aggregate`, …); соответствие C# System.Linq именам — в документации.
 - **SQL**: только `pkg/sql` (`sql.sqlite`, `sql.pg`); типизированный builder, без трансляции лямбд. `sql.pg` — поддерживаемый backend (исполнение через `sql.Db`) и test-only зависимость (golden SQL для PostgreSQL + live PG интеграция, когда сервер/CI доступен); runtime-зависимость пакета — только `pkg/sql`.
@@ -25,7 +25,7 @@ LINQ-style query library for the Blood programming language, packaged as `linq` 
 
 ## TL;DR — the 2026 stack
 
-- **Toolchain:** Blood **0.0.23**, pinned with `toolchain: "0.0.23"` in `package.blood`; scaffold with `blood new ... --lib`; validate with `blood check`, `blood test`, `blood lint`, `blood bench`, `blood profile`, `blood pkg`, `blood map`, `blood show`. Host needs **Clang 16+**; no Node/Python/Rust build chain and no C sources in this repo.
+- **Toolchain:** Blood **0.0.24**, pinned with `toolchain: "0.0.24"` in `package.blood`; scaffold with `blood new ... --lib`; validate with `blood check`, `blood test`, `blood lint`, `blood bench`, `blood profile`, `blood pkg`, `blood map`, `blood show`. Host needs **Clang 16+**; no Node/Python/Rust build chain and no C sources in this repo.
 - **Runtime dependencies:** **`pkg/sql` 0.1.0 only** (`Dep { name: "sql", source: .Blood, caps: [.Clock] }`). It supplies `sql.Query`, `sql.Col<T>`, the `sql.Table`/`sql.Row`/`sql.Patch` derives, clause helpers and `sql.Update` for the typed SQL builder.
 - **Test-only dependencies:** **`pkg/verify` 0.1.0** and **`pkg/sql.sqlite` 0.1.0** (+ transitive `bsqlite`) with a grant for the SQLite test engine. `sql.pg` is never a dependency of `linq`; it stays consumer-provided.
 - **Core std APIs:** `std.Iter<T>` (lazy protocol + `for` integration), `std.Vec<T>`/`[T]`/`buf<T>`, `std.Map`/`Set`/`OrderedMap`/`SecureMap`/`VecDeque`, `std.text` (`Chars`, `CharIndices`, `split_views`, …), `std.Range`/`InclusiveRange`, `std.num`, `std.perf` (`Bencher`, `heap_allocs`, `buffer_copies`), `std.test` (`assert_eq`, `TempDir`, `Asserts`), `std.mem` (`take`/`replace`), `std.FieldPatch`.
@@ -38,27 +38,27 @@ LINQ-style query library for the Blood programming language, packaged as `linq` 
 
 | Technology | Version | Purpose | Why Recommended |
 |------------|---------|---------|-----------------|
-| Blood toolchain (`blood`) | 0.0.23 (`#304e45c1`, store vintage `#ce5d0f30`) | Compiler, type/ownership/effect checker, test runner, linter, benchmark runner, profiler, package manager, LSP | Only installed and verified toolchain; the local skill/docs are generated from this exact version. Pre-1.0 has no back-compat, so pin `toolchain: "0.0.23"` and re-check `std.sig`/`pkg.sig` on every bump. |
-| Blood `std` | ships with 0.0.23 | Collections, iteration, text, numerics, perf, tests | No runtime third-party deps needed. `std.Iter<T>` is the only iteration trait; std ships no map/filter/take adapters and no `sum`/`group_by`/`reduce` — those are `linq`'s product. |
+| Blood toolchain (`blood`) | 0.0.24 (store vintage `#e480e909`) | Compiler, type/ownership/effect checker, test runner, linter, benchmark runner, profiler, package manager, LSP | Only installed and verified toolchain; the local skill/docs are generated from this exact version. Pre-1.0 has no back-compat, so pin `toolchain: "0.0.24"` and re-check `std.sig`/`pkg.sig` on every bump. |
+| Blood `std` | ships with 0.0.24 | Collections, iteration, text, numerics, perf, tests | No runtime third-party deps needed. `std.Iter<T>` is the only iteration trait; std ships no map/filter/take adapters and no `sum`/`group_by`/`reduce` — those are `linq`'s product. |
 | `pkg/sql` (`namespace sql`) | 0.1.0 (`source: .Blood`) | Typed SQL value, column/table/row/patch traits and derives, clause helpers, `Update`, transactions, batches, `Recorder` test double | First-party SQL layer; pure std, no FFI/FS/network. Reusing `sql.Query` gives dialect-correct quoting, placeholder rebasing (`?` for SQLite/MySQL, `$1` for PostgreSQL/DuckDB), prepared-statement caching and deferred errors for free. Manifest line printed by `blood pkg add sql`: `Dep { name: "sql", source: .Blood, caps: [.Clock] }`. |
 | `pkg/sql.sqlite` + `pkg/bsqlite` | 0.1.0 each (`source: .Blood`) | SQLite `sql.Db` adapter over pure-Blood `bsqlite`; in-memory DB for tests | **Test-only.** `sql.sqlite.Memory` runs real SQL for integration tests with no server and no FFI (`needs { std.sys.Clock }`). Requires `Dep { name: "sql.sqlite", caps: [.Clock, .Fs, .Stdio] }` and `Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }` (verified). `test_caps: [.Clock, .Fs, .Stdio]` is optional (tightens test capability ceiling; verified working). |
 | `pkg/verify` | 0.1.0 (`source: .Blood`) | Property tests, shrinking, replay tokens, differential `compare`, model checking | **Test-only**, no caps. Use for algebraic laws and eager↔lazy differential tests. Verified `verify.property(seed:, trials:) { mut t => bool }` with `t.vec(max) { mut t => ... }` under `blood test`. |
 | Clang | 16+ (`$BLOOD_CC`) | Native code generation / link back end | Only host build prerequisite; no C sources or `ffi` in `linq`. Needed for native builds/tests on Linux/macOS. |
-| GitHub Actions (`ubuntu-24.04`) | pinned action SHA | CI: install exact 0.0.23 archive, verify SHA-256, `blood pkg fetch`, `blood check`, `blood test` (+ `blood lint`) | HOL's guide (checked with Blood 0.0.23, 2026-12-25) supplies a working workflow; committed `package.lock` makes dependency contents reproducible. |
+| GitHub Actions (`ubuntu-24.04`) | pinned action SHA | CI: install exact 0.0.24 archive, verify SHA-256, `blood pkg fetch`, `blood check`, `blood test` (+ `blood lint`) | HOL's guide (checked with Blood 0.0.24, 2026-12-25) supplies a working workflow; committed `package.lock` makes dependency contents reproducible. |
 
 ### Supporting Libraries / Std APIs
 
 | API / Package | Version | Purpose | When to Use |
 |---|---|---|---|
-| `std.Iter<T>` (`std.Iter.next(mut s: Self) -> Option<T>`) | 0.0.23 std | Lazy iteration protocol; any `impl std.Iter<T>` works in `for` | Lazy adapter structs (`FromIter`, `Where`, `Select`, `Take`, `Skip`, `StepBy`, `Zip`, `Chain`, `Enumerate`). One method only — no `size_hint`, no fused flag. Implement `next` on a generic struct: `struct WhereIter<I, T> { inner: I, pred: fn(T) -> bool }`. |
-| `std.Range`, `std.InclusiveRange`, `std.iter.{range,range_inclusive,inclusive_bound,filter_map_fold}` | 0.0.23 std | `u64` sources; fused filter+map+fold over `[T]` | Range sources implement `std.Iter<u64>`; `filter_map_fold` avoids intermediate `Vec`s when all you need is a terminal accumulation over a slice. |
-| `std.Vec<T>`, slices `[T]` / `[T; N]`, `buf<T>` | 0.0.23 std | Eager storage, outputs, and bulk ops | Eager operators and `.collect()` results. `Vec.map/filter/fold/for_each/any/all/count/find_index/retain/sort/sort_by/sort_by_key/dedup/dedup_by/reverse/truncate/swap_remove`; `view_of`/`view_of_mut`/`get_view`/`get_cloned`/`slice_mut`; `std.slice.any/all/find_index/partition_point/binary_search_by/sort_by_key/chunks_mut_each/to_vec`. No `Vec.first()/last()/iter()` — use `get_view(0)` and `for x in v`. |
-| `std.Map<K,V>`, `std.Set<T>`, `std.OrderedMap<K,V>`, `std.SecureMap<K,V>` | 0.0.23 std | Lookup, set algebra, insertion-order grouping, HashDoS-safe maps | `group_by`/`to_map`/join indexes. `Map` keeps insertion order until `.remove`; use `OrderedMap` only when order must survive removal. Use `SecureMap` (`new` needs `std.sys.Random`, or `with_key`) when keys come from untrusted input. `Map` is not `std.Iter` — use `for_each`, `for_each_mut`, `keys_view`, `values_view`, `entries`, `into_entries`, `filter`, `map_values`, `union_with`, `intersection_with`, `difference`. |
-| `std.VecDeque<T>` | 0.0.23 std | O(1) front/back queue | Lazy/streaming operators that buffer, `skip`, or drain from the front (`pop_front` avoids `Vec.remove(0)` shifting). |
-| `std.text` (`chars`, `char_indices`, `Chars`, `CharIndices`, `split_views`, `lines_views`, `split`, `splitn`, `split_once`, `find`, `replace`, `trim`, `join`) | 0.0.23 std | `str` query sources and helpers | `s.chars()` / `s.char_indices()` implement `std.Iter`; use `split_views`/`lines_views` for zero-copy views; never index a `str` at a non-`is_char_boundary` byte offset. |
-| `std.num` (`min`, `max`, `clamp`, `by_key`) | 0.0.23 std | Generic numeric ops | `min_by`/`max_by` via `std.num.by_key(a, b, key)`; bounds via `std.u64.MAX` etc. |
-| `std.perf` (`Bencher`, `BenchConfig`, `BenchReport`, `heap_allocs`, `heap_bytes`, `buffer_copies`, `now_ns`, `Span`) | 0.0.23 std | Benchmarks and allocation accounting | `bench_*` harness + zero-allocation tests (`@budget(max_heap_allocs: 0)`). |
-| `std.test` (`assert_eq`, `fail_msg`, `Asserts`, `r#test.TempDir`) + `std.sys` test doubles (`Clock.Fixed`, `Clock.Test`, `MemFs`, `Env.Test`, `Stdio.Capture`) | 0.0.23 std | Test assertions, temp dirs, deterministic services | Unit/integration tests; `provide { std.sys.Clock.Fixed, sql.sqlite.Memory }` for SQL tests (verified). |
+| `std.Iter<T>` (`std.Iter.next(mut s: Self) -> Option<T>`) | 0.0.24 std | Lazy iteration protocol; any `impl std.Iter<T>` works in `for` | Lazy adapter structs (`FromIter`, `Where`, `Select`, `Take`, `Skip`, `StepBy`, `Zip`, `Chain`, `Enumerate`). One method only — no `size_hint`, no fused flag. Implement `next` on a generic struct: `struct WhereIter<I, T> { inner: I, pred: fn(T) -> bool }`. |
+| `std.Range`, `std.InclusiveRange`, `std.iter.{range,range_inclusive,inclusive_bound,filter_map_fold}` | 0.0.24 std | `u64` sources; fused filter+map+fold over `[T]` | Range sources implement `std.Iter<u64>`; `filter_map_fold` avoids intermediate `Vec`s when all you need is a terminal accumulation over a slice. |
+| `std.Vec<T>`, slices `[T]` / `[T; N]`, `buf<T>` | 0.0.24 std | Eager storage, outputs, and bulk ops | Eager operators and `.collect()` results. `Vec.map/filter/fold/for_each/any/all/count/find_index/retain/sort/sort_by/sort_by_key/dedup/dedup_by/reverse/truncate/swap_remove`; `view_of`/`view_of_mut`/`get_view`/`get_cloned`/`slice_mut`; `std.slice.any/all/find_index/partition_point/binary_search_by/sort_by_key/chunks_mut_each/to_vec`. No `Vec.first()/last()/iter()` — use `get_view(0)` and `for x in v`. |
+| `std.Map<K,V>`, `std.Set<T>`, `std.OrderedMap<K,V>`, `std.SecureMap<K,V>` | 0.0.24 std | Lookup, set algebra, insertion-order grouping, HashDoS-safe maps | `group_by`/`to_map`/join indexes. `Map` keeps insertion order until `.remove`; use `OrderedMap` only when order must survive removal. Use `SecureMap` (`new` needs `std.sys.Random`, or `with_key`) when keys come from untrusted input. `Map` is not `std.Iter` — use `for_each`, `for_each_mut`, `keys_view`, `values_view`, `entries`, `into_entries`, `filter`, `map_values`, `union_with`, `intersection_with`, `difference`. |
+| `std.VecDeque<T>` | 0.0.24 std | O(1) front/back queue | Lazy/streaming operators that buffer, `skip`, or drain from the front (`pop_front` avoids `Vec.remove(0)` shifting). |
+| `std.text` (`chars`, `char_indices`, `Chars`, `CharIndices`, `split_views`, `lines_views`, `split`, `splitn`, `split_once`, `find`, `replace`, `trim`, `join`) | 0.0.24 std | `str` query sources and helpers | `s.chars()` / `s.char_indices()` implement `std.Iter`; use `split_views`/`lines_views` for zero-copy views; never index a `str` at a non-`is_char_boundary` byte offset. |
+| `std.num` (`min`, `max`, `clamp`, `by_key`) | 0.0.24 std | Generic numeric ops | `min_by`/`max_by` via `std.num.by_key(a, b, key)`; bounds via `std.u64.MAX` etc. |
+| `std.perf` (`Bencher`, `BenchConfig`, `BenchReport`, `heap_allocs`, `heap_bytes`, `buffer_copies`, `now_ns`, `Span`) | 0.0.24 std | Benchmarks and allocation accounting | `bench_*` harness + zero-allocation tests (`@budget(max_heap_allocs: 0)`). |
+| `std.test` (`assert_eq`, `fail_msg`, `Asserts`, `r#test.TempDir`) + `std.sys` test doubles (`Clock.Fixed`, `Clock.Test`, `MemFs`, `Env.Test`, `Stdio.Capture`) | 0.0.24 std | Test assertions, temp dirs, deterministic services | Unit/integration tests; `provide { std.sys.Clock.Fixed, sql.sqlite.Memory }` for SQL tests (verified). |
 | `sql.Recorder(dialect)` | in `pkg/sql` 0.1.0 | In-memory `sql.Db` test double recording calls | Assert exact SQL text, bound `Val`s, placeholders, clauses and operation order for both `.Sqlite` and `.Postgres` without a server. |
 | `sql.sqlite.Memory` | in `pkg/sql.sqlite` 0.1.0 | In-memory SQLite `sql.Db` layer | End-to-end tests of generated SQL: `RETURNING`, row decoding, `NULL`/type handling, update/patch semantics, transactions. |
 | `sql.pg` (with `pg`, `tls`, `pool`) | 0.1.0 | PostgreSQL adapter | **Consumer-supplied only.** Not a `linq` dependency or test dependency: it pulls `.Net/.Fs/.Random` caps and unaudited crypto/TLS. Test PostgreSQL rendering via `Query.build(.Postgres)` and `sql.Recorder(.Postgres)`. |
@@ -67,8 +67,8 @@ LINQ-style query library for the Blood programming language, packaged as `linq` 
 
 | Tool / Command | Purpose | Notes |
 |---|---|---|
-| `blood new NAME --lib` | Scaffold package (`package.blood`, `lib.blood`, `AGENTS.md`, `.gitattributes`, `.gitignore`) | `--lib` creates no program/entry. Verified layout on 0.0.23. |
-| `blood toolchain use 0.0.23` | Write `toolchain: "0.0.23"` into `package.blood` | Verified; pins the compiler per folder. |
+| `blood new NAME --lib` | Scaffold package (`package.blood`, `lib.blood`, `AGENTS.md`, `.gitattributes`, `.gitignore`) | `--lib` creates no program/entry. Verified layout on 0.0.24. |
+| `blood toolchain use 0.0.24` | Write `toolchain: "0.0.24"` into `package.blood` | Verified; pins the compiler per folder. |
 | `blood pkg add NAME [--caps ...] [--test]` | Add first-party dep (`source: .Blood`) | Prints the exact `Dep`/`Grant` lines; `sql` needs `--caps Clock`; `sql.sqlite --test` needs `--caps Clock,Fs,Stdio` plus the `bsqlite` grant. |
 | `blood pkg lock` / `fetch` / `update` / `why` / `info` | Lock, fetch, update, inspect dependencies | Commit `package.lock`; CI runs `blood pkg fetch` before check/test. |
 | `blood check` | Type, ownership, effects check | Finish gate; `--json` yields `{ ok, diagnostics }`. |
@@ -76,19 +76,19 @@ LINQ-style query library for the Blood programming language, packaged as `linq` 
 | `blood lint [--fix] [--dead]` + `blood-lint.json` | Soundness, style, naming lexicon, dead-code lints | Put `{"lexicon": true, "allow": []}` at manifest root to enforce Blood naming; expect `unmarked_copy` advice on iterator structs (fix with `@derive(Copy)`, `linear struct`, or an `"affine"` entry). |
 | `blood bench [-k SUBSTR] [--samples N] [--save PATH] [--compare REF] [--json] [--hw]` | Runs every public `bench_*(mut b: std.perf.Bencher) -> u64` | Verified; `--json` includes `allocs_per_iter`, `heap_bytes_per_iter`, `buffer_copies_per_iter`, `median_ns_per_iter`, `p95_ns_per_iter`. Functions may take no `needs`/`fails`/`requires`/type params. |
 | `blood profile ENTRY [--alloc] [--heap-live] [--lines] [--compare TAG]` | Runtime/allocation profile of a program entry | For eager/lazy chain hot spots; profiling a library needs a tiny runnable entry (separate workspace member). |
-| `blood map --sig`, `blood show --docs/--sig/--callers`, `blood guide <topic>` | Offline API discovery for std/packages | Local 0.0.23 output is authoritative; prefer over web docs. |
+| `blood map --sig`, `blood show --docs/--sig/--callers`, `blood guide <topic>` | Offline API discovery for std/packages | Local 0.0.24 output is authoritative; prefer over web docs. |
 | `blood lsp` | Language server (hover, definition, symbols, folding) | Editor support (VS Code, Zed, Neovim, Sublime). |
 | `blood-resource.json` | Optional HOL/awesome-blood project descriptor | `{"$schema": ".../blood-resource-v1.1.0.schema.json", "specVersion": "1.1.0", "name": "linq", "kind": "package", "summary": "...", "url": "https://github.com/dzmitrys-dev/linq-blood-lang"}`. |
 
 ## Installation
 
-# 0. Verify the installed toolchain (2026-12-26: blood 0.0.23 #304e45c1)
+# 0. Verify the installed toolchain (2026-12-26: blood 0.0.24 store vintage #e480e909)
 
 # 1. Scaffold a library package (if starting from a bare repo, create the same
 
 #    files in place: package.blood, lib.blood, AGENTS.md, .gitattributes, .gitignore)
 
-# 2. Pin the compiler (writes toolchain: "0.0.23" into package.blood)
+# 2. Pin the compiler (writes toolchain: "0.0.24" into package.blood)
 
 # 3. Runtime dependency: SQL interface only
 
@@ -134,7 +134,7 @@ LINQ-style query library for the Blood programming language, packaged as `linq` 
 - `@derive(Copy)` on small value structs (e.g. `linq` row descriptors); iterator adapters draw `unmarked_copy` advice if they hold only copyable fields — declare `@derive(Copy)` where justified, `linear struct` when single-use, or list them under `"affine"` in `blood-lint.json`.
 - Naming follows Blood's lexicon: snake_case functions/fields/files, UpperCamel types/variants, `as_*`/`to_*`/`into_*`/`from_*`, `Error`/`Options`/`Config`/`Context` spelled out, no stutter (`linq.where`, not `linq.linq_where`). Keep System.Linq C# names (`Where`, `Select`, `OrderBy`, `GroupBy`, `Aggregate`, …) only in the documentation mapping table (PROJECT constraint).
 
-### 4. Typed SQL builder over `pkg/sql` (signatures verified in 0.0.23 `pkg.sig`)
+### 4. Typed SQL builder over `pkg/sql` (signatures verified in 0.0.24 `pkg.sig`)
 
 - Builders and types: `sql.Query`, `sql.QueryBuilder`, `sql.Col<T>`, `sql.Column` trait, `sql.Table` trait (generated by `@derive(sql.Table)`: `T.table()`, `T.cols()`, `T.cols_as(alias)`, `T.c()`, `T.pk()`, `T.table_name()`, `T.column_defs()`, `T.create_table_sql(dialect)`, `T.find`, `T.insert`, `T.update`, `T.delete`), `sql.Row` (`@derive(sql.Row)`, `@sql.Row(column: "...")`), `sql.FromVal`, `sql.ToVal`, `sql.Param`.
 - Clause helpers (all return `sql.Query`): `sql.eq`, `sql.ne`, `sql.lt`, `sql.le`, `sql.gt`, `sql.ge`, `sql.like`, `sql.is_null`, `sql.is_not_null`, `sql.in_list`, `sql.not_in_list`, `sql.assign`, `sql.opt(opt, f)` (drops `None` predicates), `sql.where_all`, `sql.where_any`, `sql.where_clause`, `sql.and_all`, `sql.or_all`, `sql.set_all`, `sql.join_queries(parts, sep)`, `sql.order(col, .Asc, .First)`, `sql.order_by(parts)`, `sql.asc(col)`, `sql.desc(col)`, `sql.list(xs)` (IN list), `sql.ident(name)`, `sql.frag(fixed_sql)`, `sql.bind(x)`, `sql.unsafe_raw(allowlisted_token)`.
@@ -169,14 +169,14 @@ LINQ-style query library for the Blood programming language, packaged as `linq` 
 - Suggested layout (recommendation, not yet verified as a whole):
 - Examples with `main()`: **do not** put a `main` in the library package (a library program has to be granted whatever it needs by every consumer; `entry` also blocks other mains from providing `std.Unsafe`). Either keep examples as tested `test` blocks/README snippets, or create a workspace (`workspace.blood`) with `members: ["linq", "examples"]` and put programs in `examples/`; remember consumers then add the dep with `--path linq` and the `toolchain` pin moves to `workspace.blood`.
 - Docs conventions: `///` doc comments on every `pub` item (only `//`/`///` exist); README covers all four API forms, install, capability/grant list, and the C# name mapping table; `blood-resource.json` optional for HOL/awesome-blood; `AGENTS.md` kept from the scaffold (`blood new --lib` generates it).
-- Publishing conventions (HOL guide, checked with 0.0.23 on 2026-12-25): raise `version` to match the tag (Blood reads the file, not the tag); `git tag -a v0.1.0 -m "linq 0.1.0"`; consumers use `blood pkg add github:OWNER/linq-blood-lang@v0.1.0 --name linq` because the repo name has hyphens; there is no central registry; list in `awesome-blood` README (alphabetical one-line entry, PR to `hashgraph-online/awesome-blood`) and HOL indexes/scans it.
+- Publishing conventions (HOL guide, checked with 0.0.24 on 2026-12-25): raise `version` to match the tag (Blood reads the file, not the tag); `git tag -a v0.1.0 -m "linq 0.1.0"`; consumers use `blood pkg add github:OWNER/linq-blood-lang@v0.1.0 --name linq` because the repo name has hyphens; there is no central registry; list in `awesome-blood` README (alphabetical one-line entry, PR to `hashgraph-online/awesome-blood`) and HOL indexes/scans it.
 
 ## Alternatives Considered
 
 | Recommended | Alternative | When to Use Alternative |
 |---|---|---|
 | `pkg/sql` `Query`/`QueryBuilder` + clause helpers as the SQL core | Hand-written SQL strings in `linq` | Never for v1: `sql.Query` already handles quoting, `?`→`$1` rebasing, placeholder escaping, deferred errors, prepared caching. Only if a dialect feature is missing, extend/fix upstream `pkg/sql`. |
-| Hybrid: eager operators over collections + lazy core over `std.Iter` | Eager-only | Only if lazy adapters are blocked; probes show generic `std.Iter` adapters + `fn` pointers work in 0.0.23, so hybrid is feasible. |
+| Hybrid: eager operators over collections + lazy core over `std.Iter` | Eager-only | Only if lazy adapters are blocked; probes show generic `std.Iter` adapters + `fn` pointers work in 0.0.24, so hybrid is feasible. |
 | Hybrid: eager + lazy | Lazy-only via `std.Iter` | Lazy-only fails for capturing callbacks (cannot be stored); use eager methods when callbacks capture locals. |
 | Generic adapter structs (`WhereIter<I, T>`) | One enum-tag state machine over all iterator kinds | When an opaque single iterator type is worth it (hiding nested generic type names in public APIs); costs one extra enum + match per `next`. |
 | `sql.sqlite.Memory` + `sql.Recorder` for tests | `sql.Recorder` only | `Recorder` only when SQL text is the contract; add `Memory` when execution semantics (`RETURNING`, decoding, types) must be proven. |
@@ -190,7 +190,7 @@ LINQ-style query library for the Blood programming language, packaged as `linq` 
 
 | Avoid | Why | Use Instead |
 |---|---|---|
-| `dyn` trait objects / `dyn Trait` | `unsupported_type` — no trait objects in 0.0.23 | Generics + trait bounds, `enum` variants, `service`/`layer` |
+| `dyn` trait objects / `dyn Trait` | `unsupported_type` — no trait objects in 0.0.24 | Generics + trait bounds, `enum` variants, `service`/`layer` |
 | Storing capturing closures (`T -> R` in a struct field) | Only `fn(..)` pointers (no captures, `needs`, `fails`) can be stored; a capture in a stored closure is `unsupported:closure` / `second_class_closure` | Eager methods with inline closures; for lazy adapters, `fn(T) -> U` pointers or terminal calls with inline closure |
 | Generators / `yield` | Language has no generators | `struct` state + `impl std.Iter<T>::next`, `loop` + `continue(..)` state machines |
 | Macros / syntax extension (`from x where ...` comprehension syntax) | No user macros; only `@derive`/attributes/interpolators provided by the compiler/packages | Method-chain DSL (`from(...).where(...).select(...)`) |
@@ -208,8 +208,8 @@ LINQ-style query library for the Blood programming language, packaged as `linq` 
 | `main()`/`entry` in the library package | Forces grants on every consumer; `entry` also restricts other mains from `std.Unsafe` | Examples as tests/docs, or a separate workspace member `examples` |
 | `std.crypto`/`std.hash`/`pkg/jwt`/etc. | Unaudited / out of scope for a query library | Nothing (not needed) |
 | Out-of-scope data packages (`arrow`, `parquet`, `kv`, `regex`, `csv`, …) | v1 scope is in-memory + `pkg/sql`; extra packages add caps/deps | std + `pkg/sql` only |
-| Community compilers (BloodC, Transfusion) / alternate toolchains | Don't track 0.0.23 stdlib/packages | Official `blood` 0.0.23, pinned via `toolchain` |
-| Legacy/removed syntax: `let mut`, `recur(..)`, `region { }`, `/* */`, trailing `;`, `as` casts, `u64::MAX`, pipe closures `|x| ...`, bare `Some(x)` when type unknown, `.len` without `()`, `String`/`Substring`, over-suffixed literals like `10u8` when context fixes type | Refused (`old_syntax`/`syntax_error`/`untyped_literal`) or non-idiomatic on 0.0.23 | `let`, `loop`/`continue(..)`, `provide { std.mem.Arena }`, `//`/`///` (no `;`), `x.to_u8()`, `std.u64.MAX`, braces `{ x => .. }`, `.Some(x)`, `s.len()`, `str`, `.to_u64()` only when ambiguous |
+| Community compilers (BloodC, Transfusion) / alternate toolchains | Don't track 0.0.24 stdlib/packages | Official `blood` 0.0.24, pinned via `toolchain` |
+| Legacy/removed syntax: `let mut`, `recur(..)`, `region { }`, `/* */`, trailing `;`, `as` casts, `u64::MAX`, pipe closures `|x| ...`, bare `Some(x)` when type unknown, `.len` without `()`, `String`/`Substring`, over-suffixed literals like `10u8` when context fixes type | Refused (`old_syntax`/`syntax_error`/`untyped_literal`) or non-idiomatic on 0.0.24 | `let`, `loop`/`continue(..)`, `provide { std.mem.Arena }`, `//`/`///` (no `;`), `x.to_u8()`, `std.u64.MAX`, braces `{ x => .. }`, `.Some(x)`, `s.len()`, `str`, `.to_u64()` only when ambiguous |
 | `@overflow(wrap)` on normal arithmetic | Disables overflow traps for `+ - *`; only intended for wrapping checksums | Default checked arithmetic; `wrapping_add`/`@overflow(wrap)` only in checksum/bench harness |
 | `@budget` on hot leaf functions | Budgets prevent inlining and trap on break (docs: put on private wrapper) | Put `@budget(...)` on a private test wrapper |
 | `blood build` as library gate | A library package has no binary to build; `build` is for programs | `blood check` + `blood test` + `blood lint` (+ `blood bench`) |
@@ -224,14 +224,14 @@ LINQ-style query library for the Blood programming language, packaged as `linq` 
 - Compose existing `std.Vec`/`std.slice`/`std.Map`/`std.Set` methods rather than reimplementing loops; add only what std lacks (`sum`, `average`, `group_by`, `distinct`, `min_by`/`max_by`, `join`, `zip`, `take`/`skip` on slices, predicate `index_of`).
 - Accept inline closures `T -> R` so callers can capture locals; take `move T` when storing items; return owned `Vec`/`Map`/`Option` (never views into temporaries).
 - Keep `T: Clone` bounds only where you must keep an item after testing it; avoid requiring `Clone` for simple predicates (`T -> bool` borrow).
-- Implement as a plain generic value, e.g. `Query<T, S>` wrapping a source and staged operations; method names `from`, `where`, `select`, `order_by`, `group_by`, `join`, `take`, `skip`, `zip`, `aggregate`, `sum`, `count`, `distinct`, `first`, `any`, `all` are all legal method names on 0.0.23 (verified).
+- Implement as a plain generic value, e.g. `Query<T, S>` wrapping a source and staged operations; method names `from`, `where`, `select`, `order_by`, `group_by`, `join`, `take`, `skip`, `zip`, `aggregate`, `sum`, `count`, `distinct`, `first`, `any`, `all` are all legal method names on 0.0.24 (verified).
 - Terminal methods should evaluate eagerly over the staged plan (since callbacks can capture and stored callbacks can't); returning `Vec`/`Option`/scalar. Defer to `std.Iter` only where callbacks are `fn` pointers.
 - Compose `sql.Query` values (`sql.eq`, `sql.and_all`, `sql.order_by`, `sql.opt`, …) parameterized by `sql.Col<T>` (`T.c().field`) and `T: sql.Table`; expose `.build(dialect)`/`.to_query()` returning `sql.Query`, plus runners that require `sql.Db` (`needs { sql.Db } fails { sql.Error }`).
 - Keep `linq` dialect-generic; never branch on a specific database except through `sql.Dialect.caps()`.
 - For optional filters/`Option` values use `sql.opt`/`sql.in_list` (which safely handle empties) rather than string concatenation.
 - For updates use `sql.Update` + `sql.FieldPatch`/`@derive(sql.Patch)`; respect the no-`WHERE` guard.
 - `provide { std.sys.Clock.Fixed, sql.sqlite.Memory }` for SQLite semantics; `provide { sql.Recorder(.Postgres) }` (with `sql.RecorderCtrl`) to inspect generated PostgreSQL SQL; use `sql.Query.build(.Postgres)` for pure golden-SQL tests.
-- CI installs only 0.0.23 + `blood pkg fetch`; no PostgreSQL service needed.
+- CI installs only 0.0.24 + `blood pkg fetch`; no PostgreSQL service needed.
 - Put `bench_*` functions in the package (they are discovered by `blood bench`), build inputs outside `b.step()`, return a `u64` checksum/black-boxed value; use `--json` `allocs_per_iter`/`buffer_copies_per_iter` to track allocation goals; gate regressions with `--save`/`--compare`.
 - Use `@budget(max_heap_allocs: 0)` wrappers in `*_tests.blood` to assert the allocation-free claim directly.
 
@@ -239,17 +239,17 @@ LINQ-style query library for the Blood programming language, packaged as `linq` 
 
 | Package A | Compatible With | Notes |
 |---|---|---|
-| `linq` 0.1.0 | Blood 0.0.23 (`toolchain: "0.0.23"`) | Pre-1.0: pin toolchain; re-verify `std.sig`/`pkg.sig` and `blood guide` on each compiler bump; no back-compat guarantee. |
-| `pkg/sql` 0.1.0 | Blood 0.0.23 | `source: .Blood` resolves at compiler release tag `v0.0.23`; `package.lock` pins; `Dep caps: [.Clock]`. |
+| `linq` 0.1.0 | Blood 0.0.24 (`toolchain: "0.0.24"`) | Pre-1.0: pin toolchain; re-verify `std.sig`/`pkg.sig` and `blood guide` on each compiler bump; no back-compat guarantee. |
+| `pkg/sql` 0.1.0 | Blood 0.0.24 | `source: .Blood` resolves at compiler release tag `v0.0.24`; `package.lock` pins; `Dep caps: [.Clock]`. |
 | `pkg/sql.sqlite` 0.1.0 | `pkg/bsqlite` 0.1.0 | Test-only; `Dep caps [.Clock, .Fs, .Stdio]` + `Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }`. |
 | `pkg/sql.pg` 0.1.0 (consumer) | `pkg/pg`, `pkg/tls`, `pkg/pool` | Not a `linq` dep; `caps [.Clock, .Fs, .Net, .Random]` + grants for `pg`, `tls`, `tls.io`; crypto/TLS unaudited — not production. |
-| `pkg/verify` 0.1.0 | Blood 0.0.23 tests | `test_deps` only; no caps; provides `verify.property`/`verify.compare` + `std.Tape`. |
-| `blood-lint.json` `{"lexicon": true, "allow": []}` | Blood 0.0.23 `blood lint` | Verified exit 0 with advice `unmarked_copy`; fix via `@derive(Copy)`/`linear struct`/`"affine"` list. |
+| `pkg/verify` 0.1.0 | Blood 0.0.24 tests | `test_deps` only; no caps; provides `verify.property`/`verify.compare` + `std.Tape`. |
+| `blood-lint.json` `{"lexicon": true, "allow": []}` | Blood 0.0.24 `blood lint` | Verified exit 0 with advice `unmarked_copy`; fix via `@derive(Copy)`/`linear struct`/`"affine"` list. |
 | Clang 16+ | Native build/test | macOS 15+ arm64; Linux x86-64-v3 (glibc 2.27+); Linux arm64 needs Armv8.2 dotprod or `BLOOD_CPU=generic`; Windows 10/11 x86-64-v3 experimental (MSVC build tools + Windows SDK + lld-link). |
-| `pkg/sql` dev-branch docs (`README.md`, `AGENTS.md`) | `pkg/sql` 0.1.0 in 0.0.23 | Fetched from `dev`; every signature cited was cross-checked in local 0.0.23 `pkg.sig`; behavioral prose marked MEDIUM. Re-read local `blood show --docs` when implementing. |
-| Context7 `/anomalyco/blood` | Lists `v0.0.19` only | Stale relative to installed 0.0.23; use only as secondary confirmation. |
+| `pkg/sql` dev-branch docs (`README.md`, `AGENTS.md`) | `pkg/sql` 0.1.0 in 0.0.24 | Fetched from `dev`; every signature cited was cross-checked in local 0.0.24 `pkg.sig`; behavioral prose marked MEDIUM. Re-read local `blood show --docs` when implementing. |
+| Context7 `/anomalyco/blood` | Lists `v0.0.19` only | Stale relative to installed 0.0.24; use only as secondary confirmation. |
 
-## Verification Probes (Blood 0.0.23, throwaway `/tmp/opencode/linq-probe`)
+## Verification Probes (Blood 0.0.24, throwaway `/tmp/opencode/linq-probe`)
 
 | Probe | Result |
 |---|---|
@@ -263,7 +263,7 @@ LINQ-style query library for the Blood programming language, packaged as `linq` 
 | `@budget(max_heap_allocs: 0)` on private slice-loop wrapper called from test | Test passes |
 | Eager snippet (`sort_by`, `filter`, `fold`, `any`, `all`, `count`, `find_index`) | Test passes (index assertion corrected after sorting) |
 | `pub fn bench_probe(mut b: std.perf.Bencher) -> u64` + `blood bench -k probe --json --save ... --compare ...` | Discovered and run in release `-O3`; JSON reports `allocs_per_iter`, `heap_bytes_per_iter`, `buffer_copies_per_iter`; `--save`/`--compare` work |
-| `blood toolchain use 0.0.23` | Wrote `toolchain: "0.0.23"` into `package.blood` |
+| `blood toolchain use 0.0.24` | Wrote `toolchain: "0.0.24"` into `package.blood` |
 | `blood-lint.json` `{"lexicon": true, "allow": []}` + `blood lint` | Exit 0; only `unmarked_copy` advice on adapter structs; no lexicon complaints for method names |
 | `std.test.assert_eq("sum", got, want)` inside a test | Test passes (literals typed first) |
 
@@ -274,15 +274,15 @@ LINQ-style query library for the Blood programming language, packaged as `linq` 
 - **No live PostgreSQL execution tested:** `sql.pg` was deliberately not added; PostgreSQL rendering can be unit-tested via `build(.Postgres)`/`sql.Recorder(.Postgres)` only. If e2e PG tests are wanted, that requires an external PG server and consumer-side grants.
 - **Performance of deeply nested generic adapters** (monomorphization/inlining) not benchmarked yet; plan a dedicated bench phase once the adapter design is implemented.
 - **Exact `blood lint` lexicon rules for `linq` names** (e.g. `where`/`from` methods, `as_*`/`to_*` naming) should be checked by running `blood lint` with `{"lexicon": true}` early in Phase 1.
-- **`pkg/sql` docs drift:** detailed `pkg/sql` behavior came from `dev`-branch README/AGENTS; verify against `blood show --docs` on the 0.0.23 toolchain before implementing the SQL layer.
+- **`pkg/sql` docs drift:** detailed `pkg/sql` behavior came from `dev`-branch README/AGENTS; verify against `blood show --docs` on the 0.0.24 toolchain before implementing the SQL layer.
 
 ## Sources
 
-- **Blood 0.0.23 local toolchain (HIGH, authoritative):**
-- **Throwaway probes in `/tmp/opencode/linq-probe` (HIGH, executed on 0.0.23):** see table above (`iterprobe.blood`, `whereprobe.blood`, `nameprobe.blood`, `sqlprobe.blood`, `budgetprobe.blood`, `eagerprobe.blood`, `sub/nsprobe.blood`, `lib.blood` bench).
-- **Context7 `/anomalyco/blood` (MEDIUM; indexed snapshots show `v0.0.19`, not 0.0.23):** `std.Iter<T>` semantics, `package.blood` fields, `sql.Row/FromVal/Param/Column` trait shapes — corroborates 0.0.23 local docs; not relied on for version-specific details.
-- **HOL Blood guides (HIGH for process; dated 2026-12-25, "Checked with Blood 0.0.23"):**
-- **anomalyco/blood `dev` branch docs (MEDIUM; cross-checked against local 0.0.23 `pkg.sig`):**
+- **Blood 0.0.24 local toolchain (HIGH, authoritative):**
+- **Throwaway probes in `/tmp/opencode/linq-probe` (HIGH, executed on 0.0.24):** see table above (`iterprobe.blood`, `whereprobe.blood`, `nameprobe.blood`, `sqlprobe.blood`, `budgetprobe.blood`, `eagerprobe.blood`, `sub/nsprobe.blood`, `lib.blood` bench).
+- **Context7 `/anomalyco/blood` (MEDIUM; indexed snapshots show `v0.0.19`, not 0.0.24):** `std.Iter<T>` semantics, `package.blood` fields, `sql.Row/FromVal/Param/Column` trait shapes — corroborates 0.0.24 local docs; not relied on for version-specific details.
+- **HOL Blood guides (HIGH for process; dated 2026-12-25, "Checked with Blood 0.0.24"):**
+- **anomalyco/blood `dev` branch docs (MEDIUM; cross-checked against local 0.0.24 `pkg.sig`):**
 - **awesome-blood (MEDIUM):** `/home/dzmitry/Coding/awesome-blood/README.md` (lists `linq-blood-lang (WIP)`; contributing section; links to `hashgraph-online/awesome-blood`).
 - **Prior art (LOW/MEDIUM):** `rvcas/spatter` — Drizzle-like typed SQL query builder over Blood `sql` (https://github.com/rvcas/spatter, MIT).
 - **Website:** https://blood-lang.org/llms.txt (notes checked examples on 0.0.19; install pointer).

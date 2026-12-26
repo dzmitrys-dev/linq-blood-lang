@@ -1,6 +1,6 @@
-# linq semantic contract (Blood 0.0.23)
+# linq semantic contract (Blood 0.0.24)
 
-This document freezes the observable semantics of the `linq` package for Blood 0.0.23.
+This document freezes the observable semantics of the `linq` package for Blood 0.0.24.
 It covers the complete Phase 2 eager surface (`Seq<T>`, the `from_*` source
 constructors, the ordered builder `Ordered<T>`, the pipeline operators, the terminals,
 the free generators and the borrowed-slice helpers), the Phase 3 Form L lazy
@@ -93,7 +93,7 @@ type and the operator's return row, never in `<...>`. The first failure propagat
 unifies with no failure row, so infallible callers need neither `?` nor a `fails` row.
 There are no try-suffixed aliases.
 
-**D-14 refinement for `to_map` / `to_lookup`.** Blood 0.0.23 rejects two `(move T)`
+**D-14 refinement for `to_map` / `to_lookup`.** Blood 0.0.24 rejects two `(move T)`
 selectors on the same element (`use_after_move`). The locked form is a borrowing key
 selector `T -> K` followed by a moving value selector `(move T) -> V`. The key
 selector evaluates first; the duplicate-key check for `to_map` happens before the
@@ -209,7 +209,7 @@ for any input (it never hangs or panics), and `zip` stops at the shorter side.
 - Keys compare with `std.Eq` before hashing. `Option` keys match `None == None` and
   `Some(k) == Some(k)` in memory; SQL `NULL` semantics differ (SQL `NULL` never equals
   `NULL`), so the in-memory `None == None` rule does not carry over to SQL (D-03).
-  `std.text.Char` is not hashable in Blood 0.0.23 (see the `from_str` note below).
+  `std.text.Char` is not hashable in Blood 0.0.24 (see the `from_str` note below).
 - `zip` pairs elements positionally until the shorter side ends; `concat` appends the
   second sequence in order; `append` / `prepend` add one element at the end / start;
   `select_many` flattens the returned `Vec<U>` in order; `default_if_empty(fallback)`
@@ -259,7 +259,7 @@ Zero signs do not split keys: `+0.0` and `-0.0` are equal (and hash-compatible).
 - `from_str` emits Unicode scalars (`std.text.Char`), not bytes and not lines.
   `str.len()` is a byte length, not a character count.
 - `std.text.Char` lacks generic `std.Eq` / `std.Hash` trait implementations in Blood
-  0.0.23, so Char-keyed maps (for example `to_map` keyed by `from_str` output) are not
+  0.0.24, so Char-keyed maps (for example `to_map` keyed by `from_str` output) are not
   supported in v1; convert chars explicitly (for example via `.to_u64()` or
   `std.text.from_scalar`) when a hashable key is needed.
 
@@ -472,7 +472,7 @@ two:
     and `distinct_by(key)` / `distinct_by_with(policy)` drain the source and build their
     buffers at call time, returning `Lazy<VecIter<...>, ...>` cursors over the buffered
     result. This is required because a generic key callback `fn(T) -> K` cannot be
-    stored in a field called inside `impl std.Iter::next` in Blood 0.0.23 (`view_escapes`).
+    stored in a field called inside `impl std.Iter::next` in Blood 0.0.24 (`view_escapes`).
   - Bounds: `order_by*` requires `T: std.Storable` and `K: std.Ord`; `group_by*`
     requires `T: std.Storable` and `K: std.Eq + std.Hash + std.Storable`; `distinct_by*`
     requires `T: std.Storable` and `K: std.Eq + std.Hash`. Ordering is stable ascending
@@ -584,14 +584,14 @@ let out = linq.iter.from(0..10)
 Std iterator sources (`std.Range`, `std.InclusiveRange`, a custom `I: std.Iter<T>` and
 nested `Lazy` values) pass straight through `linq.iter.from`.
 
-**Blood 0.0.23 limitation (`Chars`/`CharIndices` view holders).** `std.text.Chars` and
+**Blood 0.0.24 limitation (`Chars`/`CharIndices` view holders).** `std.text.Chars` and
 `std.text.CharIndices` hold a `view str` borrow, so a direct
 `linq.iter.from(s.chars())` or `linq.iter.from(s.char_indices())` is type-correct only
 for a concrete `for` loop or `Vec.extend`; generic terminals (`to_vec`, `count`, …)
 over the resulting `Lazy<Chars, Char>` fail with `cannot_mutate_immutable_borrow`. Use
 `from_str`, `from_chars` or `from_char_indices` for generic pipelines — those
 converters own the copied scalars. `std.text.Char` also lacks `std.Eq`/`std.Hash` in
-0.0.23, so Char-keyed maps remain unsupported (convert via `std.text.from_scalar` or
+0.0.24, so Char-keyed maps remain unsupported (convert via `std.text.from_scalar` or
 `.to_u64()` first).
 
 ### Terminal contract parity (D-05)

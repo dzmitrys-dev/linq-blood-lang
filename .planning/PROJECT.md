@@ -15,7 +15,7 @@ Give Blood developers one idiomatic, typed LINQ interface for data — from in-m
 - ✓ Method-chain query DSL (`from(...).where(...).select(...)`) без изменения синтаксиса Blood — Phase 4 (Form Q: Query/OrderedQuery, полные clauses, continuations, parity с eager)
 - ✓ Ленивые адаптеры поверх `std.Iter<T>` и собственных источников/адаптеров — Phase 3 (Form L: streaming/buffering адаптеры, policy traits, converters, Result core, @budget zero-alloc)
 - ✓ Eager/fluent-конвейер над `Vec<T>`, `[T]`, `Map<K,V>`, `Set<T>`, `Option<T>`, `str`, `Range` — Phase 2 (полный Form E: ordering/grouping/joins/set ops/aggregates/Num/fallible callbacks/slice helpers)
-- ✓ Публичный пакет `linq` (namespace `linq`, лицензия MIT) для Blood 0.0.23 — Phase 1 (scaffold + package manifest/lock; полный API — Phase 6)
+- ✓ Публичный пакет `linq` (namespace `linq`, лицензия MIT) для Blood 0.0.24 — Phase 1 (scaffold + package manifest/lock; полный API — Phase 6)
 - ✓ Порт операторов System.Linq с именами в стиле Blood `snake_case` и таблицей соответствия C#-именам — Phase 1 (замороженный словарь и каркас C# mapping; полная таблица — Phase 7)
 
 ### Active
@@ -37,19 +37,19 @@ Give Blood developers one idiomatic, typed LINQ interface for data — from in-m
 
 ## Context
 
-- Blood — ранний pre-alpha (установлен toolchain v0.0.23), обратной совместимости до 1.0 нет; API языка может меняться.
+- Blood — ранний pre-alpha (установлен toolchain v0.0.24), обратной совместимости до 1.0 нет; API языка может меняться.
 - Ограничения языка, влияющие на дизайн:
   - нет trait objects (`dyn`) — вместо них `enum`, `<T: Trait>` или `service`/`layer`;
   - замыкания нельзя хранить с захватом окружения — в поле допустим только `fn(..)` без захвата, `needs` и `fails`; захватывающее замыкание передаётся только inline в вызов;
   - нет генераторов/`yield` и макросов;
   - `trait std.Iter<T>` (`fn next(mut s: Self) -> Option<T>`) уже есть в std и реализован для `Range`, `InclusiveRange`, `Chars`, `CharIndices`; есть `std.iter.filter_map_fold`.
 - Экосистема: проект уже упомянут в `awesome-blood` как WIP «LINQ-style query library for Blood»; в Blood есть `pkg/sql` (`sql.sqlite` на `bsqlite`, `sql.pg` на `pg`).
-- Документация Blood доступна через `blood guide ...` и локальный skill `~/.blood/toolchains/v0.0.23/share/skill/`.
+- Документация Blood доступна через `blood guide ...` и локальный skill `~/.blood/toolchains/v0.0.24/share/skill/`.
 - Репозиторий пуст (только `.gitignore` с Blood-артефактами и `/.blood*`).
 
 ## Constraints
 
-- **Tech stack**: Blood 0.0.23 (текущий установленный toolchain), без форка/патча компилятора и языка.
+- **Tech stack**: Blood 0.0.24 (текущий установленный toolchain), без форка/патча компилятора и языка.
 - **Package**: `package.blood` с именем `linq`, namespace `linq`; лицензия MIT.
 - **Naming**: Blood `snake_case` для операций (`where`, `select`, `order_by`, `group_by`, `aggregate`, …); соответствие C# System.Linq именам — в документации.
 - **SQL**: только `pkg/sql` (`sql.sqlite`, `sql.pg`); типизированный builder, без трансляции лямбд. `sql.pg` — поддерживаемый backend (исполнение через `sql.Db`) и test-only зависимость (golden SQL для PostgreSQL + live PG интеграция, когда сервер/CI доступен); runtime-зависимость пакета — только `pkg/sql`.

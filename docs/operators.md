@@ -1,9 +1,9 @@
-# linq operator vocabulary and C# mapping (Blood 0.0.23)
+# linq operator vocabulary and C# mapping (Blood 0.0.24)
 
 This document freezes the Phase 2 eager Form E operator vocabulary (`Seq<T>`), the
 Phase 3 Form L lazy `linq.iter` vocabulary and the Phase 4 Form Q method-chain query
 DSL `linq.query` vocabulary, plus the C# System.Linq mapping table, for the `linq`
-package on Blood 0.0.23. The lazy and query-DSL surfaces are part of the shipped
+package on Blood 0.0.24. The lazy and query-DSL surfaces are part of the shipped
 surface while SQL (`linq.sql`) remains a later roadmap phase.
 Semantic details — ownership, empty sequences, ties/ordering/NaN, errors, numeric
 policy, untrusted keys, borrowed-slice helpers, the lazy one-shot/buffering rules and
@@ -142,7 +142,7 @@ returns a new `Lazy`; pipelines are one-shot cursors (see
 | `from_chars` | none | owns a concrete copy of `std.text.Chars`; scalar order |
 | `from_char_indices` | none | owns copied `(u64, std.text.Char)` `(byte_offset, char)` pairs |
 
-`Chars`/`CharIndices` hold `view str` in Blood 0.0.23: a direct
+`Chars`/`CharIndices` hold `view str` in Blood 0.0.24: a direct
 `linq.iter.from(s.chars())` is concrete `for`/`Vec.extend` only, and generic terminals
 need `from_str`/`from_chars`/`from_char_indices` (see [docs/contract.md](contract.md)).
 
@@ -419,7 +419,7 @@ follow in [Form L mapping](#form-l-mapping) and the Form Q query-DSL rows follow
 form and reviews it in full. The `Notes` column records differences from System.Linq;
 semantics are frozen in [docs/contract.md](contract.md).
 
-| C# System.Linq | linq (Blood 0.0.23) | Notes |
+| C# System.Linq | linq (Blood 0.0.24) | Notes |
 |---|---|---|
 | `Where` | `where` | predicate `T -> bool` (read-borrow); order preserved; accepts fallible callbacks (`fails E`, propagate via `?`) |
 | `Select` | `select` | `(move T) -> U` (consumes); zero-clone; accepts fallible callbacks (`fails E`, propagate via `?`) |

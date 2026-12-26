@@ -35,12 +35,12 @@ Form S build path: typed table/column model and complete SELECT query constructi
 
 - `.planning/REQUIREMENTS.md` — Phase 5 requirements SQL-01, SQL-02, SQL-03, SQL-04, SQL-05, SQL-10, SQL-13; SQL-15 notes for interop
 - `.planning/ROADMAP.md` — Phase 5 goal/success criteria
-- `.planning/STATE.md` — Phase 5/6 blockers: verify local Blood 0.0.23 `pkg/sql` signatures, `DialectCaps`, `sql.pg` grants/caps ceiling, `sql.Recorder`, `sql.Update` etc.
+- `.planning/STATE.md` — Phase 5/6 blockers: verify local Blood 0.0.24 `pkg/sql` signatures, `DialectCaps`, `sql.pg` grants/caps ceiling, `sql.Recorder`, `sql.Update` etc.
 - `.planning/PROJECT.md`, `AGENTS.md`
 - `.planning/research/STACK.md`, `ARCHITECTURE.md` (SQL patterns), `PITFALLS.md` (SQL pitfalls 7–11), `FEATURES.md` (Form S)
 - `.planning/phases/01-*` .. `04-*` CONTEXT/RESEARCH — locked decisions and verified patterns
 - `docs/contract.md`, `docs/operators.md`, `README.md`, `package.blood`, `package.lock`, `src/*.blood`
-- Local Blood 0.0.23 `pkg.sig` / `~/.cache/blood/v1/pkgs/.../pkg/sql` sources and `blood show --docs` — authoritative for Phase 5 signatures
+- Local Blood 0.0.24 `pkg.sig` / `~/.cache/blood/v1/pkgs/.../pkg/sql` sources and `blood show --docs` — authoritative for Phase 5 signatures
 </canonical_refs>
 
 <code_context>

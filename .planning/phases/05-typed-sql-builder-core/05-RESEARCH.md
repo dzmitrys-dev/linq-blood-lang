@@ -1,3 +1,6 @@
+
+> **Toolchain update (2026-12-26):** Project migrated from Blood 0.0.23 to **Blood 0.0.24** (`package.blood` toolchain 0.0.24, `package.lock` deps bumped to v0.0.24 tag, `blood rewrite --to 0.0.24 --from 0.0.23` applied). The Phase 5 probe was re-run on 0.0.24 (`blood pkg update` + rewrite + `blood check`/`blood test`): 161/161 tests pass, `pkg/sql` 0.1.0 API signatures are unchanged. Note new 0.0.24 lint rule `needless_clone` may flag literal `.clone()` in tests.
+
 # Phase 5: Typed SQL Builder Core - Research
 
 **Researched:** 2026-12-26

@@ -1,6 +1,6 @@
 # linq
 
-LINQ-style query library for Blood 0.0.23: one idiomatic, typed interface for data,
+LINQ-style query library for Blood 0.0.24: one idiomatic, typed interface for data,
 with a feature-complete eager `Seq<T>` pipeline over native Blood collections, a lazy
 `std.Iter` core, a method-chain query DSL, and a later-phase typed SQL builder.
 
@@ -26,7 +26,7 @@ with a feature-complete eager `Seq<T>` pipeline over native Blood collections, a
 
 ## Install
 
-The package targets Blood 0.0.23 (`toolchain: "0.0.23"`). Add it to a Blood package and
+The package targets Blood 0.0.24 (`toolchain: "0.0.24"`). Add it to a Blood package and
 grant the one capability it needs:
 
 ```text
