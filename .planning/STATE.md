@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: Typed SQL Builder Core
 status: executing
-stopped_at: Completed 05-01-PLAN.md
-last_updated: "2026-12-26T21:35:35.098Z"
+stopped_at: Completed 05-02-PLAN.md
+last_updated: "2026-12-26T21:43:10.555Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 04 complete, transitioned to Phase 5
-state_head: c2d646c604db2e256f0aec347ec306a0d1972023
+state_head: 39be3a35e84a3bdedbebf186d9547dd62ecf67e6
 progress:
   total_phases: 7
   completed_phases: 4
   total_plans: 26
-  completed_plans: 21
+  completed_plans: 22
   percent: 57
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 05 (Typed SQL Builder Core) — READY TO EXECUTE
-Plan: 2 of 6
+Plan: 3 of 6
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 04 complete, transitioned to Phase 5
 Progress: [██████░░░░] 57%
@@ -79,6 +79,7 @@ Progress: [██████░░░░] 57%
 | Phase 04 P02 | 4 min (246 s) | 2 tasks | 3 files |
 | Phase 04 P03 | 3 min (198 s) | 2 tasks | 3 files |
 | Phase 05 P01 | 5 min (317 s) | 2 tasks | 4 files |
+| Phase 05 P02 | 4 min (274 s) | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -208,6 +209,12 @@ Recent decisions affecting current work:
 - [Phase 05]: TDD RED evidence recorded semantically for both 05-01 tasks: Blood 0.0.24 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02 and 03-01..03-05 precedent
 - [Phase 05]: Tracer feedback gate (auto mode active: workflow.auto_advance true) re-ran the Task 1 verify green and logged tracer verified end-to-end before expanding to Task 2
 - [Phase 05]: Shared requirement IDs SQL-01, SQL-02, SQL-03, SQL-10 (also declared by sibling plans 05-03/05-06) stayed blocked by the ready-ids gate; none marked complete here
+- [Phase 05]: Scalar arithmetic add/sub/mul/div share private bin_expr wrapping every operation in parentheses so nested expressions render ((... ) * ?) without relying on precedence (D-07, SQL-13)
+- [Phase 05]: lower/upper accept T: TextKind + ColumnRef<T> (str and Option<str>) and render fixed LOWER/UPPER tokens around the column/expression; coalesce takes two Operand<T>; aggregates count_all/count/sum/avg/min/max return Expr<u64>/Expr<T>/Expr<f64> and accept columns or Expr<T> operands (D-06, SQL-05, SQL-13)
+- [Phase 05]: Expr.build/to_sql read-borrow e and delegate to sql.Query.build(dialect)? so one expression renders .Sqlite then .Postgres; Expr.to_query consumes move e (D-07, D-10)
+- [Phase 05]: CASE builders SimpleCase/SimpleCaseR/SearchedCase store sql.Query branches built via arg_query so all WHEN/THEN/ELSE operands become bound parameters or pushed column/expr SQL; .else_ returns Expr<U>/Expr<T>, .end() returns Expr<Option<U>>/Expr<Option<T>> with no ELSE (D-07, SQL-13)
+- [Phase 05]: TDD RED evidence recorded semantically for both 05-02 tasks: Blood 0.0.24 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02/03/04 and 05-01 precedent
+- [Phase 05]: Shared requirement IDs SQL-05, SQL-10, SQL-13 (also declared by sibling Phase 5 plans) stayed blocked by the ready-ids gate; none marked complete here
 
 ### Pending Todos
 
@@ -228,6 +235,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T21:35:34.937Z
-Stopped at: Completed 05-01-PLAN.md
+Last session: 2026-12-26T21:43:10.391Z
+Stopped at: Completed 05-02-PLAN.md
 Resume file: None
