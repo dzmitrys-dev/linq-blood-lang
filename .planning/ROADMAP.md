@@ -81,10 +81,10 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Buffering adapters `chunk`, `distinct`, `distinct_by`, `order_by`, `group_by`, and `reverse` are implemented and explicitly documented as buffering/allocating.
   4. Terminals (`fold`/`aggregate`, `count`, `each`, `to_vec`, `to_map`, `to_set`, `any`, `all`, `find`, `find_map`, `position`, `min`/`max`/`min_by`/`max_by`, `sum`, `average`, `first*`/`last*`, `element_at`) work with inline closures (including capturing) while stored callbacks use capture-free `fn` pointers or `Pred`/`MapFn`/`FilterMapper` policy structs documented with examples.
   5. One-shot single-pass semantics are documented and tested, and `Result`-item core adapters/terminals including `collect_result` work.
-**Plans**: 2/6 plans executed
+**Plans**: 3/6 plans executed
 - [x] 03-01-PLAN.md
 - [x] 03-02-PLAN.md
-- [ ] 03-03-PLAN.md
+- [x] 03-03-PLAN.md
 - [ ] 03-04-PLAN.md
 - [ ] 03-05-PLAN.md
 - [ ] 03-06-PLAN.md
@@ -155,7 +155,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 |-------|----------------|--------|-----------|
 | 1. Foundation, Semantics Contract & Eager Core | 5/5 | Complete    | 2026-12-26 |
 | 2. Eager Operator Breadth & Native Sources | 6/6 | Complete    | 2026-12-26 |
-| 3. Lazy `std.Iter` Core | 2/6 | In Progress | - |
+| 3. Lazy `std.Iter` Core | 3/6 | In Progress | - |
 | 4. Method-Chain Query DSL | 0/TBD | Not started | - |
 | 5. Typed SQL Builder Core | 0/TBD | Not started | - |
 | 6. SQL Writes, Execution & Transactions | 0/TBD | Not started | - |

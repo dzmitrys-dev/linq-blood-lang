@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Lazy `std.Iter` Core
 status: executing
-stopped_at: Completed 03-02-PLAN.md
-last_updated: "2026-12-26T18:17:16.691Z"
+stopped_at: Completed 03-03-PLAN.md
+last_updated: "2026-12-26T18:22:27.783Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 02 complete, transitioned to Phase 3
-state_head: 56450d5be3f13f2a3492b2a96f3bd0428157f5d2
+state_head: ba51498dc94b50eb296662bff0cd831f0e8e06af
 progress:
   total_phases: 7
   completed_phases: 2
   total_plans: 17
-  completed_plans: 13
+  completed_plans: 14
   percent: 29
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 03 (Lazy `std.Iter` Core) — READY TO EXECUTE
-Plan: 3 of 6
+Plan: 4 of 6
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 02 complete, transitioned to Phase 3
 Progress: [███░░░░░░░] 29%
@@ -69,6 +69,7 @@ Progress: [███░░░░░░░] 29%
 | Phase 02 P06 | 3 min (185 s) | 2 tasks | 3 files |
 | Phase 03 P01 | 3 min (173 s) | 3 tasks | 5 files |
 | Phase 03 P02 | 2 min (125 s) | 2 tasks | 5 files |
+| Phase 03 P03 | 2 min (123 s) | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -145,6 +146,13 @@ Recent decisions affecting current work:
 - [Phase 03]: TDD RED evidence recorded semantically for 03-02 Task 1: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02 and 03-01 precedent
 - [Phase 03]: Shared requirement LAZY-04 (also declared by 03-06) stayed blocked by ready-ids gate; none marked complete yet, settling on 03-06
 - [Phase 03]: Phase 3 plan 03-02 gate green: blood check ok, blood test and blood test --release 85 passed failed=0, blood lint 0 findings, blood pkg lock --offline 9 verified dependencies, package.blood/package.lock/blood-lint.json unchanged, no fn main
+- [Phase 03]: linq.iter.VecIter<T> (T: std.Storable) stores reversed Vec and yields original order via try_pop(); from_vec moves without clones and reverses in place, from_slice clones under T: Clone + Storable while the source slice stays readable (D-06, LAZY-08, T-03-11, T-03-12)
+- [Phase 03]: linq.iter.OptionIter<T> (T: std.Storable) holds Option<T> plus a done flag and yields 0/1 via std.Option.take(mut s.o); from_option moves the payload with no clone (D-06)
+- [Phase 03]: from_map consumes Map via into_entries() in insertion order with K,V: std.Storable and no Eq/Hash bounds; from_set consumes Set and clones items via Set.items() in Set order (D-06, LAZY-08)
+- [Phase 03]: from_str owns copied std.text.Char scalars via concrete s.chars(); from_chars/from_char_indices own concrete copies of Chars/CharIndices; direct linq.iter.from(chars) stays concrete for/Vec.extend only (cannot_mutate_immutable_borrow documented; Chars/CharIndices never cross generic terminals) (D-06, T-03-10, T-03-11)
+- [Phase 03]: TDD RED evidence recorded semantically for both 03-03 tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02 and 03-01/03-02 precedent
+- [Phase 03]: Shared requirement LAZY-08 (also declared by 03-06) stayed blocked by ready-ids gate; none marked complete yet, settling on 03-06
+- [Phase 03]: Phase 3 plan 03-03 gate green: blood check ok, blood test and blood test --release 87 passed failed=0, blood lint 0 findings, blood pkg lock --offline 9 verified dependencies, package.blood/package.lock/blood-lint.json unchanged, no main()
 
 ### Pending Todos
 
@@ -165,6 +173,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T18:17:16.600Z
-Stopped at: Completed 03-02-PLAN.md
+Last session: 2026-12-26T18:22:27.681Z
+Stopped at: Completed 03-03-PLAN.md
 Resume file: None
