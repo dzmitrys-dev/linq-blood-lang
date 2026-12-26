@@ -70,7 +70,6 @@
     "source_grounding_authority": "grep"
   },
   "response_language": "Russian",
-  "quick_branch_template": null,
   "intel": {
     "enabled": true
   },
