@@ -94,6 +94,16 @@ priv fn note_err<T>(move q: SelectQ<T>, e: sql.Error) -> SelectQ<T> {
     out
 }
 
+priv fn reject_if_compound<T>(move q: SelectQ<T>) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    if out.first_arm is Option.Some { .. } {
+        if out.err is Option.None {
+            out.err = Option.Some { value: sql.Error.Usage }
+        }
+    }
+    out
+}
+
 /// Start a typed SELECT from a trusted `sql.Query` source (C# `FromQuery`-style derived source
 /// adaptation): renders `FROM <source>` with the default `*` projection, and any caller `select`
 /// replaces `*`. The source must be trusted builder output (`T.table()`, `sql.ident(...)`,
@@ -143,7 +153,10 @@ pub fn cte<U>(name: str, sub: SelectQ<U>) -> Cte {
 /// Project a typed column or expression (C# `Select`); the first explicit call replaces the
 /// default `T.cols()` projection and later calls append to it.
 pub fn SelectQ.select<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> SelectQ<T> {
-    let out: SelectQ<T> = move q
+    let out: SelectQ<T> = reject_if_compound(move q)
+    if out.first_arm is Option.Some { .. } {
+        return out
+    }
     out.projs.push(column_query(col))
     out
 }
@@ -153,7 +166,10 @@ pub fn SelectQ.select<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> Sele
 /// calls append. The alias passes through `push_ident`, so pkg/sql validates it and quotes it at
 /// build with invalid aliases surfacing a deferred `sql.Error.Usage`.
 pub fn SelectQ.select_as<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C, alias: str) -> SelectQ<T> {
-    let out: SelectQ<T> = move q
+    let out: SelectQ<T> = reject_if_compound(move q)
+    if out.first_arm is Option.Some { .. } {
+        return out
+    }
     let eb = sql.begin(4u64, 16u64)
     col.write_column(mut eb)
     eb.lit(" AS ")
@@ -167,7 +183,10 @@ pub fn SelectQ.select_as<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C, alia
 /// calls append. Callers pass trusted SQL such as `T.cols_as(alias)` or validated `sql.ident`
 /// because the query text is spliced verbatim into the SELECT list.
 pub fn SelectQ.select_query<T>(move q: SelectQ<T>, move proj: sql.Query) -> SelectQ<T> {
-    let out: SelectQ<T> = move q
+    let out: SelectQ<T> = reject_if_compound(move q)
+    if out.first_arm is Option.Some { .. } {
+        return out
+    }
     out.projs.push(proj)
     out
 }
@@ -175,7 +194,10 @@ pub fn SelectQ.select_query<T>(move q: SelectQ<T>, move proj: sql.Query) -> Sele
 /// Emit `SELECT DISTINCT` for the query's projections (C# `Distinct`); the flag persists across
 /// later clause calls until cleared by `count()`.
 pub fn SelectQ.distinct<T>(move q: SelectQ<T>) -> SelectQ<T> {
-    let out: SelectQ<T> = move q
+    let out: SelectQ<T> = reject_if_compound(move q)
+    if out.first_arm is Option.Some { .. } {
+        return out
+    }
     out.distinct_flag = true
     out
 }
@@ -183,7 +205,10 @@ pub fn SelectQ.distinct<T>(move q: SelectQ<T>) -> SelectQ<T> {
 /// Add a WHERE predicate (C# `Where`); an empty query is ignored while an errored query is kept
 /// so its deferred `sql.Error` surfaces at `build`/`to_sql`.
 pub fn SelectQ.where<T>(move q: SelectQ<T>, move pred: sql.Query) -> SelectQ<T> {
-    let out: SelectQ<T> = move q
+    let out: SelectQ<T> = reject_if_compound(move q)
+    if out.first_arm is Option.Some { .. } {
+        return out
+    }
     if !pred.is_empty() {
         out.wheres.push(pred)
     }
@@ -194,7 +219,10 @@ pub fn SelectQ.where<T>(move q: SelectQ<T>, move pred: sql.Query) -> SelectQ<T> 
 /// true a non-empty predicate is appended; when false an ok predicate is omitted, while an
 /// errored predicate is preserved so its deferred `sql.Error` is never silently dropped.
 pub fn SelectQ.where_if<T>(move q: SelectQ<T>, cond: bool, move pred: sql.Query) -> SelectQ<T> {
-    let out: SelectQ<T> = move q
+    let out: SelectQ<T> = reject_if_compound(move q)
+    if out.first_arm is Option.Some { .. } {
+        return out
+    }
     if cond {
         if !pred.is_empty() {
             out.wheres.push(pred)
@@ -232,7 +260,10 @@ priv fn join_query(keyword: str, table: sql.Query, alias: str, on: sql.Query) ->
 /// `sql.Query` (use `col_as` alias-qualified columns) whose operands bind as parameters. Joins
 /// render in call order; an empty or errored ON records deferred `sql.Error.Usage`.
 pub fn SelectQ.join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on: sql.Query) -> SelectQ<T> {
-    let out: SelectQ<T> = move q
+    let out: SelectQ<T> = reject_if_compound(move q)
+    if out.first_arm is Option.Some { .. } {
+        return out
+    }
     out.joins.push(join_query("INNER JOIN ", table, alias, on))
     out
 }
@@ -243,7 +274,10 @@ pub fn SelectQ.join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on: sql
 /// typed `sql.Query` (use `col_as` alias-qualified columns) whose operands bind as parameters.
 /// Joins render in call order; an empty or errored ON records deferred `sql.Error.Usage`.
 pub fn SelectQ.left_join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on: sql.Query) -> SelectQ<T> {
-    let out: SelectQ<T> = move q
+    let out: SelectQ<T> = reject_if_compound(move q)
+    if out.first_arm is Option.Some { .. } {
+        return out
+    }
     out.joins.push(join_query("LEFT JOIN ", table, alias, on))
     out
 }
@@ -289,7 +323,10 @@ pub fn in_subquery<T, C: ColumnRef<T>, U>(col: C, sub: SelectQ<U>) -> sql.Query 
 /// renders through `ColumnRef` (typed `sql.Col<T>`, alias-qualified `col_as`, or expression), with
 /// no raw identifier text; invalid nested references surface deferred `sql.Error.Usage`.
 pub fn SelectQ.group_by<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> SelectQ<T> {
-    let out: SelectQ<T> = move q
+    let out: SelectQ<T> = reject_if_compound(move q)
+    if out.first_arm is Option.Some { .. } {
+        return out
+    }
     out.groups.push(column_query(col))
     out
 }
@@ -299,7 +336,10 @@ pub fn SelectQ.group_by<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> Se
 /// empty ok predicate is ignored, while an errored predicate is preserved so its deferred
 /// `sql.Error` surfaces at `build`/`to_sql`. Operand values bind as parameters.
 pub fn SelectQ.having<T>(move q: SelectQ<T>, move pred: sql.Query) -> SelectQ<T> {
-    let out: SelectQ<T> = move q
+    let out: SelectQ<T> = reject_if_compound(move q)
+    if out.first_arm is Option.Some { .. } {
+        return out
+    }
     if !pred.is_empty() {
         out.havings.push(pred)
     }
@@ -434,6 +474,136 @@ priv fn render_body<T>(q: SelectQ<T>) -> sql.Query {
     b.finish()
 }
 
+priv fn set_op_sql(op: SetOp) -> str {
+    match op {
+        .Union => " UNION ",
+        .UnionAll => " UNION ALL ",
+        .Intersect => " INTERSECT ",
+        .IntersectAll => " INTERSECT ALL ",
+        .Except => " EXCEPT ",
+        .ExceptAll => " EXCEPT ALL "
+    }
+}
+
+priv fn has_tail<T>(q: SelectQ<T>) -> bool {
+    if q.orders.len() > 0u64 {
+        return true
+    }
+    if q.limit_n is Option.Some { .. } {
+        return true
+    }
+    if q.offset_n is Option.Some { .. } {
+        return true
+    }
+    false
+}
+
+priv fn add_set_op<T>(move q: SelectQ<T>, other: SelectQ<T>, op: SetOp) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    if out.err is Option.Some { .. } {
+        return out
+    }
+    match other.err {
+        Option.Some { value } => {
+            out.err = Option.Some { value }
+            return out
+        },
+        Option.None => ()
+    }
+    if other.first_arm is Option.Some { .. } {
+        out.err = Option.Some { value: sql.Error.Usage }
+        return out
+    }
+    if other.ctes.len() > 0u64 || has_tail(other) || has_tail(out) {
+        out.err = Option.Some { value: sql.Error.Usage }
+        return out
+    }
+    let arm2: sql.Query = render_body(other)
+    if out.first_arm is Option.None {
+        let arm1: sql.Query = render_body(out)
+        out.first_arm = Option.Some { value: arm1 }
+    }
+    out.rest.push((op, arm2))
+    out
+}
+
+/// Combine this SELECT with `other` using `UNION` (C# `Concat`/`Union` set-operation analogue).
+/// Both arms render as complete SELECT bodies joined by ` UNION ` (parameters rebase through
+/// `push_query`); outer `order_by`/`limit`/`offset`/`first`, `with` and `with_prepare` apply to
+/// the whole compound. A tail on either single-select arm, a CTE/compound/errored `other`, or a
+/// prior error records deferred `sql.Error.Usage` instead of emitting invalid SQL; body mutators
+/// after a set operation also record `sql.Error.Usage`.
+pub fn SelectQ.union<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T> {
+    add_set_op(move q, other, .Union)
+}
+
+/// Combine this SELECT with `other` using `UNION ALL` (duplicates preserved); same compound
+/// rules and deferred `sql.Error.Usage` guards as `union`. Supported by both SQLite and
+/// PostgreSQL.
+pub fn SelectQ.union_all<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T> {
+    add_set_op(move q, other, .UnionAll)
+}
+
+/// Combine this SELECT with `other` using `INTERSECT`; same compound rules and deferred
+/// `sql.Error.Usage` guards as `union`.
+pub fn SelectQ.intersect<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T> {
+    add_set_op(move q, other, .Intersect)
+}
+
+/// Combine this SELECT with `other` using `INTERSECT ALL`; same compound rules and deferred
+/// `sql.Error.Usage` guards as `union`. SQLite has no `INTERSECT ALL`, so `build(.Sqlite)` fails
+/// with `sql.Error.Usage` and `to_query_for(.Sqlite)` returns an errored `sql.Query` (the
+/// explicit dialect gate documented because `sql.DialectCaps` has no set-op ALL flag);
+/// PostgreSQL renders it.
+pub fn SelectQ.intersect_all<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T> {
+    add_set_op(move q, other, .IntersectAll)
+}
+
+/// Combine this SELECT with `other` using `EXCEPT`; same compound rules and deferred
+/// `sql.Error.Usage` guards as `union`.
+pub fn SelectQ.except<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T> {
+    add_set_op(move q, other, .Except)
+}
+
+/// Combine this SELECT with `other` using `EXCEPT ALL`; same compound rules and deferred
+/// `sql.Error.Usage` guards as `union`. SQLite has no `EXCEPT ALL`, so `build(.Sqlite)` fails
+/// with `sql.Error.Usage` and `to_query_for(.Sqlite)` returns an errored `sql.Query` (explicit
+/// dialect gate); PostgreSQL renders it.
+pub fn SelectQ.except_all<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T> {
+    add_set_op(move q, other, .ExceptAll)
+}
+
+/// Dialect capability gate for a query: propagates a deferred builder error or rejects
+/// `INTERSECT ALL`/`EXCEPT ALL` on SQLite with `sql.Error.Usage`. This explicit `Dialect.Sqlite`
+/// match is the one documented exception to capability-flag gating because `sql.DialectCaps` has
+/// no set-operation `ALL` flag.
+priv fn gate_error<T>(q: SelectQ<T>, dialect: sql.Dialect) -> Option<sql.Error> {
+    match q.err {
+        Option.Some { value } => { return Option.Some { value } },
+        Option.None => ()
+    }
+    match dialect {
+        .Sqlite => {
+            for i in 0u64..q.rest.len() {
+                let op: SetOp = q.rest[i].0
+                match op {
+                    .IntersectAll => { return Option.Some { value: sql.Error.Usage } },
+                    .ExceptAll => { return Option.Some { value: sql.Error.Usage } },
+                    _ => ()
+                }
+            }
+        },
+        _ => ()
+    }
+    Option<sql.Error>.None
+}
+
+priv fn error_query(e: sql.Error, mode: sql.PrepareMode) -> sql.Query {
+    let b = sql.begin(0u64, 0u64)
+    b.record_error(e)
+    b.finish().with_prepare(mode)
+}
+
 priv fn push_limit_offset(
     mut b: sql.QueryBuilder,
     limit: Option<u64>,
@@ -501,8 +671,19 @@ priv fn render_full<T>(q: SelectQ<T>, dialect: Option<sql.Dialect>) -> sql.Query
         }
         b.lit(" ")
     }
-    let body: sql.Query = render_body(q)
-    b.push_query(body)
+    match q.first_arm {
+        Option.Some { value } => {
+            b.push_query(value)
+            for i in 0u64..q.rest.len() {
+                b.lit(set_op_sql(q.rest[i].0))
+                b.push_query(q.rest[i].1)
+            }
+        },
+        Option.None => {
+            let body: sql.Query = render_body(q)
+            b.push_query(body)
+        }
+    }
     if q.orders.len() > 0u64 {
         let oq: sql.Query = sql.order_by(q.orders)
         if !oq.is_empty() {
@@ -516,16 +697,30 @@ priv fn render_full<T>(q: SelectQ<T>, dialect: Option<sql.Dialect>) -> sql.Query
 
 /// Render the SELECT builder into a dialect-neutral `sql.Query` (C# `ToQuery` analogue);
 /// read-borrows `q`. Offset-only queries use the portable `LIMIT ? OFFSET ?` sentinel form; no
-/// bind-limit gate runs here.
+/// dialect gates or bind-limit check runs here (documented preview/composition form). Phase 6
+/// execution must use `to_query_for(Db.dialect())` or `build` so dialect gates and bind limits
+/// apply.
 pub fn SelectQ.to_query<T>(q: SelectQ<T>) -> sql.Query {
     render_full(q, Option<sql.Dialect>.None)
 }
 
 /// Render the SELECT builder as a dialect-native `sql.Query` for `dialect` (offset-only uses
 /// SQLite `LIMIT -1 OFFSET ?` / PostgreSQL bare `OFFSET $n`) carrying `with_prepare` mode;
-/// read-borrows `q`. Dialect gates and bind-limit enforcement run in `build`.
+/// read-borrows `q`. Applies the same dialect gates and bind-limit check as `build`: a gate
+/// failure or `param_count()` above `dialect.caps().max_bind_params` returns an errored
+/// `sql.Query` (preserving `PrepareMode`) so Phase 6 execution cannot bypass the limits.
 pub fn SelectQ.to_query_for<T>(q: SelectQ<T>, dialect: sql.Dialect) -> sql.Query {
-    render_full(q, Option<sql.Dialect>.Some { value: dialect })
+    match gate_error(q, dialect) {
+        Option.Some { value } => {
+            return error_query(value, q.prepare_mode)
+        },
+        Option.None => ()
+    }
+    let rendered: sql.Query = render_full(q, Option<sql.Dialect>.Some { value: dialect })
+    if rendered.param_count() > dialect.caps().max_bind_params {
+        return error_query(sql.Error.Usage, q.prepare_mode)
+    }
+    rendered
 }
 
 /// Attach a prepared-statement strategy to the rendered query (C# command-preparation analogue;
@@ -539,9 +734,15 @@ pub fn SelectQ.with_prepare<T>(move q: SelectQ<T>, mode: sql.PrepareMode) -> Sel
 
 /// Render the SELECT builder for `dialect` returning SQL text and bound `sql.Val` parameters
 /// (C# `Build` analogue); read-borrows `q` so both `.Sqlite` and `.Postgres` render from one
-/// builder without cloning. Enforces the dialect bind-parameter limit
-/// (`dialect.caps().max_bind_params`: SQLite 32,766 / PostgreSQL 32,767) with `sql.Error.Usage`.
+/// builder without cloning. Runs dialect gates (rejecting SQLite `INTERSECT ALL`/`EXCEPT ALL`
+/// and deferred builder errors with `sql.Error.Usage`) and enforces the dialect bind-parameter
+/// limit (`dialect.caps().max_bind_params`: SQLite 32,766 / PostgreSQL 32,767) with
+/// `sql.Error.Usage`.
 pub fn SelectQ.build<T>(q: SelectQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error } {
+    match gate_error(q, dialect) {
+        Option.Some { value } => { fail value },
+        Option.None => ()
+    }
     let rendered: sql.Query = render_full(q, Option<sql.Dialect>.Some { value: dialect })
     let (s, params) = rendered.build(dialect)?
     let caps: sql.DialectCaps = dialect.caps()
