@@ -1,0 +1,10 @@
+namespace linq
+
+test "walking skeleton eager pipeline" {
+    let out = from_vec(std.slice.to_vec([1u64, 2, 3, 4]))
+        .where { x => x > 2 }
+        .select { move x => x * 10 }
+        .to_vec()
+    std.test.assert_eq("pipeline", out, std.slice.to_vec([30u64, 40]))
+    assert Error.DuplicateKey == Error.DuplicateKey
+}

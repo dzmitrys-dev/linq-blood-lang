@@ -1,0 +1,49 @@
+/// Eager `Seq<T>` core for the linq package.
+namespace linq
+
+/// Domain failure surface for linq terminals.
+@derive(Copy, Eq, Show)
+pub enum Error {
+    /// A duplicate key reached a key-unique materializer such as `to_map`.
+    DuplicateKey
+}
+
+/// Owned eager query over an in-memory sequence.
+pub struct Seq<T> {
+    priv items: Vec<T>
+}
+
+/// Wrap an owned Vec without copying.
+pub fn from_vec<T>(move items: Vec<T>) -> Seq<T> {
+    Seq { items: items }
+}
+
+/// Wrap an owned Vec without copying (associated function form of `from_vec`).
+pub fn Seq.from_vec<T>(move items: Vec<T>) -> Seq<T> {
+    from_vec(move items)
+}
+
+/// Keep only elements satisfying the predicate, preserving order.
+pub fn Seq.where<T>(move s: Seq<T>, keep: T -> bool) -> Seq<T> {
+    let out: Vec<T> = []
+    for x in move s.items {
+        if keep(x) {
+            out.push(x)
+        }
+    }
+    Seq { items: out }
+}
+
+/// Project each element with a consuming callback, preserving order.
+pub fn Seq.select<T, U>(move s: Seq<T>, f: (move T) -> U) -> Seq<U> {
+    let out: Vec<U> = []
+    for x in move s.items {
+        out.push(f(x))
+    }
+    Seq { items: out }
+}
+
+/// Move the internal Vec out of the Seq without copying.
+pub fn Seq.to_vec<T>(move s: Seq<T>) -> Vec<T> {
+    s.items
+}
