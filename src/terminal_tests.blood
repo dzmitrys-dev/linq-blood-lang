@@ -80,3 +80,53 @@ test "find find_map position" {
     std.test.assert_eq("position none", from_vec(sorted_u64([1, 4, 5])).position { x => x > 9 }, Option<u64>.None)
     std.test.assert_eq("position empty", from_vec(sorted_u64([])).position { x => x > 0 }, Option<u64>.None)
 }
+
+test "min max basic and empty" {
+    std.test.assert_eq("min", from_vec(sorted_u64([3, 1, 2])).min(), .Some(1u64))
+    std.test.assert_eq("max", from_vec(sorted_u64([3, 1, 2])).max(), .Some(3u64))
+    std.test.assert_eq("min empty", from_vec(sorted_u64([])).min(), Option<u64>.None)
+    std.test.assert_eq("max empty", from_vec(sorted_u64([])).max(), Option<u64>.None)
+    std.test.assert_eq("min i64", from_vec(std.slice.to_vec([3i64, -2, 8])).min(), .Some(-2i64))
+    std.test.assert_eq("max i64", from_vec(std.slice.to_vec([3i64, -2, 8])).max(), .Some(8i64))
+}
+
+test "min_by max_by ties pick first" {
+    let items = std.slice.to_vec([
+        Entry { id: 1, score: 5 },
+        Entry { id: 2, score: 3 },
+        Entry { id: 3, score: 3 }
+    ])
+    let by_min = from_vec(items.clone()).min_by { e => e.score }
+    if by_min is .Some(x) {
+        std.test.assert_eq("min_by tie", x.id, 2)
+    } else { assert false }
+    let by_max = from_vec(items.clone()).max_by { e => e.score }
+    if by_max is .Some(x) {
+        std.test.assert_eq("max_by tie", x.id, 1)
+    } else { assert false }
+    let maxed = from_vec(items).max_by { e => e.score }
+    match move maxed {
+        .Some(_) => {}
+        .None => assert false
+    }
+    let empty_min_seq: Seq<Entry> = from_vec(Vec<Entry>.new())
+    let empty_min = empty_min_seq.min_by { e => e.score }
+    match move empty_min {
+        .None => {}
+        .Some(_) => assert false
+    }
+    let empty_max_seq: Seq<Entry> = from_vec(Vec<Entry>.new())
+    let empty_max = empty_max_seq.max_by { e => e.score }
+    match move empty_max {
+        .None => {}
+        .Some(_) => assert false
+    }
+}
+
+test "aggregate left fold and empty seed" {
+    let out = from_vec(std.slice.to_vec([1i64, 2, 3])).aggregate(10i64, { move acc, move x => acc - x })
+    std.test.assert_eq("left fold", out, 4)
+    let start = 7u64
+    let same = from_vec(sorted_u64([])).aggregate(move start, { move acc, move x => acc + x })
+    std.test.assert_eq("empty seed", same, 7)
+}

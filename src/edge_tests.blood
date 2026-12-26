@@ -1,0 +1,45 @@
+namespace linq
+
+test "min max min_by max_by skip NaN" {
+    let nan = std.f64.NAN
+    let vals = std.slice.to_vec([nan, 1.0f64])
+    if from_vec(vals.clone()).min() is .Some(x) {
+        assert !std.f64.is_nan(x)
+        std.test.assert_eq("min skips nan", x, 1.0)
+    } else { assert false }
+    if from_vec(vals).max() is .Some(x) {
+        assert !std.f64.is_nan(x)
+        std.test.assert_eq("max skips nan", x, 1.0)
+    } else { assert false }
+    let all_nan_vals = std.slice.to_vec([nan, nan])
+    if from_vec(all_nan_vals.clone()).min() is .Some(x) {
+        assert std.f64.is_nan(x)
+    } else { assert false }
+    if from_vec(all_nan_vals).max() is .Some(x) {
+        assert std.f64.is_nan(x)
+    } else { assert false }
+    let items = std.slice.to_vec([
+        FKey { id: 1, key: nan },
+        FKey { id: 2, key: 1.0 }
+    ])
+    let mn = from_vec(items.clone()).min_by { e => e.key }
+    if mn is .Some(x) {
+        std.test.assert_eq("min_by skips nan", x.id, 2)
+    } else { assert false }
+    let mx = from_vec(items).max_by { e => e.key }
+    if mx is .Some(x) {
+        std.test.assert_eq("max_by skips nan", x.id, 2)
+    } else { assert false }
+    let nan_items = std.slice.to_vec([
+        FKey { id: 1, key: nan },
+        FKey { id: 2, key: nan }
+    ])
+    let all_nan_min = from_vec(nan_items.clone()).min_by { e => e.key }
+    if all_nan_min is .Some(x) {
+        std.test.assert_eq("all nan min_by keeps first", x.id, 1)
+    } else { assert false }
+    let all_nan_max = from_vec(nan_items).max_by { e => e.key }
+    if all_nan_max is .Some(x) {
+        std.test.assert_eq("all nan max_by keeps first", x.id, 1)
+    } else { assert false }
+}
