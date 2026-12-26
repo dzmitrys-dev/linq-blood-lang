@@ -1,0 +1,120 @@
+namespace linq
+
+priv fn zero_to(count: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let i: u64 = 0
+    while i < count {
+        out.push(i)
+        i += 1
+    }
+    out
+}
+
+test "select_many flattens owned vecs" {
+    let out = from_vec(sorted_u64([2, 3])).select_many { move x => zero_to(x) }.to_vec()
+    std.test.assert_eq("select_many order", out, sorted_u64([0, 1, 0, 1, 2]))
+    let none = from_vec(sorted_u64([1, 2])).select_many { move _x =>
+        let inner: Vec<u64> = []
+        inner
+    }.count()
+    std.test.assert_eq("select_many empty inner", none, 0)
+    let empty_src: Vec<u64> = []
+    let empty_out = from_vec(move empty_src).select_many { move x =>
+        let inner: Vec<u64> = []
+        inner.push(x)
+        inner
+    }.count()
+    std.test.assert_eq("select_many empty source", empty_out, 0)
+}
+
+test "reverse order and non copy" {
+    std.test.assert_eq("reverse", from_vec(sorted_u64([1, 2, 3])).reverse().to_vec(), sorted_u64([3, 2, 1]))
+    let no_vals: Vec<u64> = []
+    std.test.assert_eq("reverse empty", from_vec(move no_vals).reverse().count(), 0)
+    std.test.assert_eq(
+        "reverse str",
+        from_vec(char_texts(["a", "b", "c"])).reverse().to_vec(),
+        char_texts(["c", "b", "a"])
+    )
+    std.test.assert_eq("reverse single", from_vec(sorted_u64([9])).reverse().to_vec(), sorted_u64([9]))
+}
+
+test "take_while and skip_while short circuit" {
+    let calls: u64 = 0
+    let taken = from_vec(sorted_u64([1, 2, 3, 1])).take_while { x =>
+        calls += 1
+        x < 3
+    }.to_vec()
+    std.test.assert_eq("take_while out", taken, sorted_u64([1, 2]))
+    std.test.assert_eq("take_while calls", calls, 3)
+
+    let keep_all = from_vec(sorted_u64([1, 2])).take_while { x => x < 9 }.to_vec()
+    std.test.assert_eq("take_while all true", keep_all, sorted_u64([1, 2]))
+    let none_taken = from_vec(sorted_u64([5, 1])).take_while { x => x < 3 }.count()
+    std.test.assert_eq("take_while all false", none_taken, 0)
+    let zero_calls: u64 = 0
+    let empty_src: Vec<u64> = []
+    let empty_taken = from_vec(move empty_src).take_while { x =>
+        zero_calls += 1
+        x < 3
+    }.count()
+    std.test.assert_eq("take_while empty", empty_taken, 0)
+    std.test.assert_eq("take_while empty calls", zero_calls, 0)
+
+    let skip_calls: u64 = 0
+    let skipped = from_vec(sorted_u64([1, 2, 3, 1])).skip_while { x =>
+        skip_calls += 1
+        x < 3
+    }.to_vec()
+    std.test.assert_eq("skip_while out", skipped, sorted_u64([3, 1]))
+    std.test.assert_eq("skip_while calls", skip_calls, 3)
+
+    let skip_all = from_vec(sorted_u64([1, 2])).skip_while { x => x < 9 }.count()
+    std.test.assert_eq("skip_while all true", skip_all, 0)
+    let skip_none_calls: u64 = 0
+    let skip_none = from_vec(sorted_u64([4, 5])).skip_while { x =>
+        skip_none_calls += 1
+        x < 3
+    }.to_vec()
+    std.test.assert_eq("skip_while all false", skip_none, sorted_u64([4, 5]))
+    std.test.assert_eq("skip_while first false calls", skip_none_calls, 1)
+    let skip_empty_calls: u64 = 0
+    let skip_empty_src: Vec<u64> = []
+    let skip_empty = from_vec(move skip_empty_src).skip_while { x =>
+        skip_empty_calls += 1
+        x < 3
+    }.count()
+    std.test.assert_eq("skip_while empty", skip_empty, 0)
+    std.test.assert_eq("skip_while empty calls", skip_empty_calls, 0)
+}
+
+test "chunk sizes and zero guard" {
+    let chunks = from_vec(sorted_u64([1, 2, 3, 4, 5])).chunk(2).to_vec()
+    std.test.assert_eq("chunk count", chunks.len(), 3)
+    std.test.assert_eq("chunk0 len", chunks[0].len(), 2)
+    std.test.assert_eq("chunk0", chunks[0], sorted_u64([1, 2]))
+    std.test.assert_eq("chunk1", chunks[1], sorted_u64([3, 4]))
+    std.test.assert_eq("chunk2 len", chunks[2].len(), 1)
+    std.test.assert_eq("chunk2", chunks[2], sorted_u64([5]))
+
+    let zero = from_vec(sorted_u64([1, 2, 3])).chunk(0).count()
+    std.test.assert_eq("chunk zero", zero, 0)
+
+    let singles = from_vec(sorted_u64([1, 2, 3])).chunk(1).to_vec()
+    std.test.assert_eq("chunk size one count", singles.len(), 3)
+    std.test.assert_eq("chunk size one first", singles[0], sorted_u64([1]))
+    std.test.assert_eq("chunk size one last", singles[2], sorted_u64([3]))
+
+    let huge = from_vec(sorted_u64([4, 5])).chunk(std.u64.MAX).to_vec()
+    std.test.assert_eq("chunk max count", huge.len(), 1)
+    std.test.assert_eq("chunk max len", huge[0].len(), 2)
+    std.test.assert_eq("chunk max content", huge[0], sorted_u64([4, 5]))
+
+    let no_vals: Vec<u64> = []
+    std.test.assert_eq("chunk empty", from_vec(move no_vals).chunk(2).count(), 0)
+
+    let words = from_vec(char_texts(["a", "b", "c"])).chunk(2).to_vec()
+    std.test.assert_eq("chunk str count", words.len(), 2)
+    std.test.assert_eq("chunk str first", words[0], char_texts(["a", "b"]))
+    std.test.assert_eq("chunk str last", words[1], char_texts(["c"]))
+}

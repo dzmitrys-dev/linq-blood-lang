@@ -1,0 +1,30 @@
+namespace linq
+
+test "range count semantics and max edges" {
+    std.test.assert_eq("range basic", range(1u64, 3)?.to_vec(), sorted_u64([1, 2, 3]))
+    std.test.assert_eq("range zero count", range(5u64, 0)?.count(), 0)
+    std.test.assert_eq("range max one", range(std.u64.MAX, 1)?.to_vec(), sorted_u64([std.u64.MAX]))
+    std.test.assert_eq("range max zero", range(std.u64.MAX, 0)?.count(), 0)
+    std.test.assert_eq(
+        "range max minus one two",
+        range(std.u64.MAX - 1, 2)?.to_vec(),
+        sorted_u64([std.u64.MAX - 1, std.u64.MAX])
+    )
+    let over_one = try range(std.u64.MAX, 2)
+    match move over_one {
+        .Err(e) => { assert e == std.Overflow {} }
+        .Ok(_) => assert false
+    }
+    let over_two = try range(std.u64.MAX - 1, 3)
+    assert over_two.is_err()
+}
+
+test "repeat and empty generators" {
+    std.test.assert_eq("repeat u64", repeat(7u64, 3).to_vec(), sorted_u64([7, 7, 7]))
+    std.test.assert_eq("repeat zero", repeat(7u64, 0).count(), 0)
+    std.test.assert_eq("repeat str", repeat("a", 2).to_vec(), char_texts(["a", "a"]))
+    let e: Seq<u64> = empty()
+    std.test.assert_eq("empty count", e.count(), 0)
+    let e2: Seq<str> = empty()
+    std.test.assert_eq("empty str count", e2.count(), 0)
+}
