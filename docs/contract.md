@@ -82,6 +82,8 @@ identity value:
 | `first_or_default` | `default(T)`; requires the explicit `T: std.Default` bound |
 | `element_at` | fails with `std.NotFound` |
 | `element_at_opt` | `None` |
+| `single` | fails with `std.NotFound` |
+| `single_opt` | `None` |
 | `min`, `max`, `min_by`, `max_by` | `None`; these terminals do not declare `fails` |
 | `count`, `count_where` | `0` |
 | `aggregate(init, f)` | `init` |
@@ -133,20 +135,23 @@ Zero signs do not split keys: `+0.0` and `-0.0` are equal (and hash-compatible).
 
 ## Errors
 
-- `linq.Error` is a public, non-generic enum. In Phase 1 it has one unit variant,
-  `DuplicateKey` (no payload, D-11).
+- `linq.Error` is a public, non-generic enum with unit variants `DuplicateKey` and
+  `MultipleMatches` (no payloads, D-11, D-12).
 - `to_map` declares `fails { linq.Error }` and raises `linq.Error.DuplicateKey` on the
   first duplicate key in iteration order; the duplicate check runs before the value
   selector.
-- `first` and `last` reuse `std.NotFound` for the empty-sequence failure.
+- `first`, `last` and `element_at` reuse `std.NotFound` for the empty-sequence failure.
 - `element_at` fails `std.NotFound` when the 0-based `u64` index is out of range
   (including on an empty sequence); `element_at_opt` returns `Option<T>` and never
   traps (D-06, D-12).
+- `linq.Error.MultipleMatches` is a unit variant raised by `single` and `single_opt`
+  when more than one element matches (D-07, D-12). An empty `single` still fails
+  `std.NotFound`; an empty `single_opt` returns `.None`.
 - `std.Overflow` is reserved for the Phase 2 `sum` terminal; it is not raised by the
   Phase 1 surface.
 - Absence of an element is expressed with `Option<T>`, never with a sentinel value or
   an error.
-- No other error variants or payloads exist in Phase 1.
+- No other error variants or payloads exist.
 
 ## Overflow and numeric policy
 

@@ -5,7 +5,9 @@ namespace linq
 @derive(Copy, Eq, Show)
 pub enum Error {
     /// A duplicate key reached a key-unique materializer such as `to_map`.
-    DuplicateKey
+    DuplicateKey,
+    /// More than one element reached a single-element terminal such as `single`.
+    MultipleMatches
 }
 
 /// Owned eager query over an in-memory sequence.

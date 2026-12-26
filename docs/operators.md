@@ -86,6 +86,9 @@ records Phase 1 differences from System.Linq; semantics are frozen in
 | `ForEach` | `each` | `(move T) -> ()`; order preserved |
 | `Index` | `index` | yields `(u64, T)` with 0-based positions |
 | `ElementAt` / `ElementAtOrDefault` | `element_at` / `element_at_opt` | 0-based `u64` index; `element_at` fails `std.NotFound` out of range; `element_at_opt` returns `Option<T>` and never traps |
+| `Single` / `SingleOrDefault` | `single` / `single_opt` | `single` fails `std.NotFound` on empty and `linq.Error.MultipleMatches` on more than one element; `single_opt` returns `Option<T>` and fails `Error.MultipleMatches`; both read at most two elements |
+| `Contains` | `contains` | `T: std.Eq`; short-circuits on the first match; `false` on empty; the needle is read-borrowed and stays usable |
+| `SequenceEqual` | `sequence_equal` | `T: std.Eq`; compares length then element order; empty equals empty; no cloning |
 
 ## Explicit omissions
 

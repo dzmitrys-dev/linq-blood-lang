@@ -20,12 +20,6 @@ test "element_at and element_at_opt edges" {
 test "single and single_opt errors" {
     assert Error.MultipleMatches == Error.MultipleMatches
     std.test.assert_eq("single one", from_vec(sorted_u64([7])).single()?, 7)
-    let empty_try: Vec<u64> = []
-    let missing = try from_vec(move empty_try).single()
-    assert missing.is_err()
-    let multi_try = try from_vec(sorted_u64([1, 2])).single()
-    assert multi_try.is_err()
-
     let empty_val = from_vec(sorted_u64([])).single() catch {
         std.NotFound {} => 111u64,
         Error.MultipleMatches => 222u64,
