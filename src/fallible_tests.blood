@@ -1,0 +1,189 @@
+namespace linq
+
+@derive(Copy, Eq, Show)
+priv struct Bang {
+    pub at: u64
+}
+
+priv fn fail_select(move s: Seq<u64>) -> Vec<u64> fails { Bang } {
+    let mapped = s.select({ move x =>
+        if x == 0 {
+            fail Bang { at: 0 }
+        }
+        x * 2
+    })?
+    mapped.to_vec()
+}
+
+priv fn ok_select(move s: Seq<u64>) -> Vec<u64> fails { Bang } {
+    let mapped = s.select({ move x =>
+        if x == 0 {
+            fail Bang { at: 0 }
+        }
+        x
+    })?
+    mapped.to_vec()
+}
+
+priv fn fail_where(move s: Seq<u64>) -> (Result<Vec<u64>, Bang>, u64) {
+    let calls: u64 = 0
+    let res: Result<Vec<u64>, Bang> = try {
+        let kept = s.where({ x =>
+            calls += 1
+            if x == 0 {
+                fail Bang { at: 0 }
+            }
+            x < 5
+        })?
+        kept.to_vec()
+    }
+    (res, calls)
+}
+
+priv fn fail_aggregate(move s: Seq<u64>) -> u64 fails { Bang } {
+    s.aggregate(0u64, { move a, move x =>
+        if x == 3 {
+            fail Bang { at: x }
+        }
+        a + x
+    })?
+}
+
+priv fn fail_each(move s: Seq<u64>) -> (Result<(), Bang>, Vec<u64>) {
+    let seen: Vec<u64> = []
+    let res: Result<(), Bang> = try s.each({ move x =>
+        if x == 0 {
+            fail Bang { at: 0 }
+        }
+        seen.push(x)
+    })
+    (res, seen)
+}
+
+test "fallible select where aggregate each propagate" {
+    std.test.assert_eq(
+        "select infallible",
+        from_vec(sorted_u64([1, 2])).select { move x => x * 2 }.to_vec(),
+        sorted_u64([2, 4])
+    )
+    std.test.assert_eq(
+        "where infallible",
+        from_vec(sorted_u64([1, 2])).where { x => x > 1 }.to_vec(),
+        sorted_u64([2])
+    )
+    std.test.assert_eq(
+        "aggregate infallible",
+        from_vec(sorted_u64([1, 2])).aggregate(10u64, { move a, move x => a + x }),
+        13
+    )
+    let visited: Vec<u64> = []
+    from_vec(sorted_u64([3, 1, 2])).each { move x => visited.push(x) }
+    std.test.assert_eq("each infallible visits", visited, sorted_u64([3, 1, 2]))
+
+    let sel_err = try fail_select(from_vec(sorted_u64([1, 0, 2])))
+    match move sel_err {
+        .Err(e) => { std.test.assert_eq("select err at", e.at, 0) }
+        .Ok(_) => assert false
+    }
+    let sel_ok = try ok_select(from_vec(sorted_u64([1, 2])))
+    match move sel_ok {
+        .Ok(v) => { std.test.assert_eq("select ok", v, sorted_u64([1, 2])) }
+        .Err(_) => assert false
+    }
+
+    let (where_res, where_calls) = fail_where(from_vec(sorted_u64([1, 2, 0, 4])))
+    match move where_res {
+        .Err(e) => { std.test.assert_eq("where err at", e.at, 0) }
+        .Ok(_) => assert false
+    }
+    std.test.assert_eq("where calls stop on failure", where_calls, 3)
+    std.test.assert_eq(
+        "where infallible one match",
+        from_vec(sorted_u64([1, 2])).where { x => x > 1 }.to_vec(),
+        sorted_u64([2])
+    )
+    let even_calls: u64 = 0
+    let evens = from_vec(sorted_u64([1, 2, 3])).where { x =>
+        even_calls += 1
+        x % 2 == 0
+    }.to_vec()
+    std.test.assert_eq("where even", evens, sorted_u64([2]))
+    std.test.assert_eq("where calls all", even_calls, 3)
+
+    let agg_err = try fail_aggregate(from_vec(sorted_u64([1, 2, 3])))
+    match move agg_err {
+        .Err(e) => { std.test.assert_eq("aggregate err at", e.at, 3) }
+        .Ok(_) => assert false
+    }
+    std.test.assert_eq(
+        "aggregate infallible sum",
+        from_vec(sorted_u64([1, 2, 3])).aggregate(10u64, { move a, move x => a + x }),
+        16
+    )
+    std.test.assert_eq(
+        "aggregate empty seed",
+        from_vec(sorted_u64([])).aggregate(5u64, { move a, move x => a + x }),
+        5
+    )
+
+    let (each_res, seen) = fail_each(from_vec(sorted_u64([1, 0, 2])))
+    match move each_res {
+        .Err(e) => { std.test.assert_eq("each err at", e.at, 0) }
+        .Ok(_) => assert false
+    }
+    std.test.assert_eq("each seen", seen, sorted_u64([1]))
+    let inf_each_seen: Vec<u64> = []
+    from_vec(sorted_u64([3, 4])).each { move x => inf_each_seen.push(x) }
+    std.test.assert_eq("each infallible visits", inf_each_seen, sorted_u64([3, 4]))
+    let empty_each_calls: u64 = 0
+    from_vec(sorted_u64([])).each { move _x =>
+        empty_each_calls += 1
+    }
+    std.test.assert_eq("each empty calls", empty_each_calls, 0)
+}
+
+test "collect_result ok err empty non copy" {
+    let ok_items: Vec<Result<u64, Bang>> = std.slice.to_vec([.Ok(1u64), .Ok(2u64), .Ok(3u64)])
+    let ok_res = from_vec(move ok_items).collect_result()
+    match move ok_res {
+        .Ok(v) => { std.test.assert_eq("collect_result ok", v, sorted_u64([1, 2, 3])) }
+        .Err(_) => assert false
+    }
+    let err_items: Vec<Result<u64, Bang>> = std.slice.to_vec([
+        .Ok(1u64),
+        .Err(Bang { at: 2 }),
+        .Ok(3u64)
+    ])
+    let err_res = from_vec(move err_items).collect_result()
+    match move err_res {
+        .Err(e) => { std.test.assert_eq("collect_result err at", e.at, 2) }
+        .Ok(_) => assert false
+    }
+    let first_err_items: Vec<Result<u64, Bang>> = std.slice.to_vec([
+        .Err(Bang { at: 2 }),
+        .Err(Bang { at: 9 })
+    ])
+    let first_err_res = from_vec(move first_err_items).collect_result()
+    match move first_err_res {
+        .Err(e) => { std.test.assert_eq("collect_result first err", e.at, 2) }
+        .Ok(_) => assert false
+    }
+    let empty_items: Vec<Result<u64, Bang>> = []
+    let empty_res = from_vec(move empty_items).collect_result()
+    match move empty_res {
+        .Ok(v) => { std.test.assert_eq("collect_result empty len", v.len(), 0) }
+        .Err(_) => assert false
+    }
+    let str_ok_items: Vec<Result<str, u64>> = std.slice.to_vec([.Ok("a"), .Ok("bb")])
+    let str_ok_res = from_vec(move str_ok_items).collect_result()
+    match move str_ok_res {
+        .Ok(v) => { std.test.assert_eq("collect_result str ok", v, char_texts(["a", "bb"])) }
+        .Err(_) => assert false
+    }
+    let str_err_items: Vec<Result<str, u64>> = std.slice.to_vec([.Ok("a"), .Err(9u64), .Ok("c")])
+    let str_err_res = from_vec(move str_err_items).collect_result()
+    match move str_err_res {
+        .Err(e) => { std.test.assert_eq("collect_result str err", e, 9u64) }
+        .Ok(_) => assert false
+    }
+}
