@@ -361,6 +361,57 @@ test "sql select count helper" {
     std.test.assert_eq("count helper clears clauses pg params", pcp.len(), 0u64)
 }
 
+test "sql select count preserves discarded errors" {
+    let q_bad_proj = linq.sql.from<SelUser>()
+        .select_as(SelUser.c().id, "bad alias")
+        .count()
+    assert !q_bad_proj.to_query().is_ok()
+    let r_p_s: Result<(str, Vec<sql.Val>), sql.Error> = try q_bad_proj.build(.Sqlite)
+    match move r_p_s {
+        .Err(e) => { std.test.assert_eq("count discarded alias sqlite err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+    let r_p_pg: Result<(str, Vec<sql.Val>), sql.Error> = try q_bad_proj.build(.Postgres)
+    match move r_p_pg {
+        .Err(e) => { std.test.assert_eq("count discarded alias pg err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+
+    let q_later_bad = linq.sql.from<SelUser>()
+        .select(SelUser.c().id)
+        .select_as(SelUser.c().email, "bad alias")
+        .count()
+    assert !q_later_bad.to_query().is_ok()
+    let r_l_s: Result<(str, Vec<sql.Val>), sql.Error> = try q_later_bad.build(.Sqlite)
+    match move r_l_s {
+        .Err(e) => { std.test.assert_eq("count later discarded alias sqlite err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+
+    let q_bad_order = linq.sql.from<SelUser>()
+        .order_by(sql.ident("bad name"))
+        .count()
+    assert !q_bad_order.to_query().is_ok()
+    let r_o_s: Result<(str, Vec<sql.Val>), sql.Error> = try q_bad_order.build(.Sqlite)
+    match move r_o_s {
+        .Err(e) => { std.test.assert_eq("count discarded order sqlite err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+    let r_o_pg: Result<(str, Vec<sql.Val>), sql.Error> = try q_bad_order.build(.Postgres)
+    match move r_o_pg {
+        .Err(e) => { std.test.assert_eq("count discarded order pg err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+
+    let q_bad_from = linq.sql.from_as<SelUser>("bad alias").count()
+    assert !q_bad_from.to_query().is_ok()
+    let r_f_s: Result<(str, Vec<sql.Val>), sql.Error> = try q_bad_from.build(.Sqlite)
+    match move r_f_s {
+        .Err(e) => { std.test.assert_eq("count discarded default projection sqlite err", e, sql.Error.Usage) },
+        .Ok(_) => assert false
+    }
+}
+
 test "sql render prepare mode and to_query_for" {
     let pq = linq.sql.from<SelUser>().with_prepare(sql.PrepareMode.Always)
     std.test.assert_eq("prepare to_query mode", pq.to_query().prepare_mode(), sql.PrepareMode.Always)

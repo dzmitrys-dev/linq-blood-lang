@@ -378,21 +378,66 @@ pub fn SelectQ.first<T>(move q: SelectQ<T>) -> SelectQ<T> {
     out
 }
 
+/// Extract the deferred error carried by a `sql.Query` fragment, if any, without losing the
+/// original error kind. `Query.build` reports the stored deferred error before rendering.
+priv fn query_deferred_error(q: sql.Query) -> Option<sql.Error> {
+    if q.is_ok() {
+        return Option<sql.Error>.None
+    }
+    let r: Result<(str, Vec<sql.Val>), sql.Error> = try q.build(.Sqlite)
+    match move r {
+        .Err(e) => Option<sql.Error>.Some { value: e },
+        .Ok(_) => Option<sql.Error>.Some { value: sql.Error.Usage }
+    }
+}
+
+/// Preserve the first deferred error from projections and ordering that `count()` discards
+/// (existing `current` error wins; `default_projs`, then `projs`, then `orders` order).
+priv fn discarded_query_error(
+    current: Option<sql.Error>,
+    default_projs: sql.Query,
+    projs: Vec<sql.Query>,
+    orders: Vec<sql.Query>
+) -> Option<sql.Error> {
+    if current is Option.Some { .. } {
+        return current
+    }
+    match query_deferred_error(default_projs) {
+        Option.Some { value } => { return Option.Some { value: value } },
+        Option.None => ()
+    }
+    for i in 0u64..projs.len() {
+        match query_deferred_error(projs[i]) {
+            Option.Some { value } => { return Option.Some { value: value } },
+            Option.None => ()
+        }
+    }
+    for i in 0u64..orders.len() {
+        match query_deferred_error(orders[i]) {
+            Option.Some { value } => { return Option.Some { value: value } },
+            Option.None => ()
+        }
+    }
+    Option<sql.Error>.None
+}
+
 /// Replace the projections with a portable `COUNT(*) AS "count"` aggregate (C# `Count` over a
 /// query): preserves `from`/`where` (and future joins/grouping/HAVING/CTEs), clears `distinct`,
 /// ordering, `limit` and `offset`, and returns a `SelectQ<u64>`. A compound query records a
-/// deferred `sql.Error.Usage`. The quoted alias is emitted through `push_ident` (dynamic-shape).
+/// deferred `sql.Error.Usage`; deferred errors from the discarded `default_projs`, `projs` and
+/// `orders` fragments are also preserved (first error wins). The quoted alias is emitted through
+/// `push_ident` (dynamic-shape).
 pub fn SelectQ.count<T>(move q: SelectQ<T>) -> SelectQ<u64> {
     let SelectQ {
         default_projs,
-        projs: _,
+        projs,
         from,
         joins,
         distinct_flag: _,
         wheres,
         groups,
         havings,
-        orders: _,
+        orders,
         limit_n: _,
         offset_n: _,
         ctes,
@@ -407,6 +452,7 @@ pub fn SelectQ.count<T>(move q: SelectQ<T>) -> SelectQ<u64> {
             out_err = Option.Some { value: sql.Error.Usage }
         }
     }
+    let out_err: Option<sql.Error> = discarded_query_error(out_err, default_projs, projs, orders)
     let pb = sql.begin(0u64, 8u64)
     pb.lit("COUNT(*) AS ")
     pb.push_ident("count")
