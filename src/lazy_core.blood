@@ -354,8 +354,9 @@ impl<I: std.Iter<T>, T> std.Iter<(u64, T)> for IndexIt<I, T> {
 }
 
 /// Pair each element with its 0-based position as `(u64, T)` (C# `Select`
-/// with index). The counter is `u64` and wraps only after 2^64 elements
-/// (practically unreachable); streaming and zero-allocation.
+/// with index). The counter is `u64` with checked arithmetic: `at += 1` traps
+/// `integer_overflow` only after 2^64 elements (practically unreachable);
+/// streaming and zero-allocation.
 pub fn Lazy.index<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Lazy<IndexIt<I, T>, (u64, T)> {
     Lazy { inner: IndexIt { inner: s.inner, at: 0 } }
 }

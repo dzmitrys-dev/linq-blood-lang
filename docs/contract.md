@@ -296,7 +296,9 @@ Zero signs do not split keys: `+0.0` and `-0.0` are equal (and hash-compatible).
 - Normal Blood arithmetic is checked and traps on overflow; the library contains no
   `@overflow(wrap)` annotations.
 - Arithmetic inside the `aggregate` callback is the caller's responsibility.
-- `count`, `position`, and the indices produced by `index` use `u64`.
+- `count`, `position`, and the indices produced by `index` use `u64` with checked
+  increments (overflow traps `integer_overflow` only after 2^64 elements, practically
+  unreachable); `index` starts at `0`.
 - `take` and `skip` compare counts (`out.len() < n`, `i >= n`) and never subtract, so
   they are safe at `std.u64.MAX`.
 - `linq.Num` is the numeric abstraction behind `sum` and `average`: it exposes
