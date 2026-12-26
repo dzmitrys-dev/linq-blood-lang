@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: Typed SQL Builder Core
 status: executing
-stopped_at: Phase 04 complete, ready to plan Phase 5
-last_updated: "2026-12-26T21:25:25.976Z"
+stopped_at: Completed 05-01-PLAN.md
+last_updated: "2026-12-26T21:35:35.098Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 04 complete, transitioned to Phase 5
-state_head: da4a5e02269a32d7d3b72ad84eac6d0940f2037c
+state_head: c2d646c604db2e256f0aec347ec306a0d1972023
 progress:
   total_phases: 7
   completed_phases: 4
   total_plans: 26
-  completed_plans: 20
+  completed_plans: 21
   percent: 57
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 05 (Typed SQL Builder Core) — READY TO EXECUTE
-Plan: Not started
+Plan: 2 of 6
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 04 complete, transitioned to Phase 5
 Progress: [██████░░░░] 57%
@@ -78,6 +78,7 @@ Progress: [██████░░░░] 57%
 | Phase 04 P01 | 3 min (188 s) | 2 tasks | 3 files |
 | Phase 04 P02 | 4 min (246 s) | 2 tasks | 3 files |
 | Phase 04 P03 | 3 min (198 s) | 2 tasks | 3 files |
+| Phase 05 P01 | 5 min (317 s) | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -199,6 +200,14 @@ Recent decisions affecting current work:
 - [Phase 04]: README marks Phase 4 (done) with Form Q quick-start and keeps the exact Dep { name: "linq", caps: [.Clock] } line, pkg/sql note, sql.pg/pg/tls/tls.io test-only unaudited caveat and docs links (D-09, DSL-04)
 - [Phase 04]: Full Phase 4 gate green: blood check ok, blood test and blood test --release 115 passed failed=0, blood lint ok: 0 lint findings, blood pkg lock --offline pkg: 9 verified dependencies, package.blood/package.lock/blood-lint.json unchanged, no fn main in src, docs/README anchors exit 0
 - [Phase 04]: Both 04-03 tasks are documentation-only (type=auto, no tdd=true) so no TDD RED/GREEN commits were produced; shared requirements DSL-01..DSL-04 are ready to mark complete now that 04-01/04-02/04-03 all have summaries
+- [Phase 05]: namespace linq.sql reuses @derive(sql.Table)/sql.Col<T>/sql.Table only (no second schema or derive); from<T>() starts from T.table() with default T.cols() and the first explicit select replaces the default projection (D-01, SQL-01)
+- [Phase 05]: SelectQ<T> holds the full deferred layout (16 enumerated fields: default_projs, projs, from, joins, distinct_flag, wheres, groups, havings, orders, limit_n, offset_n, ctes, first_arm, rest, prepare_mode, err); move-chain methods consume move q while to_query/build/to_sql read-borrow q so one builder renders both dialects without clone (D-02, SQL-03)
+- [Phase 05]: All SQL is assembled only through sql.begin/lit/push_query/push_to_val/push_val/record_error/finish and rendered by sql.Query.build(dialect); identifiers flow through sql.Col/Col.of and every caller value binds as sql.Val with fixed tokens only in lit (D-02, D-08, SQL-10, T-05-01, T-05-02, T-05-04)
+- [Phase 05]: Operand<T>/ColumnRef<T>/TextKind tie operand types to column types; Option<U> maps None to IS NULL/IS NOT NULL for eq/ne and records deferred sql.Error.Usage for ordering and between; in_list/not_in_list delegate to pkg/sql (empty 1 = 0 / 1 = 1, NULL 3VL) (D-03, SQL-02, T-05-03)
+- [Phase 05]: where_if(false, errored pred) preserves the error instead of dropping the predicate; where ignores only empty ok predicates; not(empty) stays empty; opt(None, f) never calls f and inline capturing closures work for Some (D-03, D-09, T-05-05)
+- [Phase 05]: TDD RED evidence recorded semantically for both 05-01 tasks: Blood 0.0.24 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02 and 03-01..03-05 precedent
+- [Phase 05]: Tracer feedback gate (auto mode active: workflow.auto_advance true) re-ran the Task 1 verify green and logged tracer verified end-to-end before expanding to Task 2
+- [Phase 05]: Shared requirement IDs SQL-01, SQL-02, SQL-03, SQL-10 (also declared by sibling plans 05-03/05-06) stayed blocked by the ready-ids gate; none marked complete here
 
 ### Pending Todos
 
@@ -219,6 +228,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T20:06:15.174Z
-Stopped at: Phase 04 complete, ready to plan Phase 5
+Last session: 2026-12-26T21:35:34.937Z
+Stopped at: Completed 05-01-PLAN.md
 Resume file: None

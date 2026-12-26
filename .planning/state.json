@@ -26,7 +26,7 @@
     {
       "number": "5",
       "name": "Typed SQL Builder Core",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "6",
@@ -44,5 +44,5 @@
     "label": "Advance to the next step",
     "reason": "Phase 5 of 7 · 57% · executing"
   },
-  "updated_at": "2026-12-26T21:25:25.991Z"
+  "updated_at": "2026-12-26T21:35:24.565Z"
 }
