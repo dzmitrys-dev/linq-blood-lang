@@ -1,0 +1,251 @@
+namespace linq
+
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "users")
+pub struct ExtUser {
+    pub id: i64,
+    pub email: str,
+    pub bio: Option<str>,
+    pub age: i64
+}
+
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "orders")
+pub struct ExtOrder {
+    pub id: i64,
+    pub user_id: i64,
+    pub total: f64,
+    pub note: Option<str>
+}
+
+priv fn ext_usage_sqlite<T>(q: linq.sql.SelectQ<T>) -> bool {
+    let r: Result<(str, Vec<sql.Val>), sql.Error> = try q.build(.Sqlite)
+    match move r {
+        .Err(e) => e == sql.Error.Usage,
+        .Ok(_) => false
+    }
+}
+
+priv fn ext_usage_postgres<T>(q: linq.sql.SelectQ<T>) -> bool {
+    let r: Result<(str, Vec<sql.Val>), sql.Error> = try q.build(.Postgres)
+    match move r {
+        .Err(e) => e == sql.Error.Usage,
+        .Ok(_) => false
+    }
+}
+
+test "sql extended cte single and multiple" {
+    let active = linq.sql.from<ExtUser>()
+        .select(ExtUser.c().id)
+        .select_as(ExtUser.c().email, "email")
+        .where(linq.sql.eq(ExtUser.c().age, 18i64))
+    let q = linq.sql.from_cte<ExtUser>("active")
+        .select(ExtUser.c().id)
+        .select(ExtUser.c().email)
+        .where(linq.sql.eq(ExtUser.c().id, 5i64))
+        .with(linq.sql.cte("active", active))
+    let (s_sqlite, p_sqlite) = q.build(.Sqlite)?
+    std.test.assert_eq(
+        "cte single sqlite sql",
+        s_sqlite,
+        "WITH \"active\" AS (SELECT \"id\", \"email\" AS \"email\" FROM \"users\" WHERE \"age\" = ?) SELECT \"id\", \"email\" FROM \"active\" WHERE \"id\" = ?"
+    )
+    std.test.assert_eq(
+        "cte single sqlite params",
+        p_sqlite,
+        std.slice.to_vec([sql.Val.Int(18i64), sql.Val.Int(5i64)])
+    )
+    let (s_pg, p_pg) = q.build(.Postgres)?
+    std.test.assert_eq(
+        "cte single pg sql",
+        s_pg,
+        "WITH \"active\" AS (SELECT \"id\", \"email\" AS \"email\" FROM \"users\" WHERE \"age\" = $1) SELECT \"id\", \"email\" FROM \"active\" WHERE \"id\" = $2"
+    )
+    std.test.assert_eq(
+        "cte single pg params",
+        p_pg,
+        std.slice.to_vec([sql.Val.Int(18i64), sql.Val.Int(5i64)])
+    )
+
+    let a = linq.sql.from<ExtUser>()
+        .select(ExtUser.c().id)
+        .where(linq.sql.gt(ExtUser.c().age, 18i64))
+    let b = linq.sql.from_cte<ExtUser>("a").select(ExtUser.c().id)
+    let qm = linq.sql.from_cte<ExtUser>("b")
+        .select(ExtUser.c().id)
+        .with(linq.sql.cte("a", a))
+        .with(linq.sql.cte("b", b))
+    let (sm_sqlite, pm_sqlite) = qm.build(.Sqlite)?
+    std.test.assert_eq(
+        "cte multiple sqlite sql",
+        sm_sqlite,
+        "WITH \"a\" AS (SELECT \"id\" FROM \"users\" WHERE \"age\" > ?), \"b\" AS (SELECT \"id\" FROM \"a\") SELECT \"id\" FROM \"b\""
+    )
+    std.test.assert_eq("cte multiple sqlite params", pm_sqlite, std.slice.to_vec([sql.Val.Int(18i64)]))
+    let (sm_pg, pm_pg) = qm.build(.Postgres)?
+    std.test.assert_eq(
+        "cte multiple pg sql",
+        sm_pg,
+        "WITH \"a\" AS (SELECT \"id\" FROM \"users\" WHERE \"age\" > $1), \"b\" AS (SELECT \"id\" FROM \"a\") SELECT \"id\" FROM \"b\""
+    )
+    std.test.assert_eq("cte multiple pg params", pm_pg, std.slice.to_vec([sql.Val.Int(18i64)]))
+
+    let qstar = linq.sql.from_cte<ExtUser>("b")
+    let (ss_sqlite, ps_sqlite) = qstar.build(.Sqlite)?
+    std.test.assert_eq("cte default star sqlite sql", ss_sqlite, "SELECT * FROM \"b\"")
+    std.test.assert_eq("cte default star sqlite params", ps_sqlite.len(), 0u64)
+    let (ss_pg, ps_pg) = qstar.build(.Postgres)?
+    std.test.assert_eq("cte default star pg sql", ss_pg, "SELECT * FROM \"b\"")
+    std.test.assert_eq("cte default star pg params", ps_pg.len(), 0u64)
+
+    let base_cte = linq.sql.from<ExtUser>().select(ExtUser.c().id)
+    let qbad_cte = linq.sql.from_cte<ExtUser>("x").with(linq.sql.cte("bad name", base_cte))
+    assert !qbad_cte.to_query().is_ok()
+    assert ext_usage_sqlite(qbad_cte)
+    assert ext_usage_postgres(qbad_cte)
+    let qempty_cte = linq.sql.from_cte<ExtUser>("x").with(linq.sql.cte("", base_cte))
+    assert !qempty_cte.to_query().is_ok()
+    assert ext_usage_sqlite(qempty_cte)
+    let qbad_from_cte = linq.sql.from_cte<ExtUser>("bad name")
+    assert !qbad_from_cte.to_query().is_ok()
+    assert ext_usage_sqlite(qbad_from_cte)
+    assert ext_usage_postgres(qbad_from_cte)
+}
+
+test "sql extended from query and subquery" {
+    let qfq = linq.sql.from_query<ExtUser>(ExtOrder.table()).select(ExtOrder.c().user_id)
+    let (s_sqlite, p_sqlite) = qfq.build(.Sqlite)?
+    std.test.assert_eq("from query sqlite sql", s_sqlite, "SELECT \"user_id\" FROM \"orders\"")
+    std.test.assert_eq("from query sqlite params", p_sqlite.len(), 0u64)
+    let (s_pg, p_pg) = qfq.build(.Postgres)?
+    std.test.assert_eq("from query pg sql", s_pg, "SELECT \"user_id\" FROM \"orders\"")
+    std.test.assert_eq("from query pg params", p_pg.len(), 0u64)
+
+    let qfq_star = linq.sql.from_query<ExtUser>(ExtOrder.table())
+    let (ss_sqlite, ps_sqlite) = qfq_star.build(.Sqlite)?
+    std.test.assert_eq("from query default star sqlite sql", ss_sqlite, "SELECT * FROM \"orders\"")
+    std.test.assert_eq("from query default star sqlite params", ps_sqlite.len(), 0u64)
+    let (ss_pg, ps_pg) = qfq_star.build(.Postgres)?
+    std.test.assert_eq("from query default star pg sql", ss_pg, "SELECT * FROM \"orders\"")
+    std.test.assert_eq("from query default star pg params", ps_pg.len(), 0u64)
+
+    let qfq_empty = linq.sql.from_query<ExtUser>(sql.frag(""))
+    assert !qfq_empty.to_query().is_ok()
+    assert ext_usage_sqlite(qfq_empty)
+    assert ext_usage_postgres(qfq_empty)
+
+    let qfq_errored = linq.sql.from_query<ExtUser>(sql.ident("bad name"))
+    assert !qfq_errored.to_query().is_ok()
+    assert ext_usage_sqlite(qfq_errored)
+
+    let sub = linq.sql.from<ExtOrder>()
+        .select(ExtOrder.c().user_id)
+        .where(linq.sql.gt(ExtOrder.c().total, 10.0f64))
+    let qsub = linq.sql.from_subquery<ExtUser, ExtOrder>(sub, "s").select(ExtUser.c().id)
+    let (sq_sqlite, pq_sqlite) = qsub.build(.Sqlite)?
+    std.test.assert_eq(
+        "from subquery sqlite sql",
+        sq_sqlite,
+        "SELECT \"id\" FROM (SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > ?) AS \"s\""
+    )
+    std.test.assert_eq("from subquery sqlite params", pq_sqlite, std.slice.to_vec([sql.Val.Real(10.0)]))
+    let (sq_pg, pq_pg) = qsub.build(.Postgres)?
+    std.test.assert_eq(
+        "from subquery pg sql",
+        sq_pg,
+        "SELECT \"id\" FROM (SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > $1) AS \"s\""
+    )
+    std.test.assert_eq("from subquery pg params", pq_pg, std.slice.to_vec([sql.Val.Real(10.0)]))
+
+    let qsub_star = linq.sql.from_subquery<ExtUser, ExtOrder>(sub, "s")
+    let (sstar_sqlite, pstar_sqlite) = qsub_star.build(.Sqlite)?
+    std.test.assert_eq(
+        "from subquery default star sqlite sql",
+        sstar_sqlite,
+        "SELECT * FROM (SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > ?) AS \"s\""
+    )
+    std.test.assert_eq(
+        "from subquery default star sqlite params",
+        pstar_sqlite,
+        std.slice.to_vec([sql.Val.Real(10.0)])
+    )
+    let (sstar_pg, pstar_pg) = qsub_star.build(.Postgres)?
+    std.test.assert_eq(
+        "from subquery default star pg sql",
+        sstar_pg,
+        "SELECT * FROM (SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > $1) AS \"s\""
+    )
+    std.test.assert_eq(
+        "from subquery default star pg params",
+        pstar_pg,
+        std.slice.to_vec([sql.Val.Real(10.0)])
+    )
+
+    let qsub_bad = linq.sql.from_subquery<ExtUser, ExtOrder>(sub, "bad alias")
+    assert !qsub_bad.to_query().is_ok()
+    assert ext_usage_sqlite(qsub_bad)
+    assert ext_usage_postgres(qsub_bad)
+}
+
+test "sql extended subquery exists and in" {
+    let sub = linq.sql.from<ExtOrder>()
+        .select(ExtOrder.c().user_id)
+        .where(linq.sql.gt(ExtOrder.c().total, 10.0f64))
+    let q_in = linq.sql.from<ExtUser>().where(linq.sql.in_subquery(ExtUser.c().id, sub))
+    let (si_sqlite, pi_sqlite) = q_in.build(.Sqlite)?
+    std.test.assert_eq(
+        "in subquery sqlite sql",
+        si_sqlite,
+        "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"id\" IN (SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > ?)"
+    )
+    std.test.assert_eq("in subquery sqlite params", pi_sqlite, std.slice.to_vec([sql.Val.Real(10.0)]))
+    let (si_pg, pi_pg) = q_in.build(.Postgres)?
+    std.test.assert_eq(
+        "in subquery pg sql",
+        si_pg,
+        "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"id\" IN (SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > $1)"
+    )
+    std.test.assert_eq("in subquery pg params", pi_pg, std.slice.to_vec([sql.Val.Real(10.0)]))
+
+    let ex = linq.sql.from_as<ExtOrder>("o")
+        .select(ExtOrder.c().id)
+        .where(linq.sql.eq(
+            linq.sql.col_as(ExtOrder.c().user_id, "o"),
+            linq.sql.col_as(ExtUser.c().id, "u")
+        ))
+    let q_ex = linq.sql.from_as<ExtUser>("u")
+        .select(linq.sql.col_as(ExtUser.c().id, "u"))
+        .where(linq.sql.exists(ex))
+    let (se_sqlite, pe_sqlite) = q_ex.build(.Sqlite)?
+    std.test.assert_eq(
+        "exists correlated sqlite sql",
+        se_sqlite,
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" WHERE EXISTS (SELECT \"id\" FROM \"orders\" AS \"o\" WHERE \"o\".\"user_id\" = \"u\".\"id\")"
+    )
+    std.test.assert_eq("exists correlated sqlite params", pe_sqlite.len(), 0u64)
+    let (se_pg, pe_pg) = q_ex.build(.Postgres)?
+    std.test.assert_eq(
+        "exists correlated pg sql",
+        se_pg,
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" WHERE EXISTS (SELECT \"id\" FROM \"orders\" AS \"o\" WHERE \"o\".\"user_id\" = \"u\".\"id\")"
+    )
+    std.test.assert_eq("exists correlated pg params", pe_pg.len(), 0u64)
+
+    let q_not_ex = linq.sql.from_as<ExtUser>("u")
+        .select(linq.sql.col_as(ExtUser.c().id, "u"))
+        .where(linq.sql.not(linq.sql.exists(ex)))
+    let (sn_sqlite, pn_sqlite) = q_not_ex.build(.Sqlite)?
+    std.test.assert_eq(
+        "not exists correlated sqlite sql",
+        sn_sqlite,
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" WHERE NOT (EXISTS (SELECT \"id\" FROM \"orders\" AS \"o\" WHERE \"o\".\"user_id\" = \"u\".\"id\"))"
+    )
+    std.test.assert_eq("not exists correlated sqlite params", pn_sqlite.len(), 0u64)
+    let (sn_pg, pn_pg) = q_not_ex.build(.Postgres)?
+    std.test.assert_eq(
+        "not exists correlated pg sql",
+        sn_pg,
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" WHERE NOT (EXISTS (SELECT \"id\" FROM \"orders\" AS \"o\" WHERE \"o\".\"user_id\" = \"u\".\"id\"))"
+    )
+    std.test.assert_eq("not exists correlated pg params", pn_pg.len(), 0u64)
+}
