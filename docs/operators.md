@@ -78,7 +78,7 @@ records Phase 1 differences from System.Linq; semantics are frozen in
 | `Count` | `count` / `count_where` | returns `u64`; empty is `0` |
 | `Min` / `Max` | `min` / `max` | `Option<T>` on empty (no `fails`); follow `std.num.min`/`max` (ties first, NaN loses) |
 | `MinBy` / `MaxBy` | `min_by` / `max_by` | equal keys keep the first element; NaN keys lose to ordered keys |
-| `Aggregate` | `aggregate` | left fold `(move A, move T) -> A`; the C# result-projector role is `.select(...)` after `aggregate` |
+| `Aggregate` | `aggregate` | left fold `(move A, move T) -> A`; no result-projector overload in v1 — apply the result transformation to the returned `A` as a plain function/closure (or fold it into `f`); `aggregate` returns a scalar, not a `Seq` |
 | `ToList` | `to_vec` | moves the internal `Vec<T>` without copying |
 | `ToDictionary` | `to_map` | key borrows (`T -> K`), value consumes (`(move T) -> V`); duplicate key fails `linq.Error.DuplicateKey` before the value selector runs |
 | `ToHashSet` | `to_set` | `Eq + Hash` keys; insertion order preserved until removal |
