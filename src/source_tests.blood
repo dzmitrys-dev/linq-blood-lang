@@ -1,0 +1,114 @@
+namespace linq
+
+@derive(Copy, Eq, Show, std.Default)
+pub struct Entry {
+    pub id: u64,
+    pub score: u64
+}
+
+@derive(Copy, Show)
+pub struct FKey {
+    pub id: u64,
+    pub key: f64
+}
+
+fn sorted_u64(xs: [u64]) -> Vec<u64> {
+    std.slice.to_vec(xs)
+}
+
+fn char_texts(xs: [str]) -> Vec<str> {
+    std.slice.to_vec(xs)
+}
+
+test "from_vec and from_slice" {
+    let v = sorted_u64([1u64, 2, 3])
+    let s = from_vec(move v)
+    std.test.assert_eq("vec", s.to_vec(), sorted_u64([1, 2, 3]))
+    let src = [4u64, 5, 6]
+    let s2 = from_slice(src)
+    std.test.assert_eq("slice", s2.to_vec(), sorted_u64([4, 5, 6]))
+    std.test.assert_eq("src untouched", src[0], 4)
+}
+
+test "associated constructors exist" {
+    let a = Seq.from_vec(sorted_u64([1u64, 2]))
+    std.test.assert_eq("from_vec", a.to_vec(), sorted_u64([1, 2]))
+    let b = Seq.from_slice([7u64, 8])
+    std.test.assert_eq("from_slice", b.to_vec(), sorted_u64([7, 8]))
+    let m: Map<u64, str> = Map.new()
+    m.insert(1u64, "x")
+    let c = Seq.from_map(move m).to_vec()
+    std.test.assert_eq("from_map len", c.len(), 1)
+    std.test.assert_eq("from_map key", c[0].0, 1)
+    std.test.assert_eq("from_map val", c[0].1, "x")
+    let st: Set<u64> = Set.new()
+    st.insert(3u64)
+    std.test.assert_eq("from_set", Seq.from_set(move st).to_vec(), sorted_u64([3]))
+    let e = Seq.from_option(.Some(9u64))
+    std.test.assert_eq("from_option", e.to_vec(), sorted_u64([9]))
+    let f = Seq.from_range(std.iter.range(2, 4))
+    std.test.assert_eq("from_range", f.to_vec(), sorted_u64([2, 3]))
+    let g = Seq.from_range_inclusive(std.iter.range_inclusive(2, 3))
+    std.test.assert_eq("from_range_inclusive", g.to_vec(), sorted_u64([2, 3]))
+    let h = Seq.from_str("ab")
+    std.test.assert_eq("from_str", h.select { move ch => std.text.from_scalar(ch) }.to_vec(), char_texts(["a", "b"]))
+}
+
+test "from_map preserves entry order" {
+    let m: Map<u64, str> = Map.new()
+    m.insert(2u64, "b")
+    m.insert(1u64, "a")
+    let entries = from_map(move m).to_vec()
+    std.test.assert_eq("len", entries.len(), 2)
+    std.test.assert_eq("key0", entries[0].0, 2)
+    std.test.assert_eq("val0", entries[0].1, "b")
+    std.test.assert_eq("key1", entries[1].0, 1)
+    std.test.assert_eq("val1", entries[1].1, "a")
+}
+
+test "from_set yields unique items" {
+    let st: Set<u64> = Set.new()
+    st.insert(3u64)
+    st.insert(1u64)
+    st.insert(3u64)
+    let out = from_set(move st).to_vec()
+    std.test.assert_eq("len", out.len(), 2)
+    assert out.contains(1)
+    assert out.contains(3)
+}
+
+test "from_option both cases" {
+    let some = from_option(Option<u64>.Some(42)).to_vec()
+    std.test.assert_eq("some", some, sorted_u64([42]))
+    let none = from_option(Option<u64>.None).to_vec()
+    std.test.assert_eq("none", none.len(), 0)
+}
+
+test "from_str yields unicode scalars" {
+    let s = "a😀б"
+    std.test.assert_eq("bytes", s.len(), 7)
+    std.test.assert_eq("char count", from_str(s).to_vec().len(), 3)
+    std.test.assert_eq("chars", from_str(s).select { move c => std.text.from_scalar(c) }.to_vec(), char_texts(["a", "😀", "б"]))
+}
+
+test "range and inclusive range" {
+    std.test.assert_eq("range", from_range(std.iter.range(2, 5)).to_vec(), sorted_u64([2, 3, 4]))
+    std.test.assert_eq("empty range", from_range(std.iter.range(5, 5)).to_vec().len(), 0)
+    std.test.assert_eq("incl", from_range_inclusive(std.iter.range_inclusive(2, 5)).to_vec(), sorted_u64([2, 3, 4, 5]))
+    std.test.assert_eq("one incl", from_range_inclusive(std.iter.range_inclusive(2, 2)).to_vec(), sorted_u64([2]))
+}
+
+test "empty sources construct empty seqs" {
+    let empty_vec: Vec<u64> = []
+    std.test.assert_eq("empty vec", from_vec(move empty_vec).to_vec().len(), 0)
+    let empty_slice: [u64] = []
+    std.test.assert_eq("empty slice", from_slice(empty_slice).to_vec().len(), 0)
+    let empty_map: Map<u64, str> = Map.new()
+    std.test.assert_eq("empty map", from_map(move empty_map).to_vec().len(), 0)
+    let empty_set: Set<u64> = Set.new()
+    std.test.assert_eq("empty set", from_set(move empty_set).to_vec().len(), 0)
+    std.test.assert_eq("empty option", from_option(Option<u64>.None).to_vec().len(), 0)
+    std.test.assert_eq("empty str", from_str("").to_vec().len(), 0)
+    std.test.assert_eq("empty range", from_range(std.iter.range(3, 3)).to_vec().len(), 0)
+    std.test.assert_eq("empty incl range", from_range_inclusive(std.iter.range_inclusive(5, 2)).to_vec().len(), 0)
+}
