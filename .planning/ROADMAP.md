@@ -81,7 +81,13 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Buffering adapters `chunk`, `distinct`, `distinct_by`, `order_by`, `group_by`, and `reverse` are implemented and explicitly documented as buffering/allocating.
   4. Terminals (`fold`/`aggregate`, `count`, `each`, `to_vec`, `to_map`, `to_set`, `any`, `all`, `find`, `find_map`, `position`, `min`/`max`/`min_by`/`max_by`, `sum`, `average`, `first*`/`last*`, `element_at`) work with inline closures (including capturing) while stored callbacks use capture-free `fn` pointers or `Pred`/`MapFn`/`FilterMapper` policy structs documented with examples.
   5. One-shot single-pass semantics are documented and tested, and `Result`-item core adapters/terminals including `collect_result` work.
-**Plans**: TBD
+**Plans**: 6 plans
+- [ ] `03-01-PLAN.md` — Lazy `Lazy<I,T>` newtype + `linq.iter.from` tracer, streaming adapters (`where`, `select`, `filter_map`, `select_many`, `take`, `skip`, `take_while`, `skip_while`, `chain`, `zip`, `index`, `fuse`) and streaming `@budget(max_heap_allocs: 0)` wrappers; `blood-lint.json` affine list
+- [ ] `03-02-PLAN.md` — Policy traits `Pred`/`MapFn`/`FilterMapper`, `_with` streaming adapters, copy/non-Copy policy tests, consumer-namespace qualification and policy budget wrapper
+- [ ] `03-03-PLAN.md` — Lazy sources/converters (`VecIter`, `OptionIter`, `from_vec`, `from_slice`, `from_map`, `from_set`, `from_option`, `from_str`, `from_chars`, `from_char_indices`) + std/custom iterator tests
+- [ ] `03-04-PLAN.md` — Lazy terminals (D-05 list) with inline closures plus Result-item core (`collect_result`, `ok_values`, `err_values`)
+- [ ] `03-05-PLAN.md` — Buffering adapters (`chunk`, `distinct`, `reverse` deferred; `order_by`, `group_by`, `distinct_by` + `_with` eager-buffered) + `heap_allocs` measurement
+- [ ] `03-06-PLAN.md` — Form L docs sync (`docs/contract.md`, `docs/operators.md`, `README.md`) and full Phase 3 gate (dev + release)
 
 ### Phase 4: Method-Chain Query DSL
 **Goal**: Developers can express LINQ-style queries through the `linq.query.from(...)` method-chain DSL with the full clause vocabulary and eager parity to `Seq<T>`, without compiler or syntax changes.
