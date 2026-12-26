@@ -1,0 +1,38 @@
+namespace consumer
+
+@derive(Copy, Show)
+pub struct CEven {
+    pub pad: u64
+}
+
+impl linq.Pred<u64> for CEven {
+    fn check(p: CEven, x: u64) -> bool {
+        let _ = p.pad
+        x % 2 == 0
+    }
+}
+
+@derive(Show)
+pub struct CAbsorb {
+    pub values: Vec<u64>
+}
+
+impl linq.FilterMapper<u64, u64> for CAbsorb {
+    fn apply(m: CAbsorb, x: u64) -> Option<u64> {
+        if x % 2 == 0 {
+            .Some(x + m.values[0])
+        } else {
+            .None
+        }
+    }
+}
+
+test "consumer namespace lazy qualified" {
+    let out = linq.iter.from(0..8)
+        .where_with(CEven { pad: 0u64 })
+        .filter_map_with(CAbsorb { values: [1u64] })
+        .to_vec()
+    std.test.assert_eq("consumer policy", out, std.slice.to_vec([1u64, 3, 5, 7]))
+    let lazy_typed: linq.iter.Lazy<std.Range, u64> = linq.iter.from(0..3)
+    std.test.assert_eq("typed lazy", lazy_typed.to_vec(), std.slice.to_vec([0u64, 1, 2]))
+}
