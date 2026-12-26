@@ -151,6 +151,49 @@ pub fn SelectQ.where_if<T>(move q: SelectQ<T>, cond: bool, move pred: sql.Query)
     out
 }
 
+/// Build one rendered join clause (`<keyword><table> AS <alias> ON <predicate>`): the join
+/// keyword (`"INNER JOIN "` / `"LEFT JOIN "`) is a fixed literal, `table` is a trusted/validated
+/// `sql.Query`, `alias` passes through `push_ident` (validated and quoted at build), and `on` is
+/// pushed as a Query predicate. An empty or errored `on` records deferred `sql.Error.Usage` (errored
+/// predicates still propagate through `push_query` when non-empty).
+priv fn join_query(keyword: str, table: sql.Query, alias: str, on: sql.Query) -> sql.Query {
+    let b = sql.begin(8u64, 32u64)
+    b.lit(keyword)
+    b.push_query(table)
+    b.lit(" AS ")
+    b.push_ident(alias)
+    b.lit(" ON ")
+    if !on.is_empty() {
+        b.push_query(on)
+    } else {
+        b.record_error(sql.Error.Usage)
+    }
+    b.finish()
+}
+
+/// Add an inner join (`INNER JOIN <table> AS <alias> ON <on>`; C# `Join` analogue). `join` is the
+/// single canonical inner-join method — there is no second inner-join alias. Table handles come
+/// from `T.table()` or validated `sql.ident`; `alias` passes through `push_ident` (validated and
+/// quoted with deferred `sql.Error.Usage` on invalid names); the ON predicate is a typed
+/// `sql.Query` (use `col_as` alias-qualified columns) whose operands bind as parameters. Joins
+/// render in call order; an empty or errored ON records deferred `sql.Error.Usage`.
+pub fn SelectQ.join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on: sql.Query) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    out.joins.push(join_query("INNER JOIN ", table, alias, on))
+    out
+}
+
+/// Add a left outer join (`LEFT JOIN <table> AS <alias> ON <on>`; C# left-join analogue). Table
+/// handles come from `T.table()` or validated `sql.ident`; `alias` passes through `push_ident`
+/// (validated and quoted with deferred `sql.Error.Usage` on invalid names); the ON predicate is a
+/// typed `sql.Query` (use `col_as` alias-qualified columns) whose operands bind as parameters.
+/// Joins render in call order; an empty or errored ON records deferred `sql.Error.Usage`.
+pub fn SelectQ.left_join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on: sql.Query) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    out.joins.push(join_query("LEFT JOIN ", table, alias, on))
+    out
+}
+
 /// Append an ordering item (C# `OrderBy`/`ThenBy` item): ordering items join with `", "` in call
 /// order and an empty item is ignored at render time.
 pub fn SelectQ.order_by<T>(move q: SelectQ<T>, move ord: sql.Query) -> SelectQ<T> {

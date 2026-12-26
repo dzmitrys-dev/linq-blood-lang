@@ -542,7 +542,7 @@ test "sql join alias validation and empty on" {
         linq.sql.col_as(SelUser.c().id, "u")
     )
     let qbad_alias = linq.sql.from_as<SelUser>("u")
-        .join(SelOrder.table(), "bad alias", move bad_on)
+        .join(SelOrder.table(), "bad alias", bad_on)
         .select(linq.sql.col_as(SelUser.c().id, "u"))
     assert !qbad_alias.to_query().is_ok()
     let rbad_alias: Result<(str, Vec<sql.Val>), sql.Error> = try qbad_alias.build(.Sqlite)
