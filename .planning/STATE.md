@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: Typed SQL Builder Core
 status: executing
-stopped_at: Completed 05-04-PLAN.md
-last_updated: "2026-12-26T22:00:27.718Z"
+stopped_at: Completed 05-05-PLAN.md
+last_updated: "2026-12-26T22:10:45.930Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 04 complete, transitioned to Phase 5
-state_head: 9f498505fb70681bdde2339a06b486fb0863f17c
+state_head: 6bcd87283516779e1d085564184a82af9e421778
 progress:
   total_phases: 7
   completed_phases: 4
   total_plans: 26
-  completed_plans: 24
+  completed_plans: 25
   percent: 57
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 05 (Typed SQL Builder Core) — READY TO EXECUTE
-Plan: 5 of 6
+Plan: 6 of 6
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 04 complete, transitioned to Phase 5
 Progress: [██████░░░░] 57%
@@ -82,6 +82,7 @@ Progress: [██████░░░░] 57%
 | Phase 05 P02 | 4 min (274 s) | 2 tasks | 2 files |
 | Phase 05 P03 | 3 min (225 s) | 2 tasks | 2 files |
 | Phase 05 P04 | 3 min (185 s) | 2 tasks | 2 files |
+| Phase 05 P05 | 7 min (469 s) | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -232,6 +233,14 @@ Recent decisions affecting current work:
 - [Phase 05]: Typed aggregate expressions work in projections, HAVING, ORDER BY and over scalar expressions (sum(add(total, 0.0f64))); count() keeps groups/HAVING/WHERE while clearing distinct/order/limit/offset (D-04, D-06, SQL-03, SQL-05, SQL-13)
 - [Phase 05]: TDD RED evidence recorded semantically for both tasks: Blood 0.0.24 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02/03/04 and 05-01..05-03 precedent
 - [Phase 05]: Shared requirement IDs SQL-04, SQL-05, SQL-10 remained blocked by the ready-ids gate because sibling Phase 5 plans declare them without summaries yet; none marked complete here
+- [Phase 05]: cte stores an owned name copy + dialect-neutral sub.to_query(); SelectQ.with appends definitions in call order and render_full emits WITH "name" AS (<body>) via push_ident/push_query (invalid names deferred Usage; no recursive CTE/column-list) (D-07, SQL-13)
+- [Phase 05]: from_query/from_cte/from_subquery start with default * projection; from_query empty source records deferred Usage through note_err without losing existing errors; from_cte/from_subquery validate names/aliases through push_ident (D-07, SQL-13)
+- [Phase 05]: exists/in_subquery splice sub.to_query() via push_query so holes rebase; correlated references use col_as outer aliases; from_query/from_subquery/exists/in_subquery accept trusted builder output only (D-07, T-05-19, T-05-20)
+- [Phase 05]: All six set ops share add_set_op/set_op_sql with read-borrow other: prior error wins, errored second arm copies its error, first/second-arm tails or CTE/compound second arms record deferred Usage; outer order_by/limit/offset/first/with/with_prepare apply to the whole compound and CTE prefix precedes arms (D-07, D-08, SQL-13)
+- [Phase 05]: gate_error is the documented explicit Dialect.Sqlite match rejecting INTERSECT ALL/EXCEPT ALL (DialectCaps lacks set-op ALL flag); build fails Usage, to_query_for(.Sqlite) returns errored Query preserving PrepareMode, to_query_for(.Postgres) renders; to_query() stays dialect-neutral without gates/bind-limit and Phase 6 must use to_query_for(Db.dialect()) or build (D-02, D-07, D-08, SQL-10, T-05-21, T-05-23)
+- [Phase 05]: Compound body mutators (select/select_as/select_query/distinct/where/where_if/group_by/having/join/left_join) call reject_if_compound and record deferred Usage instead of mutating unused single-select fields; count() already errors on compound (05-03) (D-07, D-08, T-05-22)
+- [Phase 05]: TDD RED evidence recorded semantically for both 05-05 tasks: Blood 0.0.24 test output format unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02/03/04 and 05-01..05-04 precedent
+- [Phase 05]: Shared requirement IDs SQL-10, SQL-13 remained blocked by the ready-ids gate because sibling Phase 5 plan 05-06 declares them without a SUMMARY yet; none marked complete here
 
 ### Pending Todos
 
@@ -252,6 +261,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T22:00:27.553Z
-Stopped at: Completed 05-04-PLAN.md
+Last session: 2026-12-26T22:10:45.756Z
+Stopped at: Completed 05-05-PLAN.md
 Resume file: None
