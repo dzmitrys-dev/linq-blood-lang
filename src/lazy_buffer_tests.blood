@@ -37,3 +37,79 @@ test "lazy distinct and reverse" {
     let rev_words = linq.iter.from_vec(move words).reverse().to_vec()
     std.test.assert_eq("reverse str", rev_words, char_texts(["c", "bb", "a"]))
 }
+
+@derive(Copy, Show)
+pub struct LazyScore {
+    pub id: u64,
+    pub score: u64
+}
+
+test "lazy order_by stable and policy" {
+    let xs = std.slice.to_vec([
+        LazyScore { id: 1, score: 5 },
+        LazyScore { id: 2, score: 3 },
+        LazyScore { id: 3, score: 3 }
+    ])
+    let sorted = linq.iter.from_vec(xs).order_by({ x => x.score }).to_vec()
+    std.test.assert_eq("order stable len", sorted.len(), 3)
+    std.test.assert_eq("order stable id0", sorted[0].id, 2)
+    std.test.assert_eq("order stable id1", sorted[1].id, 3)
+    std.test.assert_eq("order stable id2", sorted[2].id, 1)
+
+    let xs2 = sorted_u64([5, 1, 4, 2, 3])
+    let sorted2 = linq.iter.from_vec(move xs2).order_by_with(LazyModKey { m: 2u64 }).to_vec()
+    std.test.assert_eq("order_by_with", sorted2, sorted_u64([4, 2, 5, 1, 3]))
+
+    let nan_items: Vec<f64> = [2.0, std.f64.NAN, 1.0]
+    let nan_sorted = linq.iter.from_vec(move nan_items).order_by({ x => x }).to_vec()
+    std.test.assert_eq("order nan first", nan_sorted[0], 1.0)
+    std.test.assert_eq("order nan second", nan_sorted[1], 2.0)
+    assert std.f64.is_nan(nan_sorted[2])
+
+    let pairs = std.slice.to_vec([(2u64, 1u64), (1u64, 2u64), (1u64, 1u64)])
+    let multi = linq.iter.from_vec(pairs).order_by({ p => (p.0, p.1) }).to_vec()
+    std.test.assert_eq("tuple key len", multi.len(), 3)
+    std.test.assert_eq("tuple key first a", multi[0].0, 1)
+    std.test.assert_eq("tuple key first b", multi[0].1, 1)
+    std.test.assert_eq("tuple key second a", multi[1].0, 1)
+    std.test.assert_eq("tuple key second b", multi[1].1, 2)
+    std.test.assert_eq("tuple key third a", multi[2].0, 2)
+    std.test.assert_eq("tuple key third b", multi[2].1, 1)
+
+    let ordered: linq.iter.Lazy<linq.iter.VecIter<u64>, u64> = linq.iter.from(0..3).order_by({ x => x })
+    std.test.assert_eq("order_by VecIter cursor", ordered.to_vec(), sorted_u64([0, 1, 2]))
+}
+
+test "lazy group_by and distinct_by" {
+    let xs = std.slice.to_vec([
+        LazyScore { id: 1, score: 2 },
+        LazyScore { id: 2, score: 1 },
+        LazyScore { id: 3, score: 2 }
+    ])
+    let groups = linq.iter.from_vec(xs).group_by({ x => x.score }).to_vec()
+    std.test.assert_eq("group len", groups.len(), 2)
+    std.test.assert_eq("group key0", groups[0].0, 2)
+    std.test.assert_eq("group bucket0 len", groups[0].1.len(), 2)
+    std.test.assert_eq("group bucket0 first", groups[0].1[0].id, 1)
+    std.test.assert_eq("group bucket0 second", groups[0].1[1].id, 3)
+    std.test.assert_eq("group key1", groups[1].0, 1)
+
+    let xs2 = sorted_u64([1, 2, 3, 1, 2])
+    let groups2 = linq.iter.from_vec(move xs2).group_by_with(LazyModKey { m: 2u64 }).to_vec()
+    std.test.assert_eq("group_with len", groups2.len(), 2)
+    std.test.assert_eq("group_with key0", groups2[0].0, 1)
+    std.test.assert_eq("group_with key1", groups2[1].0, 0)
+
+    let db = linq.iter.from_vec(sorted_u64([1, 2, 3, 4, 5])).distinct_by({ x => x % 2 }).to_vec()
+    std.test.assert_eq("distinct_by", db, sorted_u64([1, 2]))
+    let dbw = linq.iter.from_vec(sorted_u64([1, 2, 3, 4, 5])).distinct_by_with(LazyModKey { m: 2u64 }).to_vec()
+    std.test.assert_eq("distinct_by_with", dbw, sorted_u64([1, 2]))
+}
+
+test "lazy buffering allocates" {
+    let before = std.perf.heap_allocs()
+    let out = linq.iter.from(0..100).reverse().to_vec()
+    let after = std.perf.heap_allocs()
+    assert after > before
+    assert out.len() == 100
+}
