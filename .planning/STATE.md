@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Eager Operator Breadth & Native Sources
 status: executing
-stopped_at: Completed 02-03-PLAN.md
-last_updated: "2026-12-26T16:23:09.916Z"
+stopped_at: Completed 02-04-PLAN.md
+last_updated: "2026-12-26T16:29:57.589Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 01 complete, transitioned to Phase 2
-state_head: 2e0bba611730b3fe3beeb4a36be6fef40064ffcb
+state_head: a7ac72b71f89fd49da4c3bce6a66c052a267beee
 progress:
   total_phases: 7
   completed_phases: 1
   total_plans: 11
-  completed_plans: 8
+  completed_plans: 9
   percent: 14
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 02 (Eager Operator Breadth & Native Sources) — READY TO EXECUTE
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Ready to execute
 Last activity: 2026-12-26 — Phase 01 complete, transitioned to Phase 2
 Progress: [█░░░░░░░░░] 14%
@@ -63,6 +63,7 @@ Progress: [█░░░░░░░░░] 14%
 | Phase 02 P01 | 4 min | 2 tasks | 5 files |
 | Phase 02 P02 | 4 min | 3 tasks | 4 files |
 | Phase 02 P03 | 4 min | 3 tasks | 6 files |
+| Phase 02 P04 | 4 min (252 s) | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -111,6 +112,11 @@ Recent decisions affecting current work:
 - [Phase 02]: zip reverses both sides and pairs with try_pop until the shorter side ends; default_if_empty uses only the explicit move fallback; concat/append/prepend consume arguments and preserve order without Clone/aliases (EAGER-14, EAGER-15, EAGER-16, D-03, D-04, T-02-13)
 - [Phase 02]: TDD RED evidence recorded semantically for all three tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1 / 02-01 / 02-02 precedent
 - [Phase 02]: Shared requirements EAGER-30 and EAGER-32 (also declared by 02-06) stayed blocked by the ready-ids gate; marked complete: EAGER-06, EAGER-09, EAGER-14, EAGER-15, EAGER-16, EAGER-22, EAGER-23
+- [Phase 02]: Fallible callbacks for select/where/aggregate/each use the implicit failure variable E (never in <...>) and propagate via ?; infallible callers keep no failure row and no ?, with no try-suffixed aliases (EAGER-34, D-10, D-13, T-02-16)
+- [Phase 02]: collect_result returns Result<Vec<T>, E> (not fails E), short-circuits at the first .Err via ?, returns .Ok empty on empty and requires no T: Clone (EAGER-34, D-10, T-02-14)
+- [Phase 02]: Borrowed-slice helpers take xs: [T] read-borrow: where_slice_copy<T: std.Copy>, where_slice_clone<T: std.Clone>, select_slice(f: T -> U from { xs, f }) with owned U, count_where_slice -> u64; Vec and arrays auto-borrow (EAGER-35, D-11, T-02-15)
+- [Phase 02]: CountExt<T> is scalar-only (count_where -> u64, any_where -> bool, all_where -> bool, position -> Option<u64>) for Vec<T> and [T] with for...else short-circuit bodies and no std inherent name collisions (EAGER-35, D-11, D-13, T-02-15)
+- [Phase 02]: TDD RED evidence recorded semantically for both tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1 / 02-01 / 02-02 / 02-03 precedent
 
 ### Pending Todos
 
@@ -133,6 +139,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T16:23:09.860Z
-Stopped at: Completed 02-03-PLAN.md
+Last session: 2026-12-26T16:29:57.534Z
+Stopped at: Completed 02-04-PLAN.md
 Resume file: None
