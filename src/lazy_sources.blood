@@ -1,0 +1,80 @@
+/// Owning lazy sources and collection converters (namespace `linq.iter`).
+namespace linq.iter
+
+/// Owning `Vec` iterator state machine: the backing `Vec<T>` is stored reversed
+/// so `try_pop()` yields elements in original encounter order; `T: std.Storable`
+/// is required for generic element extraction.
+pub struct VecIter<T> {
+    priv v: Vec<T>
+}
+
+impl<T: std.Storable> std.Iter<T> for VecIter<T> {
+    fn next(mut s: VecIter<T>) -> Option<T> {
+        s.v.try_pop()
+    }
+}
+
+/// Wrap an owned `Vec<T>` as a one-shot `Lazy` source (C# `AsEnumerable` staging
+/// analogue — source staging, not a query operator): moves the `Vec` with no
+/// element clones, reverses it in place in O(n), and yields elements in original
+/// order; requires `T: std.Storable`.
+pub fn from_vec<T: std.Storable>(move v: Vec<T>) -> Lazy<VecIter<T>, T> {
+    let xs = move v
+    xs.reverse()
+    Lazy { inner: VecIter { v: xs } }
+}
+
+/// Clone slice elements into an owned `VecIter<T>` source: requires
+/// `T: std.Clone + std.Storable`, leaves the source slice readable, and yields
+/// elements in original order (no borrowed-slice iterator exists in 0.0.23).
+pub fn from_slice<T: std.Clone + std.Storable>(xs: [T]) -> Lazy<VecIter<T>, T> {
+    let out: Vec<T> = []
+    for x in xs {
+        out.push(x.clone())
+    }
+    out.reverse()
+    Lazy { inner: VecIter { v: out } }
+}
+
+/// Consume a `Map<K, V>` as `(K, V)` entry pairs in Map entry (insertion) order
+/// (C# `AsEnumerable` over a dictionary analogue): `into_entries()` moves the
+/// map with no element clones and needs no `Eq`/`Hash` bounds on the caller;
+/// requires `K: std.Storable, V: std.Storable`.
+pub fn from_map<K: std.Storable, V: std.Storable>(move m: Map<K, V>) -> Lazy<VecIter<(K, V)>, (K, V)> {
+    let entries = m.into_entries()
+    entries.reverse()
+    Lazy { inner: VecIter { v: entries } }
+}
+
+/// Consume a `Set<T>` and clone its items into an owned `VecIter<T>` source in
+/// Set order (C# `AsEnumerable` over a set analogue): `Set.items()` clones each
+/// element, so `T: std.Clone + std.Storable` is required.
+pub fn from_set<T: std.Clone + std.Storable>(move s: Set<T>) -> Lazy<VecIter<T>, T> {
+    let out: Vec<T> = s.items()
+    out.reverse()
+    Lazy { inner: VecIter { v: out } }
+}
+
+/// Owning `Option` iterator state machine yielding zero or one element; the
+/// `done` flag makes exhaustion sticky after the single `std.Option.take`.
+pub struct OptionIter<T> {
+    priv o: Option<T>,
+    priv done: bool
+}
+
+impl<T: std.Storable> std.Iter<T> for OptionIter<T> {
+    fn next(mut s: OptionIter<T>) -> Option<T> {
+        if s.done {
+            return .None
+        }
+        s.done = true
+        std.Option.take(mut s.o)
+    }
+}
+
+/// Yield zero or one element from an owned `Option<T>` (C# `AsEnumerable` over
+/// a nullable/lifted value analogue): moves the payload with no clone and
+/// requires `T: std.Storable`.
+pub fn from_option<T: std.Storable>(move o: Option<T>) -> Lazy<OptionIter<T>, T> {
+    Lazy { inner: OptionIter { o: o, done: false } }
+}
