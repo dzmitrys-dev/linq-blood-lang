@@ -414,11 +414,11 @@ test "sql render bind limit and malicious input" {
     let qe = linq.sql.from<SelUser>().where(linq.sql.eq(SelUser.c().email, evil))
     let (se, pe) = qe.build(.Sqlite)?
     std.test.assert_eq("malicious input sqlite sql", se, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"email\" = ?")
-    std.test.assert_eq("malicious input sqlite params", pe, std.slice.to_vec([sql.Val.Text(evil)]))
+    std.test.assert_eq("malicious input sqlite params", pe, std.slice.to_vec([sql.Val.Text("x'); DROP TABLE \"users\"; --")]))
     assert !se.contains("DROP")
     let (sep, pep) = qe.build(.Postgres)?
     std.test.assert_eq("malicious input pg sql", sep, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"email\" = $1")
-    std.test.assert_eq("malicious input pg params", pep, std.slice.to_vec([sql.Val.Text(evil)]))
+    std.test.assert_eq("malicious input pg params", pep, std.slice.to_vec([sql.Val.Text("x'); DROP TABLE \"users\"; --")]))
     assert !sep.contains("DROP")
 
     let qbad = linq.sql.from<SelUser>().select_query(sql.ident("bad name"))

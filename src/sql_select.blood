@@ -151,6 +151,92 @@ pub fn SelectQ.where_if<T>(move q: SelectQ<T>, cond: bool, move pred: sql.Query)
     out
 }
 
+/// Append an ordering item (C# `OrderBy`/`ThenBy` item): ordering items join with `", "` in call
+/// order and an empty item is ignored at render time.
+pub fn SelectQ.order_by<T>(move q: SelectQ<T>, move ord: sql.Query) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    out.orders.push(ord)
+    out
+}
+
+/// Limit the result to at most `n` rows (C# `Take`); `n` is bound as a `u64` parameter (values
+/// above `i64::MAX` surface a deferred `sql.Error.Usage` at build).
+pub fn SelectQ.limit<T>(move q: SelectQ<T>, n: u64) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    out.limit_n = Option.Some { value: n }
+    out
+}
+
+/// Skip the first `n` rows (C# `Skip`); `n` is bound as a `u64` parameter. Offset without a limit
+/// renders dialect-native forms (`LIMIT -1 OFFSET ?` on SQLite, bare `OFFSET $1` on PostgreSQL,
+/// and the portable sentinel form through `to_query`).
+pub fn SelectQ.offset<T>(move q: SelectQ<T>, n: u64) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    out.offset_n = Option.Some { value: n }
+    out
+}
+
+/// Keep only the first row (C# `First`); sets/overrides `LIMIT 1` as a bound parameter.
+pub fn SelectQ.first<T>(move q: SelectQ<T>) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    out.limit_n = Option.Some { value: 1u64 }
+    out
+}
+
+/// Replace the projections with a portable `COUNT(*) AS "count"` aggregate (C# `Count` over a
+/// query): preserves `from`/`where` (and future joins/grouping/HAVING/CTEs), clears `distinct`,
+/// ordering, `limit` and `offset`, and returns a `SelectQ<u64>`. A compound query records a
+/// deferred `sql.Error.Usage`. The quoted alias is emitted through `push_ident` (dynamic-shape).
+pub fn SelectQ.count<T>(move q: SelectQ<T>) -> SelectQ<u64> {
+    let SelectQ {
+        default_projs,
+        projs: _,
+        from,
+        joins,
+        distinct_flag: _,
+        wheres,
+        groups,
+        havings,
+        orders: _,
+        limit_n: _,
+        offset_n: _,
+        ctes,
+        first_arm,
+        rest: _,
+        prepare_mode,
+        err
+    } = move q
+    let out_err: Option<sql.Error> = err
+    if first_arm is Option.Some { .. } {
+        if out_err is Option.None {
+            out_err = Option.Some { value: sql.Error.Usage }
+        }
+    }
+    let pb = sql.begin(0u64, 8u64)
+    pb.lit("COUNT(*) AS ")
+    pb.push_ident("count")
+    let count_proj: sql.Query = pb.finish()
+    let projs: Vec<sql.Query> = [count_proj]
+    SelectQ {
+        default_projs,
+        projs,
+        from,
+        joins,
+        distinct_flag: false,
+        wheres,
+        groups,
+        havings,
+        orders: Vec.new<sql.Query>(),
+        limit_n: Option<u64>.None,
+        offset_n: Option<u64>.None,
+        ctes,
+        first_arm: Option<sql.Query>.None,
+        rest: Vec.new<(SetOp, sql.Query)>(),
+        prepare_mode,
+        err: out_err
+    }
+}
+
 priv fn render_body<T>(q: SelectQ<T>) -> sql.Query {
     let b = sql.begin(16u64, 128u64)
     b.lit("SELECT ")
@@ -237,26 +323,75 @@ priv fn render_full<T>(q: SelectQ<T>, dialect: Option<sql.Dialect>) -> sql.Query
     let b = sql.begin(24u64, 160u64)
     let body: sql.Query = render_body(q)
     b.push_query(body)
+    if q.orders.len() > 0u64 {
+        let oq: sql.Query = sql.order_by(q.orders)
+        if !oq.is_empty() {
+            b.lit(" ")
+            b.push_query(oq)
+        }
+    }
     push_limit_offset(mut b, q.limit_n, q.offset_n, dialect)
     b.finish().with_prepare(q.prepare_mode)
 }
 
 /// Render the SELECT builder into a dialect-neutral `sql.Query` (C# `ToQuery` analogue);
-/// read-borrows `q`.
+/// read-borrows `q`. Offset-only queries use the portable `LIMIT ? OFFSET ?` sentinel form; no
+/// bind-limit gate runs here.
 pub fn SelectQ.to_query<T>(q: SelectQ<T>) -> sql.Query {
     render_full(q, Option<sql.Dialect>.None)
 }
 
+/// Render the SELECT builder as a dialect-native `sql.Query` for `dialect` (offset-only uses
+/// SQLite `LIMIT -1 OFFSET ?` / PostgreSQL bare `OFFSET $n`) carrying `with_prepare` mode;
+/// read-borrows `q`. Dialect gates and bind-limit enforcement run in `build`.
+pub fn SelectQ.to_query_for<T>(q: SelectQ<T>, dialect: sql.Dialect) -> sql.Query {
+    render_full(q, Option<sql.Dialect>.Some { value: dialect })
+}
+
+/// Attach a prepared-statement strategy to the rendered query (C# command-preparation analogue;
+/// `sql.PrepareMode.Always` caches aliased/dynamic-shape queries); propagates through `to_query`,
+/// `to_query_for` and `build`.
+pub fn SelectQ.with_prepare<T>(move q: SelectQ<T>, mode: sql.PrepareMode) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    out.prepare_mode = mode
+    out
+}
+
 /// Render the SELECT builder for `dialect` returning SQL text and bound `sql.Val` parameters
 /// (C# `Build` analogue); read-borrows `q` so both `.Sqlite` and `.Postgres` render from one
-/// builder without cloning.
+/// builder without cloning. Enforces the dialect bind-parameter limit
+/// (`dialect.caps().max_bind_params`: SQLite 32,766 / PostgreSQL 32,767) with `sql.Error.Usage`.
 pub fn SelectQ.build<T>(q: SelectQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error } {
-    render_full(q, Option<sql.Dialect>.Some { value: dialect }).build(dialect)?
+    let rendered: sql.Query = render_full(q, Option<sql.Dialect>.Some { value: dialect })
+    let (s, params) = rendered.build(dialect)?
+    let caps: sql.DialectCaps = dialect.caps()
+    if params.len() > caps.max_bind_params {
+        fail sql.Error.Usage
+    }
+    (s, params)
 }
 
 /// Render the SELECT builder for `dialect` as SQL text only (C# preview/`ToSql` analogue);
-/// read-borrows `q`.
+/// read-borrows `q` and applies the same dialect gates and bind-limit check as `build`.
 pub fn SelectQ.to_sql<T>(q: SelectQ<T>, dialect: sql.Dialect) -> str fails { sql.Error } {
     let (s, _params) = q.build(dialect)?
     s
+}
+
+/// Ascending ordering item defaulting to explicit `NULLS LAST` (C# `OrderBy`; pkg/sql
+/// `sql.asc`): `col ASC NULLS LAST`, with the column rendered through `ColumnRef`.
+pub fn asc<T, C: ColumnRef<T>>(col: C) -> sql.Query {
+    sql.asc(column_query(col))
+}
+
+/// Descending ordering item defaulting to explicit `NULLS LAST` (C# `OrderByDescending`;
+/// pkg/sql `sql.desc`): `col DESC NULLS LAST`.
+pub fn desc<T, C: ColumnRef<T>>(col: C) -> sql.Query {
+    sql.desc(column_query(col))
+}
+
+/// Ordering item with explicit direction and null placement (C# ordered query with nulls policy):
+/// delegates to `sql.order` so `NULLS FIRST`/`NULLS LAST` is emitted explicitly for both dialects.
+pub fn order<T, C: ColumnRef<T>>(col: C, dir: sql.Dir, nulls: sql.Nulls) -> sql.Query {
+    sql.order(column_query(col), dir, nulls)
 }
