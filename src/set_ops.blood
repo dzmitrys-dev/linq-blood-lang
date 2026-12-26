@@ -1,0 +1,178 @@
+namespace linq
+
+/// Extract owned keys from a `Map` in insertion order (consumes the map, no `Clone`).
+priv fn collect_map_keys<T, U>(move m: Map<T, U>) -> Vec<T> {
+    let entries = m.into_entries()
+    let out: Vec<T> = []
+    for entry in move entries {
+        let (k, _v) = entry
+        out.push(k)
+    }
+    out
+}
+
+/// Extract owned values from a `Map` in insertion order (consumes the map, no `Clone`).
+priv fn collect_map_values<T, U>(move m: Map<T, U>) -> Vec<U> {
+    let entries = m.into_entries()
+    let out: Vec<U> = []
+    for entry in move entries {
+        let (_k, v) = entry
+        out.push(v)
+    }
+    out
+}
+
+/// Remove duplicate elements keeping the first occurrence of each (C# `Distinct`),
+/// preserving first-occurrence order. Uses a zero-clone `Map<T, ()>` plus
+/// `into_entries` recovery (no `Clone` bound, never removes from the map). NaN
+/// follows the `std.Map` limitation (repeated NaN keys do not collapse; no runtime
+/// guard). An empty sequence yields an empty `Seq`.
+pub fn Seq.distinct<T: std.Eq + std.Hash>(move s: Seq<T>) -> Seq<T> {
+    let seen: Map<T, ()> = Map.new()
+    for x in move s.items {
+        if !seen.contains(x) {
+            seen.insert(x, ())
+        }
+    }
+    Seq { items: collect_map_keys(move seen) }
+}
+
+/// Remove elements whose key selector result was already seen, keeping the first
+/// occurrence of each key (C# `DistinctBy`) in first-occurrence order. The key
+/// selector `T -> K` read-borrows; a zero-clone `Map<K, T>` recovers the owned
+/// first elements via `into_entries` (no bounds on `T`, no `Clone`). NaN keys
+/// follow the `std.Map` limitation; an empty sequence yields an empty `Seq`.
+pub fn Seq.distinct_by<T, K: std.Eq + std.Hash>(move s: Seq<T>, key: T -> K) -> Seq<T> {
+    let seen: Map<K, T> = Map.new()
+    for x in move s.items {
+        let k = key(x)
+        if !seen.contains(k) {
+            seen.insert(k, x)
+        }
+    }
+    Seq { items: collect_map_values(move seen) }
+}
+
+/// Union of two sequences without duplicates (C# `Union`): emits the first
+/// sequence's elements in first-occurrence order, then the elements of `other`
+/// whose value was not seen. Empty inputs contribute nothing; zero-clone
+/// `Map<T, ()>` + `into_entries` recovery, no `Clone`, no removals. NaN keys
+/// follow the `std.Map` limitation.
+pub fn Seq.union<T: std.Eq + std.Hash>(move s: Seq<T>, move other: Seq<T>) -> Seq<T> {
+    let seen: Map<T, ()> = Map.new()
+    for x in move s.items {
+        if !seen.contains(x) {
+            seen.insert(x, ())
+        }
+    }
+    for x in move other.items {
+        if !seen.contains(x) {
+            seen.insert(x, ())
+        }
+    }
+    Seq { items: collect_map_keys(move seen) }
+}
+
+/// Union by key without duplicate keys (C# `UnionBy`): first occurrence wins
+/// across the first sequence then the unseen keys of `other`, in first-occurrence
+/// order. The key selector `T -> K` read-borrows; a zero-clone `Map<K, T>` recovers
+/// the owned first elements via `into_entries` (no bounds on `T`, no `Clone`).
+/// NaN keys follow the `std.Map` limitation.
+pub fn Seq.union_by<T, K: std.Eq + std.Hash>(move s: Seq<T>, move other: Seq<T>, key: T -> K) -> Seq<T> {
+    let seen: Map<K, T> = Map.new()
+    for x in move s.items {
+        let k = key(x)
+        if !seen.contains(k) {
+            seen.insert(k, x)
+        }
+    }
+    for x in move other.items {
+        let k = key(x)
+        if !seen.contains(k) {
+            seen.insert(k, x)
+        }
+    }
+    Seq { items: collect_map_values(move seen) }
+}
+
+/// Intersection preserving first-occurrence order of the first sequence
+/// (C# `Intersect`): builds a `Set<T>` of `other` and keeps the distinct elements
+/// of `s` present in it. Zero-clone `Map<T, ()>` recovery via `into_entries`, no
+/// `Clone`, no removals; empty inputs yield an empty `Seq`. NaN keys follow the
+/// `std.Set` / `std.Map` limitation.
+pub fn Seq.intersect<T: std.Eq + std.Hash>(move s: Seq<T>, move other: Seq<T>) -> Seq<T> {
+    let in_other: Set<T> = Set.new()
+    for y in move other.items {
+        in_other.insert(y)
+    }
+    let kept: Map<T, ()> = Map.new()
+    for x in move s.items {
+        if in_other.contains(x) && !kept.contains(x) {
+            kept.insert(x, ())
+        }
+    }
+    Seq { items: collect_map_keys(move kept) }
+}
+
+/// Intersection by key preserving first-occurrence order of the first sequence
+/// (C# `IntersectBy`): builds a `Set<K>` of `other`'s keys and keeps the distinct
+/// first occurrences whose key appears in it. The key selector `T -> K`
+/// read-borrows; a zero-clone `Map<K, T>` recovers the owned first elements via
+/// `into_entries` (no bounds on `T`, no `Clone`). NaN keys follow the
+/// `std.Set` / `std.Map` limitation.
+pub fn Seq.intersect_by<T, K: std.Eq + std.Hash>(move s: Seq<T>, move other: Seq<T>, key: T -> K) -> Seq<T> {
+    let other_keys: Set<K> = Set.new()
+    for y in move other.items {
+        let k = key(y)
+        other_keys.insert(k)
+    }
+    let kept: Map<K, T> = Map.new()
+    for x in move s.items {
+        let k = key(x)
+        if other_keys.contains(k) && !kept.contains(k) {
+            kept.insert(k, x)
+        }
+    }
+    Seq { items: collect_map_values(move kept) }
+}
+
+/// Difference preserving first-occurrence order of the first sequence
+/// (C# `Except`): builds a `Set<T>` of `other` and keeps the distinct elements of
+/// `s` not present in it. Zero-clone `Map<T, ()>` recovery via `into_entries`, no
+/// `Clone`, no removals; an empty first sequence yields an empty `Seq`. NaN keys
+/// follow the `std.Set` / `std.Map` limitation.
+pub fn Seq.except<T: std.Eq + std.Hash>(move s: Seq<T>, move other: Seq<T>) -> Seq<T> {
+    let in_other: Set<T> = Set.new()
+    for y in move other.items {
+        in_other.insert(y)
+    }
+    let kept: Map<T, ()> = Map.new()
+    for x in move s.items {
+        if !in_other.contains(x) && !kept.contains(x) {
+            kept.insert(x, ())
+        }
+    }
+    Seq { items: collect_map_keys(move kept) }
+}
+
+/// Difference by key preserving first-occurrence order of the first sequence
+/// (C# `ExceptBy`): builds a `Set<K>` of `other`'s keys and keeps the distinct
+/// first occurrences whose key does not appear in it. The key selector `T -> K`
+/// read-borrows; a zero-clone `Map<K, T>` recovers the owned first elements via
+/// `into_entries` (no bounds on `T`, no `Clone`). NaN keys follow the
+/// `std.Set` / `std.Map` limitation.
+pub fn Seq.except_by<T, K: std.Eq + std.Hash>(move s: Seq<T>, move other: Seq<T>, key: T -> K) -> Seq<T> {
+    let other_keys: Set<K> = Set.new()
+    for y in move other.items {
+        let k = key(y)
+        other_keys.insert(k)
+    }
+    let kept: Map<K, T> = Map.new()
+    for x in move s.items {
+        let k = key(x)
+        if !other_keys.contains(k) && !kept.contains(k) {
+            kept.insert(k, x)
+        }
+    }
+    Seq { items: collect_map_values(move kept) }
+}
