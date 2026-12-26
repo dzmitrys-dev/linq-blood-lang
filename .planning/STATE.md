@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Foundation, Semantics Contract & Eager Core
-status: executing
-stopped_at: Completed 01-04-PLAN.md
-last_updated: "2026-12-26T14:29:46.704Z"
+status: verifying
+stopped_at: Completed 01-05-PLAN.md
+last_updated: "2026-12-26T14:35:33.691Z"
 last_activity: 2026-12-26
 last_activity_desc: Phase 01 execution started
-state_head: be4a683389b42877beaab9c0fd71e5de5f1d084f
+state_head: 4acc965208b0ab5b3fad109b3c980c44dec139f4
 progress:
   total_phases: 7
   completed_phases: 0
   total_plans: 5
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 
 Phase: 01 (Foundation, Semantics Contract & Eager Core) — EXECUTING
 Plan: 5 of 5
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-26 — Phase 01 execution started
 Progress: [░░░░░░░░░░] 0%
 
@@ -59,6 +59,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P02 | 1 min | 2 tasks | 4 files |
 | Phase 01 P03 | 2 min | 2 tasks | 3 files |
 | Phase 01 P04 | 3 min | 2 tasks | 3 files |
+| Phase 01 P05 | 2 min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -85,6 +86,10 @@ Recent decisions affecting current work:
 - [Phase 01]: find/find_map/position return Option; find_map consumes T and skips None; position returns a 0-based u64 index (EAGER-29)
 - [Phase 01]: min/max use std.num.min/max; min_by/max_by use std.Ord.unordered + cmp (first-wins ties; NaN keys lose to ordered, all-NaN keeps first); aggregate is a left fold returning init on empty (D-10, D-12, D-13)
 - [Phase 01]: TDD RED evidence recorded semantically for both tasks: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching the 01-01/01-03 precedent
+- [Phase 01]: to_map computes the borrowing key first, checks contains and fails Error.DuplicateKey before calling val (D-11, D-14); to_set dedups via Set.new()+insert; to_lookup appends duplicate-key values via Map.push_entry; each visits in order with (move T) -> () and zero calls on empty (EAGER-33)
+- [Phase 01]: NaN keys in to_map insert separately (len 3) and lookup(NaN) misses — std.Map/Set limitation asserted without runtime guard (D-12)
+- [Phase 01]: Full Phase 1 gate green in dev and release: blood check ok, 33 tests failed=0 in both modes, blood lint 0 findings, blood pkg lock --offline reports 9 verified dependencies (PKG-02)
+- [Phase 01]: TDD RED evidence recorded semantically for Task 1: Blood 0.0.23 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching the 01-01/01-03/01-04 precedent
 
 ### Pending Todos
 
@@ -107,6 +112,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T14:29:46.659Z
-Stopped at: Completed 01-04-PLAN.md
+Last session: 2026-12-26T14:35:33.637Z
+Stopped at: Completed 01-05-PLAN.md
 Resume file: None

@@ -10,14 +10,14 @@ Requirements for initial release. Each maps to roadmap phases.
 ### Package & Contracts
 
 - [x] **PKG-01**: Пакет `linq` (`package.blood`, name `linq`, namespace `linq`, MIT, `toolchain: "0.0.23"`) собирается для Blood 0.0.23; runtime-зависимость только `pkg/sql`; test-only зависимости `pkg/verify`, `pkg/sql.sqlite`, `pkg/sql.pg` (+ нужные grants); без `main()` в библиотечном пакете
-- [ ] **PKG-02**: Библиотека проходит `blood check`, `blood test`, `blood lint` без ошибок; lint-конфиг настроен (в т.ч. `unmarked_copy`)
+- [x] **PKG-02**: Библиотека проходит `blood check`, `blood test`, `blood lint` без ошибок; lint-конфиг настроен (в т.ч. `unmarked_copy`)
 - [x] **PKG-03**: Единый словарь имён: операторы в `snake_case` по System.Linq, один канонический оператор на операцию (без дублей `map`/`filter`), `filter_map` — единственное документированное дополнение
 - [x] **PKG-04**: Документированный семантический контракт: пустые последовательности, ties, ошибки, overflow/NaN, порядок, ownership/move-конвенции
 - [ ] **PKG-05**: Все четыре формы API доступны из одного пакета в модулях `linq`, `linq.iter`, `linq.query`, `linq.sql`
 
 ### Eager / Fluent Pipeline (`linq.from`)
 
-- [ ] **EAGER-01**: `linq.from(...)` / конструкторы `from_vec`, `from_slice`, `from_map`, `from_set`, `from_option`, `from_str`, `from_range` принимают источники `Vec<T>`, `[T]`, `Map<K,V>`, `Set<T>`, `Option<T>`, `str`, `Range` и возвращают `Seq<T>`
+- [x] **EAGER-01**: `linq.from(...)` / конструкторы `from_vec`, `from_slice`, `from_map`, `from_set`, `from_option`, `from_str`, `from_range` принимают источники `Vec<T>`, `[T]`, `Map<K,V>`, `Set<T>`, `Option<T>`, `str`, `Range` и возвращают `Seq<T>`
 - [x] **EAGER-02**: `where` фильтрует элементы по предикату с сохранением порядка
 - [x] **EAGER-03**: `filter_map` принимает `T -> Option<U>` и оставляет только `.Some`
 - [x] **EAGER-04**: `select` проектирует `T -> U`
@@ -49,7 +49,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **EAGER-30**: Трейт `linq.Num` (zero/add/division/conversion) реализован для `u8..u64`, `i8..i64`, `f32`, `f64`; `sum` использует `checked_add` и падает `std.Overflow`; `average` возвращает `f64`
 - [x] **EAGER-31**: `min`, `max`, `min_by`, `max_by`, `aggregate`, `count` (→ `u64`, опциональный предикат) работают с определённой семантикой пустых/ties
 - [ ] **EAGER-32**: `range(start, count)` (семантика C# — count, не end), `repeat(value, count)`, `empty<T>()`
-- [ ] **EAGER-33**: `to_vec`, `to_map` (дубликат ключа — ошибка), `to_set`, `to_lookup`, `each`
+- [x] **EAGER-33**: `to_vec`, `to_map` (дубликат ключа — ошибка), `to_set`, `to_lookup`, `each`
 - [ ] **EAGER-34**: Fallible eager callbacks (`fails E`) для `select`/`where`/`aggregate`/`each` с пробросом через `?`; базовый `collect_result` для Result-элементов
 - [ ] **EAGER-35**: Free-функции над `[T]` и scalar-only extension trait для неконсьюмящих операций (например `count_where`) без коллизий со std inherent-именами
 
@@ -162,11 +162,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | PKG-01 | Phase 1 | Complete |
-| PKG-02 | Phase 1 | Pending |
+| PKG-02 | Phase 1 | Complete |
 | PKG-03 | Phase 1 | Complete |
 | PKG-04 | Phase 1 | Complete |
 | PKG-05 | Phase 6 | Pending |
-| EAGER-01 | Phase 1 | Pending |
+| EAGER-01 | Phase 1 | Complete |
 | EAGER-02 | Phase 1 | Complete |
 | EAGER-03 | Phase 1 | Complete |
 | EAGER-04 | Phase 1 | Complete |
@@ -198,7 +198,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | EAGER-30 | Phase 2 | Pending |
 | EAGER-31 | Phase 1 | Complete |
 | EAGER-32 | Phase 2 | Pending |
-| EAGER-33 | Phase 1 | Pending |
+| EAGER-33 | Phase 1 | Complete |
 | EAGER-34 | Phase 2 | Pending |
 | EAGER-35 | Phase 2 | Pending |
 | LAZY-01 | Phase 3 | Pending |
