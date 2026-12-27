@@ -26,11 +26,11 @@
     }
   ],
   "usage": {
-    "summary": "Add linq to a Blood package with the printed Dep and Grant lines, then use linq, linq.iter, linq.query or linq.sql.",
+    "summary": "Add linq to a Blood package with --caps Clock (the generated Dep carries caps: [.Clock]) and the printed Grant line, then use linq, linq.iter, linq.query or linq.sql.",
     "commands": [
       {
         "label": "Add dependency",
-        "command": "blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.1.0 --name linq"
+        "command": "blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.1.0 --name linq --caps Clock"
       }
     ]
   },
