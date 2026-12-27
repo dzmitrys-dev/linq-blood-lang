@@ -252,6 +252,31 @@ test "sql write delete guards and errors" {
     std.test.assert_eq("delete where_eq some sqlite params", p_some, std.slice.to_vec([sql.Val.Text("x")]))
 }
 
+test "sql write delete pg dollar quote predicate" {
+    let pred = sql.and_all([
+        sql.frag("age > 10"),
+        sql.frag(r"bio::text <> $$it's$$")
+    ])
+    let q = linq.sql.delete<DUser>().where(pred)
+    assert q.to_query().is_ok()
+    let (s_pg, p_pg) = q.build(.Postgres)?
+    std.test.assert_eq(
+        "delete pg dollar quote sql",
+        s_pg,
+        r#"DELETE FROM "wusers" WHERE (age > 10) AND (bio::text <> $$it's$$)"#
+    )
+    std.test.assert_eq("delete pg dollar quote params len", p_pg.len(), 0u64)
+    assert q.to_query_for(.Postgres).is_ok()
+    let r_sq: Result<(str, Vec<sql.Val>), sql.Error> = try q.build(.Sqlite)
+    match move r_sq {
+        Result.Err { error } => match error {
+            sql.Error.Syntax { .. } => (),
+            _ => assert false
+        },
+        Result.Ok { .. } => assert false
+    }
+}
+
 test "sql write delete bind limit and prepare" {
     let many: Vec<i64> = Vec.with_capacity<i64>(32767u64)
     for i in 0u64..32767u64 {

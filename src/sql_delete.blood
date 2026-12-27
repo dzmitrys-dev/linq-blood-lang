@@ -44,7 +44,9 @@ priv fn delete_note_err<T>(move q: DeleteQ<T>, e: sql.Error) -> DeleteQ<T> {
 /// parenthesized). An errored predicate preserves its original deferred `sql.Error`; an empty or
 /// blank predicate records deferred `sql.Error.Usage` instead of being silently dropped, so a
 /// filterless DELETE can never slip through. Values inside typed predicates are always bound
-/// `sql.Val` parameters.
+/// `sql.Val` parameters. The whitespace-only check renders under `.Sqlite` opportunistically, but
+/// dialect-specific lexical failures (for example a valid PostgreSQL dollar-quoted literal) are
+/// not recorded here: predicate syntax is validated later at `build`/`exec` for the target dialect.
 pub fn DeleteQ.where<T>(move q: DeleteQ<T>, move pred: sql.Query) -> DeleteQ<T> {
     let out: DeleteQ<T> = move q
     if out.err is Option.Some { .. } { return out }
@@ -60,7 +62,7 @@ pub fn DeleteQ.where<T>(move q: DeleteQ<T>, move pred: sql.Query) -> DeleteQ<T> 
                 return delete_note_err(out, sql.Error.Usage)
             }
         },
-        Result.Err { error } => { return delete_note_err(out, error) }
+        Result.Err { .. } => ()
     }
     out.wheres.push(move pred)
     out
