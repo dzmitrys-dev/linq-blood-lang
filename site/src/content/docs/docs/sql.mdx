@@ -59,6 +59,20 @@ To read the rows, write a struct with the same column names:
 
 `left_join` works the same way.
 
+## Rows, relations and tags
+
+- `SelectQ.into<T, R>()` selects only the columns of row type `R` and rejects a column that does
+  not exist in a known main table before the query runs. Call it with all type arguments:
+  `.into<SourceTable, RowType>()`.
+- `Joined<A, B>` decodes two joined tables that both have `id` (`left` and `right: Option<B>`).
+  Use `select_joined<T, A, B>("a", "b")` with matching table aliases; a left join gives
+  `Option<B>`.
+- `load_by(key_col, keys, key_fn)` and `load_by_opt` for nullable foreign keys load related rows
+  in one `IN` statement per chunk, remove duplicate keys, skip empty key lists and keep the query's
+  filters and order. They return `Map<K, Vec<R>>`.
+- `linq.sql.tag_query(q, "posts.list")` adds a fixed SQL comment tag to a rendered query. It appears
+  in `sql.SlowLog` output and keeps prepared statements enabled; never use request IDs as tags.
+
 ## Values stay values
 
 Every value becomes a parameter, so text from a user cannot change the query. Table and column names
