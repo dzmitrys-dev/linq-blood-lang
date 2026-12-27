@@ -454,7 +454,10 @@ Dialect gates in `to_query_for`/`build`/`exec`/`returning_*`:
 v1 upsert limits: there are no `excluded` column references, no conflict
 `WHERE`, no partial-index / target filter, and no multi-row chunking; a
 conflicting upsert either succeeds or fails with the dialect's deferred
-`sql.Error`, and large batches must be split by the caller.
+`sql.Error`, and large batches must be split by the caller. Combining
+`default_values()` with an upsert action (`do_nothing`/`do_update`) is
+rejected with deferred `sql.Error.Usage` on every dialect (SQLite does not
+accept `DEFAULT VALUES ON CONFLICT`, and v1 keeps both dialects consistent).
 
 ```blood
 let q = linq.sql.insert<User>()

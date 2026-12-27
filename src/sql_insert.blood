@@ -127,7 +127,9 @@ pub fn InsertQ.set_many<T, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, va
 
 /// Insert one row using only SQL column defaults (`INSERT INTO <table> DEFAULT VALUES`; C#
 /// all-default `Add` analogue). Mixing with `set`/`set_many` records deferred `sql.Error.Usage`;
-/// repeated calls keep the flag.
+/// repeated calls keep the flag. Combining `default_values()` with an upsert action
+/// (`do_nothing`/`do_update`) records deferred `sql.Error.Usage` at render on every dialect
+/// (SQLite rejects `DEFAULT VALUES ON CONFLICT`; v1 keeps both dialects aligned).
 pub fn InsertQ.default_values<T>(move q: InsertQ<T>) -> InsertQ<T> {
     let out: InsertQ<T> = move q
     if out.err is Option.Some { .. } { return out }
@@ -218,6 +220,12 @@ priv fn render_insert<T>(q: InsertQ<T>, default_cols: Option<Vec<str>>) -> sql.Q
     match q.err {
         Option.Some { value } => { return error_query(value, q.prepare_mode) },
         Option.None => ()
+    }
+    // v1 rejects `DEFAULT VALUES` combined with an upsert action on every dialect: SQLite
+    // does not accept `INSERT INTO t DEFAULT VALUES ON CONFLICT ...`; rejecting uniformly
+    // avoids a dialect-specific branch while keeping both supported dialects consistent.
+    if q.default_values && !(q.conflict_mode is ConflictMode.None) {
+        return error_query(sql.Error.Usage, q.prepare_mode)
     }
     let b = sql.begin(16u64, 128u64)
     b.lit("INSERT INTO ")

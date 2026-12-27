@@ -1007,8 +1007,11 @@ new dependency (`pkg/sql` remains the only runtime dependency).
   versa. Any upsert mode requires `DialectCaps.has_on_conflict` (else
   deferred `sql.Error.Usage`).
 - v1 limits: no `excluded` column references, no conflict `WHERE`, no
-  partial-index/target filter, no multi-row chunking. Large batches use
-  multiple statements or `pkg/sql` `sql.insert_many`/`insert_many_chunked`.
+  partial-index/target filter, no multi-row chunking, and no combination of
+  `default_values()` with an upsert action (`do_nothing`/`do_update` fails
+  deferred `sql.Error.Usage` on every dialect because SQLite rejects
+  `DEFAULT VALUES ON CONFLICT`). Large batches use multiple statements or
+  `pkg/sql` `sql.insert_many`/`insert_many_chunked`.
 - `InsertQ.with_prepare(mode)` propagates `sql.PrepareMode` through
   `to_query`/`to_query_for`/`build`/`exec`/`returning_*`.
 
