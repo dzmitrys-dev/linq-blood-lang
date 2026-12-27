@@ -24,7 +24,7 @@ Give Blood developers one idiomatic, typed LINQ interface for data — from in-m
 
 ### Active
 
-(None — v0.1.0 shipped; future work tracked in REQUIREMENTS v2/future sections)
+- [ ] v0.2.0 (Phase 8): верные `count`/`sum`/`avg` и сортировка по индексу на PostgreSQL; `UPDATE` с выражением, `excluded`, сравнение `Option<T>` с `T`, `for_update`; CI с живым PostgreSQL (SQL-16..23, QUAL-07)
 
 ### Out of Scope
 

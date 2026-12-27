@@ -1,48 +1,18 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.1.0",
+  "milestone": "v0.2.0",
   "phases": [
     {
-      "number": "1",
-      "name": "Foundation, Semantics Contract & Eager Core",
-      "status": "complete"
-    },
-    {
-      "number": "2",
-      "name": "Eager Operator Breadth & Native Sources",
-      "status": "complete"
-    },
-    {
-      "number": "3",
-      "name": "Lazy `std.Iter` Core",
-      "status": "complete"
-    },
-    {
-      "number": "4",
-      "name": "Method-Chain Query DSL",
-      "status": "complete"
-    },
-    {
-      "number": "5",
-      "name": "Typed SQL Builder Core",
-      "status": "complete"
-    },
-    {
-      "number": "6",
-      "name": "SQL Writes, Execution & Transactions",
-      "status": "complete"
-    },
-    {
-      "number": "7",
-      "name": "Quality Gates, Docs & Publish Readiness",
-      "status": "complete"
+      "number": "8",
+      "name": "SQL Correctness and Gaps",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "/gsd-new-milestone",
-    "label": "Start a new milestone",
-    "reason": "All phases complete — start a new milestone"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step (plan phase 8)",
+    "reason": "Phase 8 needs a plan"
   },
-  "updated_at": "2026-12-27T03:48:03.962Z"
+  "updated_at": "2026-12-27T05:31:05.000Z"
 }

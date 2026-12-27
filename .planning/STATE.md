@@ -1,18 +1,21 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.1.0
-status: completed
+milestone: v0.2.0
+milestone_name: SQL Correctness and Gaps
+current_phase: 8
+current_phase_name: SQL Correctness and Gaps
+status: planning
 stopped_at: Phase 07 complete — all phases complete
-last_updated: "2026-12-27T03:48:03.952Z"
+last_updated: "2026-12-27T05:30:43.376Z"
 last_activity: 2026-12-27
-last_activity_desc: Milestone v0.1.0 completed and archived
-state_head: d2c6982303c2496b0b3eb21985d1bce575369bbc
+state_head: 7d925eeea1bbcaca2ea32822b901ae6aaefe7878
 progress:
-  total_phases: 7
-  completed_phases: 7
-  total_plans: 38
-  completed_plans: 38
-current_phase: 07
+  total_phases: 1
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
+last_activity_desc: Phase 8 added from the v0.1.0 review
 ---
 
 # Project State
@@ -22,14 +25,14 @@ current_phase: 07
 See: .planning/PROJECT.md (updated 2026-12-27)
 
 **Core value:** Give Blood developers one idiomatic, typed LINQ interface for data — from in-memory collections to SQL — so `linq` becomes the standard query library of the Blood ecosystem.
-**Current focus:** v0.1.0 shipped — start the next milestone with `/gsd-new-milestone`
+**Current focus:** Phase 8 — SQL Correctness and Gaps (v0.2.0)
 
 ## Current Position
 
-Phase: Milestone v0.1.0 complete
+Phase: 8 — SQL Correctness and Gaps
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-27 — Milestone v0.1.0 completed and archived
+Status: Ready to plan
+Last activity: 2026-12-27
 
 ## Performance Metrics
 
@@ -240,4 +243,4 @@ Resume file: None
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- Read `.planning/phases/08-sql-correctness-and-gaps/08-FINDINGS.md`, then plan with /gsd-plan-phase 8
