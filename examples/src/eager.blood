@@ -1,0 +1,8 @@
+namespace examples.eager
+
+pub fn main() needs { std.sys.Stdio } fails { std.Overflow, std.sys.IoError } {
+    let total = linq.from_vec(std.slice.to_vec([1u64, 2, 3, 4]))
+        .where { x => x % 2 == 0 }
+        .sum()?
+    std.sys.Stdio.write_out("eager sum: $total\n")?
+}

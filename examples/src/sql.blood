@@ -1,0 +1,26 @@
+namespace examples.sql
+
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "exusers")
+pub struct ExUser {
+    pub id: i64,
+    pub email: str,
+    pub bio: Option<str>,
+    pub age: i64
+}
+
+pub fn main() needs { std.sys.Stdio } fails { sql.Error, std.sys.IoError } {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(ExUser.create_table_sql(.Sqlite))?
+        linq.sql.insert<ExUser>()
+            .set(ExUser.c().id, 1i64)
+            .set(ExUser.c().email, "a@example.com")
+            .set(ExUser.c().bio, Option<str>.None)
+            .set(ExUser.c().age, 30i64)
+            .exec()?
+        let rows: Vec<ExUser> = linq.sql.from<ExUser>()
+            .where(linq.sql.eq(ExUser.c().age, 30i64))
+            .query_as()?
+        std.sys.Stdio.write_out("sql rows: ${rows.len()}\n")?
+    }
+}

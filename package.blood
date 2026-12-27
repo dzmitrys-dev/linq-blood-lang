@@ -3,7 +3,6 @@ Package {
     name: "linq"
     version: "0.1.0"
     src: "src"
-    toolchain: "0.0.24"
     deps: [
         Dep { name: "sql", source: .Blood, caps: [.Clock] }
     ]

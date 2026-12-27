@@ -1,0 +1,10 @@
+namespace examples.lazy
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let total = linq.iter.from(0u64..10u64)
+        .where({ x => x % 2 == 0 })
+        .select({ move x => x * 10 })
+        .take(3)
+        .aggregate(0u64, { move acc, move x => acc + x })
+    std.sys.Stdio.write_out("lazy total: $total\n")?
+}

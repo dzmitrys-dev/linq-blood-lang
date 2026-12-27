@@ -1,0 +1,9 @@
+namespace examples.query
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let evens = linq.query.from_vec(std.slice.to_vec([1u64, 2, 3, 4]))
+        .where({ x => x % 2 == 0 })
+        .select({ move x => x * 10 })
+        .to_vec()
+    std.sys.Stdio.write_out("query evens: ${evens.len()}\n")?
+}
