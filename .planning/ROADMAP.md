@@ -18,7 +18,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 4: Method-Chain Query DSL** - Form Q: `linq.query.from(...)` clauses and parity with eager results (completed 2026-12-26)
 - [x] **Phase 5: Typed SQL Builder Core** - Form S build path: typed model, predicates, SELECT/joins/grouping, extended SQL, dialect rendering (completed 2026-12-27)
 - [x] **Phase 6: SQL Writes, Execution & Transactions** - Form S writes, execution, SQLite/PostgreSQL dialects, SQL test harness, and all four forms exposed (completed 2026-12-27)
-- [ ] **Phase 7: Quality Gates, Docs & Publish Readiness** - Benchmark suite, operator docs and C# mapping, examples, full test/lint gates, release packaging (plans 6/6 complete; awaiting 07-VERIFICATION.md and milestone closure)
+- [x] **Phase 7: Quality Gates, Docs & Publish Readiness** - Benchmark suite, operator docs and C# mapping, examples, full test/lint gates, release packaging (plans 6/6 complete; awaiting 07-VERIFICATION.md and milestone closure) (completed 2026-12-27)
 
 ## Phase Details
 
@@ -174,7 +174,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Four runnable examples (E/L/Q/S) live outside the library package, compile, and pass.
   4. Benchmarks compare eager vs lazy vs direct loops with allocation measurements via `blood bench`/`profile`, streaming operations are confirmed with `@budget`, buffering operations are measured separately, and results are reproducible.
   5. Publish readiness is complete: README (installation, manifest `Dep`/`Grant`, both dialects, limitations), `blood-resource.json`, MIT `LICENSE`, version tag, HOL/awesome-blood update, and a fresh-consumer `blood pkg add` smoke test all succeed.
-**Plans**: 6/6 plans executed (awaiting `07-VERIFICATION.md`; milestone closure/audit happens after verification)
+**Plans**: 6/6 plans complete (awaiting `07-VERIFICATION.md`; milestone closure/audit happens after verification)
 - [x] 07-01-PLAN.md
 - [x] 07-02-PLAN.md
 - [x] 07-03-PLAN.md
@@ -201,4 +201,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 4. Method-Chain Query DSL | 3/3 | Complete    | 2026-12-26 |
 | 5. Typed SQL Builder Core | 6/6 | Complete    | 2026-12-27 |
 | 6. SQL Writes, Execution & Transactions | 6/6 | Complete    | 2026-12-27 |
-| 7. Quality Gates, Docs & Publish Readiness | 6/6 | In Progress (verifying; closure awaits 07-VERIFICATION.md) | - |
+| 7. Quality Gates, Docs & Publish Readiness | 6/6 | Complete (verifying; closure awaits 07-VERIFICATION.md) | 2026-12-27 |

@@ -36,13 +36,13 @@
     {
       "number": "7",
       "name": "Quality Gates, Docs & Publish Readiness",
-      "status": "in_progress"
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 7 of 7 · ready to verify"
+    "command": "/gsd-new-milestone",
+    "label": "Start a new milestone",
+    "reason": "All phases complete — start a new milestone"
   },
-  "updated_at": "2026-12-27T03:03:30.241Z"
+  "updated_at": "2026-12-27T03:32:34.128Z"
 }
