@@ -31,7 +31,7 @@
     {
       "number": "6",
       "name": "SQL Writes, Execution & Transactions",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "7",
@@ -41,8 +41,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 6 of 7 · 71% · ready to verify"
+    "label": "Advance to the next step (plan phase 7)",
+    "reason": "Phase 7 of 7 — needs a plan"
   },
-  "updated_at": "2026-12-27T00:33:37.845Z"
+  "updated_at": "2026-12-27T01:16:03.538Z"
 }
