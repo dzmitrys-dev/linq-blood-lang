@@ -4,16 +4,16 @@ milestone: v0.1.0
 current_phase: 07
 current_phase_name: Quality Gates, Docs & Publish Readiness
 status: executing
-stopped_at: Completed 07-01-PLAN.md
-last_updated: "2026-12-27T02:15:38.607Z"
+stopped_at: Completed 07-03-PLAN.md
+last_updated: "2026-12-27T02:22:18.416Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 06 complete, transitioned to Phase 7
-state_head: 87afea3b5e9b771f57abce539e6d97b963e2ee60
+state_head: 6e08730d3f6f333e055fc9e8abdd4578a9c9a0b1
 progress:
   total_phases: 7
   completed_phases: 6
   total_plans: 38
-  completed_plans: 33
+  completed_plans: 34
 ---
 
 # Project State
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 07 (Quality Gates, Docs & Publish Readiness) — READY TO EXECUTE
-Plan: 2 of 6
+Plan: 3 of 6
 Status: Ready to execute
 Last activity: 2026-12-27 — Phase 06 complete, transitioned to Phase 7
 Progress: [█████████░] 86%
@@ -93,6 +93,7 @@ Progress: [█████████░] 86%
 | Phase 06 P05 | 2 min (165 s) | 3 tasks | 3 files |
 | Phase 06 P06 | 6 min (382 s) | 2 tasks | 4 files |
 | Phase 07 P01 | 10 min (632 s) | 3 tasks | 13 files |
+| Phase 07 P03 | 3 min (184 s) | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -303,6 +304,11 @@ Recent decisions affecting current work:
 - [Phase 07]: docs/operators.md gained Form S type names CompareOp/TextKind (Predicates), ConflictMode (Write builders), Cte/SetOp (Extended SQL); --mapping-only exits 0; mapping/omissions sections unchanged (D-01, QUAL-01)
 - [Phase 07]: Tracer feedback gate auto mode (workflow.auto_advance=true) re-ran Task 1 verify green before expansion; no TDD RED/GREEN commits apply (plan type=execute, tasks tracer/auto without tdd=true): commits cfa55ea feat, 927e695 docs, 87afea3 docs
 - [Phase 07]: Shared requirements QUAL-01/QUAL-02 also declared by 07-02 stayed blocked by requirements.ready-ids; full audit after plan remains missing_csharp=51 missing_failure=10 missing_laziness=20 missing_example=261 mapping=ok for pending 07-02 lazy/query/sql
+- [Phase 07]: Chosen D-03 workspace layout: root workspace.blood members [".", "examples"] and toolchain 0.0.24 moved out of package.blood (Blood 0.0.24 probe rejects standalone nested .Path); examples has no entry/toolchain/grants and root deps/test_deps/grants stay unchanged (QUAL-03, D-03)
+- [Phase 07]: package.lock refresh limited to removing test_only: true on bsqlite and sql.sqlite (9 verified dependencies; root runtime dep only pkg/sql; consumer fetch remains 2 deps) (QUAL-03, D-03, D-05)
+- [Phase 07]: Observed example outputs via blood run: eager sum: 6, lazy total: 60, query evens: 2, sql rows: 1; workspace blood test/release 209 passed failed=0 (206 root + 3 example tests), blood lint 0 findings, blood check ok (QUAL-03)
+- [Phase 07]: No TDD RED/GREEN commit sequence applies: plan type=execute, both tasks auto without tdd=true; commits 596d61f feat (workspace + examples) and 6e08730 test (example tests) (QUAL-03)
+- [Phase 07]: QUAL-03 is declared only by 07-03; requirements.ready-ids returned it ready and marked it complete
 
 ### Pending Todos
 
@@ -321,6 +327,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T02:15:38.331Z
-Stopped at: Completed 07-01-PLAN.md
+Last session: 2026-12-27T02:22:18.156Z
+Stopped at: Completed 07-03-PLAN.md
 Resume file: None
