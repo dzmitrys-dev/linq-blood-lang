@@ -96,15 +96,111 @@ def strip_code(line: str) -> str:
     return "".join(out)
 
 
+def _paren_delta(line):
+    """Return the net ``(`` minus ``)`` count of a source line outside literals."""
+    code = strip_code(line)
+    return code.count("(") - code.count(")")
+
+
+def _attribute_block_start(lines, end):
+    """Return the first line index of a balanced attribute block ending at ``end``.
+
+    Handles single-line ``@...`` attributes and multi-line ``@...(...)`` blocks
+    (including balanced nested parentheses). Returns ``None`` when the line is
+    not the end of an attribute block.
+    """
+    if end < 0:
+        return None
+    stripped = lines[end].strip()
+    if not stripped or stripped.startswith("///") or stripped.startswith("//"):
+        return None
+    if stripped.startswith("@"):
+        return end if _paren_delta(lines[end]) == 0 else None
+    k = end
+    while k >= 0:
+        ks = lines[k].strip()
+        if not ks or ks.startswith("///") or ks.startswith("//"):
+            return None
+        if re.search(r"\b(?:pub|fn|struct|enum|trait|impl|const)\b", ks):
+            return None
+        if ks.startswith("@"):
+            total = sum(_paren_delta(lines[x]) for x in range(k, end + 1))
+            return k if total == 0 else None
+        k -= 1
+        if end - k > 200:
+            return None
+    return None
+
+
+def strip_inline_attributes(line):
+    """Remove leading inline ``@...`` / ``@...(...)`` attributes from a line."""
+    s = line.lstrip()
+    while s.startswith("@"):
+        i = 1
+        while i < len(s) and (s[i].isalnum() or s[i] in "_."):
+            i += 1
+        if i == 1:
+            break
+        j = i
+        while j < len(s) and s[j] in " \t":
+            j += 1
+        if j < len(s) and s[j] == "(":
+            depth = 0
+            k = j
+            while k < len(s):
+                c = s[k]
+                if c == '"':
+                    k += 1
+                    while k < len(s):
+                        if s[k] == "\\":
+                            k += 2
+                            continue
+                        if s[k] == '"':
+                            k += 1
+                            break
+                        k += 1
+                    continue
+                if c == "'":
+                    k += 1
+                    while k < len(s):
+                        if s[k] == "\\":
+                            k += 2
+                            continue
+                        if s[k] == "'":
+                            k += 1
+                            break
+                        k += 1
+                    continue
+                if c == "(":
+                    depth += 1
+                elif c == ")":
+                    depth -= 1
+                    if depth == 0:
+                        k += 1
+                        break
+                k += 1
+            if depth != 0:
+                break
+            i = k
+        else:
+            i = j
+        s = s[i:].lstrip()
+    return s
+
+
 def doc_above(lines, index):
     """Collect the contiguous ``///`` block directly above ``lines[index]``.
 
-    Attribute lines (``@...``) between the doc block and the declaration are
-    skipped. Returns the joined doc text (empty string when undocumented).
+    Attribute lines (``@...`` and balanced multi-line ``@...(...)`` blocks)
+    between the doc block and the declaration are skipped. Returns the joined
+    doc text (empty string when undocumented).
     """
     j = index - 1
-    while j >= 0 and lines[j].strip().startswith("@"):
-        j -= 1
+    while j >= 0:
+        start = _attribute_block_start(lines, j)
+        if start is None:
+            break
+        j = start - 1
     parts = []
     while j >= 0 and lines[j].strip().startswith("///"):
         parts.append(lines[j].strip()[3:].strip())
@@ -192,16 +288,17 @@ def parse_sources():
             lines = handle.read().splitlines()
         namespace = None
         for line in lines:
-            m = re.match(r"^namespace\s+([A-Za-z_][A-Za-z0-9_.]*)", line)
+            m = re.match(r"^\s*namespace\s+([A-Za-z_][A-Za-z0-9_.]*)", line)
             if m:
                 namespace = m.group(1)
                 break
         depth = 0
         block = None  # (kind, name, base_depth)
         for i, line in enumerate(lines):
-            stripped = line.strip()
+            code = strip_inline_attributes(line)
+            stripped = code.strip()
             if depth == 0:
-                m = re.match(r"^pub\s+(fn|struct|enum|trait|const)\s+([A-Za-z_][A-Za-z0-9_.]*)", line)
+                m = re.match(r"^pub\s+(fn|struct|enum|trait|const)\s+([A-Za-z_][A-Za-z0-9_.]*)", stripped)
                 if m:
                     kind, name = m.group(1), m.group(2)
                     item = {
@@ -256,7 +353,7 @@ def parse_sources():
                             "namespace": namespace,
                             "sig": "",
                         })
-            depth += strip_code(line).count("{") - strip_code(line).count("}")
+            depth += strip_code(code).count("{") - strip_code(code).count("}")
             if block is not None and depth <= block[2]:
                 block = None
     return items

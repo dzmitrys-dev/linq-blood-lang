@@ -226,6 +226,72 @@ class HardenedGatesTests(AuditTestBase):
         self.assertEqual(counts["missing_laziness"], 0, issues)
 
 
+class ParserRobustnessTests(AuditTestBase):
+    def test_doc_above_skips_multiline_attribute_blocks(self):
+        self.write(
+            "src/foo.blood",
+            """
+            namespace linq
+
+            /// C# item with a multi-line attribute.
+            /// Example: `foo()`.
+            @derive(
+                Copy,
+                Show
+            )
+            pub struct Foo {
+                /// C# field with a multi-line attribute.
+                @sql.Table(
+                    unique: true
+                )
+                pub email: str
+            }
+
+            @derive(
+                Copy
+            )
+            pub struct Undocumented {
+                /// C# field doc.
+                pub value: u64
+            }
+            """,
+        )
+        items = {item["name"]: item for item in doc_audit.parse_sources()}
+        self.assertEqual(items["Foo"]["doc"], "C# item with a multi-line attribute. Example: `foo()`.")
+        self.assertEqual(items["Foo.email"]["doc"], "C# field with a multi-line attribute.")
+        self.assertEqual(items["Undocumented"]["doc"], "")
+        issues, counts = doc_audit.check_structure(doc_audit.parse_sources(), ["A"])
+        self.assertEqual(counts["undocumented"], 1, issues)
+        self.assertIn("Undocumented", [item for _f, _l, item, _g in issues])
+
+    def test_parse_sources_handles_inline_attributes_and_indentation(self):
+        self.write(
+            "src/foo.blood",
+            """
+            namespace linq
+
+              /// C# indented top-level function.
+              /// Example: `foo()`.
+              pub fn foo() -> u64 { 1 }
+
+            /// C# row struct with inline attribute.
+            @derive(Copy) pub struct Row {
+                /// C# inline-attributed field.
+                @sql.Table(unique: true) pub email: str
+                /// C# plain field.
+                pub id: u64
+            }
+            """,
+        )
+        items = {item["name"]: item for item in doc_audit.parse_sources()}
+        self.assertIn("foo", items)
+        self.assertEqual(items["foo"]["kind"], "fn")
+        self.assertEqual(items["Row"]["kind"], "struct")
+        self.assertEqual(items["Row.email"]["kind"], "field")
+        self.assertEqual(items["Row.email"]["doc"], "C# inline-attributed field.")
+        self.assertEqual(items["Row.id"]["doc"], "C# plain field.")
+
+
 class CliFailClosedTests(AuditTestBase):
     def setUp(self):
         super().setUp()
