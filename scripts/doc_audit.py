@@ -22,7 +22,10 @@ F. mapping           ``docs/operators.md`` has the C# System.Linq mapping and
 
 The script is read-only (it never writes to disk), standard-library-only and
 works from any current working directory. It exits 0 when every active gate has
-zero findings and 1 otherwise; bad CLI input exits 2.
+zero findings and 1 otherwise; bad CLI input (unknown ``--namespace``,
+``--files``, or an empty filtered selection) exits 2. ``--files`` and
+``--namespace`` filter items in every mode; when a non-mapping-only run disables
+gate F, the summary reports ``mapping=skipped`` rather than a false ``ok``.
 """
 
 from __future__ import annotations
@@ -367,21 +370,18 @@ def main(argv=None):
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--structure-only", action="store_true", help="run only gate A (undocumented)")
     group.add_argument("--mapping-only", action="store_true", help="run only gate F (docs/operators.md mapping)")
-    parser.add_argument("--namespace", default=None, help="run gates A-E only for items in this namespace")
-    parser.add_argument("--files", nargs="+", default=None, help="run gates A-E only for these source files")
+    parser.add_argument("--namespace", default=None, help="filter items to this namespace (gates A-E; gate F only with --mapping-only)")
+    parser.add_argument("--files", nargs="+", default=None, help="filter items to these source files (gates A-E; gate F only with --mapping-only)")
     args = parser.parse_args(argv)
 
-    if args.mapping_only:
-        # Only gate F: parse declarations for public function/method names, never A-E.
-        items = parse_sources()
-        issues, ok = check_mapping(items)
-        for file, line, item, gate in sorted(set(issues)):
-            print(f"{file}:{line}: {item}: {gate}")
-        print(
-            "doc-audit: undocumented=0 missing_csharp=0 missing_failure=0 "
-            "missing_laziness=0 missing_example=0 mapping=" + ("ok" if ok else "fail")
-        )
-        return 0 if ok else 1
+    items = parse_sources()
+
+    known_namespaces = sorted({
+        item["namespace"] for item in items if item["namespace"] is not None
+    })
+    if args.namespace is not None and args.namespace not in known_namespaces:
+        print("doc-audit: unknown namespace: " + args.namespace, file=sys.stderr)
+        return 2
 
     selected_files = None
     if args.files is not None:
@@ -391,32 +391,45 @@ def main(argv=None):
             print("doc-audit: " + str(exc), file=sys.stderr)
             return 2
 
-    items = parse_sources()
+    filtered_items = items
     if selected_files is not None:
-        items = [item for item in items if item["file"] in selected_files]
+        filtered_items = [item for item in filtered_items if item["file"] in selected_files]
     if args.namespace is not None:
-        items = [item for item in items if item["namespace"] == args.namespace]
+        filtered_items = [item for item in filtered_items if item["namespace"] == args.namespace]
+    if (selected_files is not None or args.namespace is not None) and not filtered_items:
+        print("doc-audit: no public items match the requested filter", file=sys.stderr)
+        return 2
+
+    if args.mapping_only:
+        # Only gate F: parse declarations for public function/method names, never A-E.
+        issues, ok = check_mapping(filtered_items)
+        for file, line, item, gate in sorted(set(issues)):
+            print(f"{file}:{line}: {item}: {gate}")
+        print(
+            "doc-audit: undocumented=0 missing_csharp=0 missing_failure=0 "
+            "missing_laziness=0 missing_example=0 mapping=" + ("ok" if ok else "fail")
+        )
+        return 0 if ok else 1
 
     if args.structure_only:
         gates = ["A"]
-        issues, counts = check_structure(items, gates)
-        mapping_ok = True
     else:
         gates = ["A", "B", "C", "D", "E"]
         if selected_files is None and args.namespace is None:
             gates.append("F")
-        issues, counts = check_structure(items, gates)
-        if "F" in gates:
-            mapping_issues, mapping_ok = check_mapping(items)
-            issues = list(issues) + list(mapping_issues)
-        else:
-            mapping_ok = True
+
+    issues, counts = check_structure(filtered_items, gates)
+    mapping_text = "skipped"
+    mapping_ok = True
+    if "F" in gates:
+        mapping_issues, mapping_ok = check_mapping(filtered_items)
+        issues = list(issues) + list(mapping_issues)
+        mapping_text = "ok" if mapping_ok else "fail"
 
     ordered_issues = sorted(set(issues), key=lambda x: (x[0], x[1], x[2], x[3]))
     for file, line, item, gate in ordered_issues:
         print(f"{file}:{line}: {item}: {gate}")
 
-    mapping_text = "ok" if mapping_ok else "fail"
     print(
         "doc-audit: undocumented={} missing_csharp={} missing_failure={} "
         "missing_laziness={} missing_example={} mapping={}".format(

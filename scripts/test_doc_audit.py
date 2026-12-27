@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import sys
 import tempfile
@@ -32,6 +34,45 @@ class AuditTestBase(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(textwrap.dedent(content).lstrip("\n"))
 
+    def write_mapping_docs(self, names):
+        names_text = " / ".join(f"`{name}`" for name in names)
+        self.write(
+            "docs/operators.md",
+            f"""
+            ## C# System.Linq mapping
+
+            | C# System.Linq | linq |
+            |---|---|
+            | `Where` | {names_text} |
+
+            Form S type names: CompareOp, ConflictMode, Cte, SetOp, TextKind.
+
+            ## Explicit omissions
+
+            Cast, OfType, LongCount, AsEnumerable, AsQueryable, ToArray, Index, Range
+            """,
+        )
+
+    def write_minimal_source(self, namespace="linq", fn_name="foo", path=None):
+        path = path or f"src/{fn_name}.blood"
+        self.write(
+            path,
+            f"""
+            namespace {namespace}
+
+            /// C# analogue for `{fn_name}`.
+            /// Example: `{fn_name}()`.
+            pub fn {fn_name}() -> u64 {{ 1 }}
+            """,
+        )
+
+    def run_main(self, args):
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = doc_audit.main(args)
+        return code, out.getvalue(), err.getvalue()
+
 
 class MappingGateTraitMethodTests(AuditTestBase):
     def test_gate_f_checks_public_trait_methods(self):
@@ -47,27 +88,77 @@ class MappingGateTraitMethodTests(AuditTestBase):
             }
             """,
         )
-        base_docs = """
-            ## C# System.Linq mapping
-
-            | C# System.Linq | linq |
-            |---|---|
-            | `Where` | {names} |
-
-            Form S type names: CompareOp, ConflictMode, Cte, SetOp, TextKind.
-
-            ## Explicit omissions
-
-            Cast, OfType, LongCount, AsEnumerable, AsQueryable, ToArray, Index, Range
-            """
-        self.write("docs/operators.md", base_docs.format(names="`eq`"))
+        self.write_mapping_docs(["eq"])
         issues, ok = doc_audit.check_mapping(doc_audit.parse_sources())
         self.assertFalse(ok)
         self.assertIn("write_column", [item for _f, _l, item, _g in issues])
 
-        self.write("docs/operators.md", base_docs.format(names="`write_column`"))
+        self.write_mapping_docs(["write_column"])
         issues, ok = doc_audit.check_mapping(doc_audit.parse_sources())
         self.assertTrue(ok, issues)
+
+
+class CliFailClosedTests(AuditTestBase):
+    def setUp(self):
+        super().setUp()
+        self.write_minimal_source(namespace="linq", fn_name="foo")
+        self.write_mapping_docs(["foo"])
+
+    def test_unknown_namespace_is_rejected(self):
+        code, out, err = self.run_main(["--namespace", "linq.typo"])
+        self.assertEqual(code, 2)
+        self.assertIn("unknown namespace: linq.typo", err)
+        self.assertNotIn("mapping=ok", out)
+
+        code, _out, err = self.run_main(["--mapping-only", "--namespace", "linq.typo"])
+        self.assertEqual(code, 2)
+        self.assertIn("unknown namespace: linq.typo", err)
+
+    def test_unknown_files_are_rejected_in_mapping_only(self):
+        code, out, err = self.run_main(["--mapping-only", "--files", "nope.blood"])
+        self.assertEqual(code, 2)
+        self.assertIn("unknown source file: nope.blood", err)
+        self.assertNotIn("mapping=ok", out)
+
+    def test_mapping_only_applies_files_filter(self):
+        self.write_minimal_source(namespace="linq", fn_name="bar")
+        code, out, _err = self.run_main(["--mapping-only", "--files", "src/foo.blood"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("mapping=ok", out)
+
+        code, out, _err = self.run_main(["--mapping-only"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("bar: mapping", out)
+
+    def test_mapping_only_applies_namespace_filter(self):
+        self.write_minimal_source(namespace="linq.iter", fn_name="bar")
+        code, out, _err = self.run_main(["--mapping-only", "--namespace", "linq"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("mapping=ok", out)
+
+        code, out, _err = self.run_main(["--mapping-only"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("bar: mapping", out)
+
+    def test_mapping_status_is_skipped_when_gate_f_does_not_run(self):
+        cases = [
+            ["--structure-only"],
+            ["--namespace", "linq"],
+            ["--files", "src/foo.blood"],
+        ]
+        for args in cases:
+            with self.subTest(args=args):
+                code, out, _err = self.run_main(args)
+                self.assertEqual(code, 0, out)
+                self.assertIn("mapping=skipped", out)
+                self.assertNotIn("mapping=ok", out)
+
+    def test_mapping_status_is_ok_when_gate_f_runs(self):
+        for args in ([], ["--mapping-only"]):
+            with self.subTest(args=args):
+                code, out, _err = self.run_main(args)
+                self.assertEqual(code, 0, out)
+                self.assertIn("mapping=ok", out)
 
 
 if __name__ == "__main__":
