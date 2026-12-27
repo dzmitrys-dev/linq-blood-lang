@@ -14,6 +14,8 @@ const pages = [
   ['docs/operators.md', 'reference/operators', 'linq operators and their C# names', 'Operators', 'Every linq operator, its System.Linq counterpart, and what was left out on purpose.'],
   ['docs/sql-builder.md', 'reference/sql-builder', 'The linq SQL builder in detail', 'SQL builder', 'Predicates, joins, grouping, subqueries, writes, transactions and dialect limits of linq.sql.'],
   ['docs/benchmarks.md', 'reference/benchmarks', 'linq benchmarks', 'Benchmarks', 'Time and allocations of eager and lazy linq pipelines against plain Blood loops, with the method and its limits.'],
+  ['docs/comparison.md', 'reference/comparison', 'How linq compares with pkg/sql and Spatter', 'Comparison', 'A fair comparison of linq.sql with pkg/sql and Spatter, including what each does better.'],
+  ['docs/articles/nulls-last.md', 'reference/nulls-last', 'One NULLS LAST made PostgreSQL ignore our index', 'NULLS LAST', 'Reproducible PostgreSQL plans and repeated timings for linq.sql.desc ordering.'],
   ['STABILITY.md', 'stability', 'What can change in linq', 'Stability', 'Which parts of linq can break, how long a warning lasts, how long a version is supported, and when 1.0 comes.'],
   ['CHANGELOG.md', 'changelog', 'linq changelog', 'Changelog', 'What changed for users in each version of linq, with breaking changes first.'],
   ['docs/upgrade/README.md', 'upgrade', 'linq upgrade guides', 'Upgrade guides', 'How to move to a new version of linq: one guide for each version that breaks something, for people and agents.'],
