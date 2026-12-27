@@ -252,7 +252,7 @@ Typed writes, execution and transactions:
 let rows: Vec<User> = linq.sql.insert<User>()
     .set_many(User.c().id, [1i64, 2i64])
     .set_many(User.c().email, ["a@example.com", "b@example.com"])
-    .set(User.c().bio, Option<str>.None)
+    .set_many(User.c().bio, [Option<str>.None, Option<str>.None])
     .set_many(User.c().age, [30i64, 31i64])
     .returning_all()?;
 
