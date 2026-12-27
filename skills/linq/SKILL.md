@@ -5,7 +5,7 @@ description: Write queries with linq, the LINQ-style library for the Blood langu
 
 # linq for Blood
 
-Tested with linq 0.4.0 and Blood 0.0.24. There are no imports: write the full name, such as
+Tested with linq 0.4.1 and Blood 0.0.24. There are no imports: write the full name, such as
 `linq.from_vec`. Look a function up with `blood show linq.sql.from --docs` before you guess.
 
 ## Choose a form
@@ -84,7 +84,11 @@ pub fn sql_people() -> Vec<demo.Person> needs { sql.Db } fails { sql.Error } {
 - `linq.sql.eq_opt` (and `ne_opt`, `lt_opt`, `le_opt`, `gt_opt`, `ge_opt`) compares an `Option<T>`
   column with a `T` value or column.
 - `for_update(.SkipLocked)` / `for_update(.NoWait)` work on PostgreSQL; SQLite fails `build` with
-  `sql.Error.Usage`. Loading related rows is still not provided.
+  `sql.Error.Usage`. Related rows load with `load_by`/`load_by_opt`; keyset pages load with
+  `keyset()`/`each_batch`.
+- For access-rule or tenant scopes, use `where_required(pred)` on `SelectQ`, `KeysetQ`, `UpdateQ`
+  or `DeleteQ`; an empty/blank predicate fails with `sql.Error.Usage` before any database call.
+  A `SelectQ.where_required` guard stays active through `.keyset()`.
 
 ## Before you finish
 

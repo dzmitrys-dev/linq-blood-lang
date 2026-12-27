@@ -3,6 +3,17 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor
 version can change the interface. [STABILITY.md](STABILITY.md) says what you can rely on.
 
+## 0.4.1 - 2026-12-27
+
+### Fixed
+
+- `linq.sql.KeysetQ.where_required(pred)` now provides the same fail-closed filter guard as
+  `SelectQ.where_required`: an empty, blank or whitespace-only predicate (including `opt(None, ...)`)
+  records deferred `sql.Error.Usage` before any database call, an errored predicate preserves its
+  own error, and a valid predicate preserves `after`/`before`/`limit`, `query_as` and `each_batch`.
+- A guard added with `SelectQ.where_required(pred)` before `.keyset()` remains active through
+  `.keyset()`; regression tests cover both SQLite and live PostgreSQL. Fixes issue #1.
+
 ## 0.4.0 - 2026-12-27
 
 ### Added

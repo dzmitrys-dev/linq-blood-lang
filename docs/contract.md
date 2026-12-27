@@ -991,8 +991,9 @@ Form S has **no 1:1 equivalence** with the in-memory forms for `group_by`,
 ### Paging, safe writes and search (Phase 12)
 
 - **Keyset paging (ORM-05):** `SelectQ.keyset() -> KeysetQ<T>`, `key_asc`/`key_desc` mix asc/desc
-  key columns, `after`/`before` take `[sql.Val]` cursor values, `where`/`limit` add filters/limit,
-  `query_as<R>()` executes a page (backward pages are reversed to canonical order), and
+  key columns, `after`/`before` take `[sql.Val]` cursor values, `where`/`where_required`/`limit`
+  add filters/limit, `query_as<R>()` executes a page (backward pages are reversed to canonical
+  order), and
   `each_batch<R, E>(batch_size, f)` iterates keyset pages until empty. The last key must be
   non-nullable and unique in a known main table (validated via `T.column_defs()` before the DB);
   column metadata validation is skipped for joined/opaque sources. Values bind as parameters;
@@ -1009,9 +1010,12 @@ Form S has **no 1:1 equivalence** with the in-memory forms for `group_by`,
   keys within one `DO UPDATE` chunk with `sql.Error.Constraint`, and do not support `RETURNING`.
   `KeysetQ.each_batch<R, E>(batch_size, f)` bounds memory per page; live PostgreSQL 1,000,000-row
   measurement and SQLite `@budget` probe are recorded in `docs/production-proof.md`.
-- **Fail-closed filter (ORM-08):** `where_required(pred)` on `SelectQ`/`UpdateQ`/`DeleteQ` records
-  `sql.Error.Usage` on an empty or blank predicate (and preserves an errored predicate's error)
-  instead of omitting it; existing `where` semantics are unchanged.
+- **Fail-closed filter (ORM-08):** `where_required(pred)` on `SelectQ`/`KeysetQ`/`UpdateQ`/`DeleteQ`
+  records `sql.Error.Usage` on an empty, blank or whitespace-only predicate (and preserves an
+  errored predicate's own error) instead of omitting it; existing `where` semantics are unchanged.
+  `KeysetQ.where_required` preserves `after`/`before`/`limit`, `query_as` and `each_batch`, and
+  fails before any database call. A guard added with `SelectQ.where_required` before `.keyset()`
+  stays active through `.keyset()`.
 - **Escaped text search (ORM-09):** `contains(col, needle)`, `starts_with(col, prefix)` and
   `ends_with(col, suffix)` bind text and escape `%`, `_` and `\`, rendering `LIKE ? ESCAPE '\'`;
   hostile text stays a parameter and cannot widen the match.

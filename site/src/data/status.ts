@@ -9,7 +9,7 @@ export const works = [
   'Optional-key joins with `eq_opt`; `for_update` with `SKIP LOCKED` and `NOWAIT` on PostgreSQL',
   'Typed foreign-table columns are rejected before the database is reached',
   'Row/relation helpers: `into<R>` projections, `Joined<A, B>` pairs and batched `load_by` without N+1',
-  'Keyset paging, optimistic versioned updates, chunked all-or-nothing inserts/upserts and `each_batch`',
+  'Keyset paging with fail-closed `where_required`, optimistic versioned updates, chunked all-or-nothing inserts/upserts and `each_batch`',
   'Escaped `contains`/`starts_with` search, fail-closed `where_required` and query tags in `sql.SlowLog`',
   'Every value is a bound parameter; `UPDATE` and `DELETE` without a filter are refused',
 ];

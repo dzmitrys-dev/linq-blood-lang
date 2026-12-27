@@ -74,12 +74,15 @@ To read the rows, write a struct with the same column names:
   in `sql.SlowLog` output and keeps prepared statements enabled; never use request IDs as tags.
 - `SelectQ.keyset()` with `key_asc`/`key_desc`, `after`/`before`, `limit` and `query_as` pages by
   keys; the last key must be unique and non-null in a known table. `each_batch` walks all pages
-  with bounded memory.
+  with bounded memory. For tenant/access scopes added after `.keyset()`, call
+  `where_required(pred)` on `KeysetQ`; a `where_required` guard on `SelectQ` stays active through
+  `.keyset()`.
 - `UpdateQ.versioned(col, seen)` and `exec_versioned()` report `Updated`, `Stale` or `NotFound`;
   two writers with the same version get exactly one success. `InsertQ.exec_chunked()` splits large
   inserts/upserts into an all-or-nothing transaction.
-- `where_required(pred)` fails closed on an empty predicate; `contains`/`starts_with`/`ends_with`
-  bind text and escape `%`, `_` and `\`.
+- `where_required(pred)` fails closed on an empty, blank or whitespace predicate on `SelectQ`,
+  `KeysetQ`, `UpdateQ` and `DeleteQ`; `contains`/`starts_with`/`ends_with` bind text and escape
+  `%`, `_` and `\`.
 
 ## Values stay values
 

@@ -445,6 +445,155 @@ test "orm12 keyset sqlite forward backward duplicates" {
     }
 }
 
+test "orm12 keyset where_required fail closed and preserves paging" {
+    std.test.assert_eq(
+        "orm12 keyset where_required empty err",
+        orm12_key_err(linq.sql.from<OrmItem>().keyset().key_asc(OrmItem.c().id).where_required(sql.frag(""))),
+        sql.Error.Usage
+    )
+    std.test.assert_eq(
+        "orm12 keyset where_required blank err",
+        orm12_key_err(linq.sql.from<OrmItem>().keyset().key_asc(OrmItem.c().id).where_required(sql.frag("   "))),
+        sql.Error.Usage
+    )
+    std.test.assert_eq(
+        "orm12 keyset where_required whitespace err",
+        orm12_key_err(linq.sql.from<OrmItem>().keyset().key_asc(OrmItem.c().id).where_required(sql.frag(" \t\n "))),
+        sql.Error.Usage
+    )
+    std.test.assert_eq(
+        "orm12 keyset where_required opt none err",
+        orm12_key_err(
+            linq.sql.from<OrmItem>().keyset().key_asc(OrmItem.c().id)
+                .where_required(linq.sql.opt(Option<i64>.None, { v => linq.sql.eq(OrmItem.c().id, v) }))
+        ),
+        sql.Error.Usage
+    )
+    std.test.assert_eq(
+        "orm12 keyset where_required preserves predicate error",
+        orm12_key_err(
+            linq.sql.from<OrmItem>().keyset().key_asc(OrmItem.c().id)
+                .where_required(sql.bind(OrmBadVal {}))
+        ),
+        sql.Error.Constraint
+    )
+
+    // A fail-closed guard added on SelectQ before .keyset() is carried through.
+    std.test.assert_eq(
+        "orm12 keyset select guard preserved",
+        orm12_key_err(
+            linq.sql.from<OrmItem>().where_required(sql.frag(""))
+                .keyset().key_asc(OrmItem.c().id)
+        ),
+        sql.Error.Usage
+    )
+    std.test.assert_eq(
+        "orm12 keyset select guard error preserved",
+        orm12_key_err(
+            linq.sql.from<OrmItem>().where_required(sql.bind(OrmBadVal {}))
+                .keyset().key_asc(OrmItem.c().id)
+        ),
+        sql.Error.Constraint
+    )
+    let routed_ok = linq.sql.from<OrmItem>()
+        .where_required(linq.sql.eq(OrmItem.c().grp, 1i64))
+        .keyset().key_asc(OrmItem.c().id)
+    let (routed_sql, routed_params) = routed_ok.build(.Sqlite)?
+    std.test.assert_eq(
+        "orm12 keyset select guard sql",
+        routed_sql,
+        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE \"grp\" = ? ORDER BY \"id\" ASC NULLS LAST"
+    )
+    std.test.assert_eq("orm12 keyset select guard params", routed_params, std.slice.to_vec([sql.Val.Int(1i64)]))
+
+    // KeysetQ.where_required keeps after/before/limit ordering and parameters.
+    let q_after = linq.sql.from<OrmItem>()
+        .keyset()
+        .key_desc(OrmItem.c().created_at)
+        .key_asc(OrmItem.c().id)
+        .where_required(linq.sql.eq(OrmItem.c().grp, 1i64))
+        .after([sql.Val.Int(100i64), sql.Val.Int(5i64)])
+        .limit(2u64)
+    let (sa, pa) = q_after.build(.Sqlite)?
+    std.test.assert_eq(
+        "orm12 keyset where_required after sql",
+        sa,
+        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE (\"grp\" = ?) AND ((\"created_at\" < ?) OR (\"created_at\" = ? AND \"id\" > ?)) ORDER BY \"created_at\" DESC, \"id\" ASC NULLS LAST LIMIT ?"
+    )
+    std.test.assert_eq(
+        "orm12 keyset where_required after params",
+        pa,
+        std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(100i64), sql.Val.Int(100i64), sql.Val.Int(5i64), sql.Val.Int(2i64)])
+    )
+    let q_before = linq.sql.from<OrmItem>()
+        .keyset()
+        .key_asc(OrmItem.c().id)
+        .where_required(linq.sql.eq(OrmItem.c().grp, 1i64))
+        .before([sql.Val.Int(9i64)])
+        .limit(2u64)
+    let (sb, _pb) = q_before.build(.Sqlite)?
+    assert sb.ends_with("ORDER BY \"id\" DESC LIMIT ?")
+    assert sb.contains("WHERE (\"grp\" = ?) AND ((\"id\" < ?))")
+
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        orm12_seed_items()?
+        let page: Vec<OrmItem> = linq.sql.from<OrmItem>()
+            .keyset().key_asc(OrmItem.c().id)
+            .where_required(linq.sql.eq(OrmItem.c().grp, 1i64))
+            .after([sql.Val.Int(1i64)])
+            .limit(2u64)
+            .query_as()?
+        std.test.assert_eq("orm12 keyset where_required after ids", [page[0u64].id, page[1u64].id], [2i64, 3i64])
+
+        let before: Vec<OrmItem> = linq.sql.from<OrmItem>()
+            .keyset().key_asc(OrmItem.c().id)
+            .where_required(linq.sql.eq(OrmItem.c().grp, 1i64))
+            .before([sql.Val.Int(9i64)])
+            .limit(2u64)
+            .query_as()?
+        std.test.assert_eq("orm12 keyset where_required before ids", [before[0u64].id, before[1u64].id], [2i64, 3i64])
+
+        let seen: Vec<i64> = []
+        let total: u64 = linq.sql.from<OrmItem>()
+            .keyset().key_asc(OrmItem.c().id)
+            .where_required(linq.sql.eq(OrmItem.c().grp, 1i64))
+            .each_batch<OrmItem, OrmItem, OrmStop>(2u64, { move batch: Vec<OrmItem> =>
+                for item in batch { seen.push(item.id) }
+            })?
+        std.test.assert_eq("orm12 keyset where_required each_batch total", total, 4u64)
+        std.test.assert_eq("orm12 keyset where_required each_batch ids", seen, std.slice.to_vec([1i64, 2i64, 3i64, 9i64]))
+
+        let routed: Vec<OrmItem> = linq.sql.from<OrmItem>()
+            .where_required(linq.sql.eq(OrmItem.c().grp, 2i64))
+            .keyset().key_asc(OrmItem.c().id)
+            .query_as()?
+        let routed_ids: Vec<i64> = []
+        for row in routed { routed_ids.push(row.id) }
+        std.test.assert_eq("orm12 keyset routed guard ids", routed_ids, std.slice.to_vec([4i64, 5i64, 6i64]))
+    }
+
+    // Empty/blank predicates fail on query_as and each_batch before any Db call.
+    provide { sql.Recorder(.Sqlite) } {
+        sql.RecorderCtrl.reset()
+        let bad_query = linq.sql.from<OrmItem>().keyset().key_asc(OrmItem.c().id).where_required(sql.frag(""))
+        let r_query: Result<Vec<OrmItem>, sql.Error> = try bad_query.query_as()
+        match move r_query {
+            Result.Err { error } => std.test.assert_eq("orm12 keyset where_required query err", error, sql.Error.Usage),
+            Result.Ok { .. } => assert false
+        }
+        let bad_batch = linq.sql.from<OrmItem>().keyset().key_asc(OrmItem.c().id).where_required(sql.frag("   "))
+        let r_batch: Result<u64, sql.Error> = try bad_batch.each_batch<OrmItem, OrmItem, OrmStop>(2u64, { move _b: Vec<OrmItem> => () })
+        match move r_batch {
+            Result.Err { error } => std.test.assert_eq("orm12 keyset where_required batch err", error, sql.Error.Usage),
+            Result.Ok { .. } => assert false
+        }
+        let routed_bad = linq.sql.from<OrmItem>().where_required(sql.frag(" \t ")).keyset().key_asc(OrmItem.c().id)
+        let r_routed: Result<Vec<OrmItem>, sql.Error> = try routed_bad.query_as()
+        assert r_routed.is_err()
+        std.test.assert_eq("orm12 keyset where_required no db calls", sql.RecorderCtrl.call_count(), 0u64)
+    }
+}
+
 priv fn orm12_forward_position(ids: [i64], id: i64) -> u64 {
     for i in 0u64..ids.len() {
         if ids[i] == id { return i }
@@ -1139,6 +1288,20 @@ test "orm12 live postgres keyset roundtrip and index" {
                         }
                     }
                     std.test.assert_eq("orm12 live keyset backward canonical", rebuilt, forward_ids)
+
+                    // where_required on KeysetQ filters the page and fails closed before Db.
+                    let guarded_live: Vec<OrmLiveItem> = linq.sql.from<OrmLiveItem>()
+                        .keyset().key_asc(OrmLiveItem.c().id)
+                        .where_required(linq.sql.eq(OrmLiveItem.c().grp, 2i64))
+                        .query_as()?
+                    let guarded_live_ids: Vec<i64> = []
+                    for row in guarded_live { guarded_live_ids.push(row.id) }
+                    std.test.assert_eq("orm12 live keyset where_required ids", guarded_live_ids, std.slice.to_vec([4i64, 5i64, 6i64]))
+                    let live_bad: Result<Vec<OrmLiveItem>, sql.Error> = try linq.sql.from<OrmLiveItem>()
+                        .keyset().key_asc(OrmLiveItem.c().id)
+                        .where_required(sql.frag("  "))
+                        .query_as()
+                    assert live_bad.is_err()
 
                     // Index usage on PostgreSQL: ORDER BY matches an index and EXPLAIN shows no Sort.
                     let _ = sql.exec(

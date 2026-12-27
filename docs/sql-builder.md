@@ -446,7 +446,13 @@ preparation.
 
 - **Keyset paging:** `SelectQ.keyset()` returns `KeysetQ<T>`. Add key columns in priority order
   with `key_asc(col)` / `key_desc(col)` (mixed directions allowed), then page with
-  `after([sql.Val])` or `before([sql.Val])`; `where(pred)` and `limit(n)` add filters/limit.
+  `after([sql.Val])` or `before([sql.Val])`; `where(pred)`, `where_required(pred)` and `limit(n)`
+  add filters/limit. Use `where_required(pred)` for tenant/access-rule scopes added after
+  `.keyset()`: unlike `where`, an empty, blank or whitespace-only ok predicate (or `opt(None, ...)`)
+  records deferred `sql.Error.Usage` and an errored predicate preserves its own error, before any
+  database call; a valid predicate preserves `after`/`before`/`limit`. A guard added with
+  `SelectQ.where_required(pred)` before `.keyset()` stays active through `.keyset()`, so
+  `from<T>().where_required(pred).keyset()` cannot silently lose fail-closed scope.
   `query_as<R>()` executes a page (backward pages are returned in canonical order), and
   `each_batch<R, E>(batch_size, f)` walks all pages using keyset cursors so memory stays bounded.
   The last key must be non-nullable and unique (primary key or `unique`) in a known main table;
@@ -467,10 +473,11 @@ preparation.
   all earlier chunks on any error; the return value is the total affected row count. Duplicate
   conflict-target keys inside one `DO UPDATE` chunk fail `sql.Error.Constraint` before execution.
   Chunked execution does not support `RETURNING`.
-- **Fail-closed filter guard:** `where_required(pred)` on `SelectQ`, `UpdateQ` and `DeleteQ` records
-  deferred `sql.Error.Usage` when `pred` is empty or blank (and preserves an errored predicate's
-  own error), unlike `where`, which omits an empty predicate. A broken access rule therefore never
-  returns or changes every row.
+- **Fail-closed filter guard:** `where_required(pred)` on `SelectQ`, `KeysetQ`, `UpdateQ` and
+  `DeleteQ` records deferred `sql.Error.Usage` when `pred` is empty, blank or whitespace-only (and
+  preserves an errored predicate's own error), unlike `where`, which omits an empty predicate. On
+  `KeysetQ` it applies to `query_as` and `each_batch` pages and fails before any database call. A
+  broken access rule therefore never returns or changes every row.
 - **Escaped text search:** `contains(col, needle)`, `starts_with(col, prefix)` and
   `ends_with(col, suffix)` bind text as a parameter and escape `%`, `_` and the backslash escape
   character, rendering `LIKE ? ESCAPE '\'`. Case sensitivity follows the database (`LIKE` is ASCII

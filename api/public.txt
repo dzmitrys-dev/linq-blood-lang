@@ -1,4 +1,4 @@
-0.4.0
+0.4.1
 enum linq.Error	@derive(Copy, Eq, Show) pub enum Error { DuplicateKey, MultipleMatches }
 enum linq.sql.CompareOp	@derive(Copy, Eq, Show) pub enum CompareOp { Eq, Ne, Lt, Le, Gt, Ge }
 enum linq.sql.ConflictMode	@derive(Copy, Eq, Show) pub enum ConflictMode { None, DoNothing, DoUpdate }
@@ -320,6 +320,7 @@ fn linq.sql.KeysetQ.to_query	pub fn KeysetQ.to_query<T>(q: KeysetQ<T>) -> sql.Qu
 fn linq.sql.KeysetQ.to_query_for	pub fn KeysetQ.to_query_for<T>(q: KeysetQ<T>, dialect: sql.Dialect) -> sql.Query
 fn linq.sql.KeysetQ.to_sql	pub fn KeysetQ.to_sql<T>(q: KeysetQ<T>, dialect: sql.Dialect) -> str fails { sql.Error }
 fn linq.sql.KeysetQ.where	pub fn KeysetQ.where<T>(move q: KeysetQ<T>, move pred: sql.Query) -> KeysetQ<T>
+fn linq.sql.KeysetQ.where_required	pub fn KeysetQ.where_required<T>(move q: KeysetQ<T>, move pred: sql.Query) -> KeysetQ<T>
 fn linq.sql.SearchedCase.else_	pub fn SearchedCase.else_<T, R: Operand<T>>(move c: SearchedCase<T>, result: R) -> Expr<T>
 fn linq.sql.SearchedCase.end	pub fn SearchedCase.end<T>(move c: SearchedCase<T>) -> Expr<Option<T>>
 fn linq.sql.SearchedCase.when	pub fn SearchedCase.when<T, R: Operand<T>>(move c: SearchedCase<T>, move cond: sql.Query, result: R) -> SearchedCase<T>

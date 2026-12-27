@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/hashgraph-online/awesome-blood/main/schema/blood-resource-v1.1.0.schema.json",
   "specVersion": "1.1.0",
   "name": "linq",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "kind": "package",
   "summary": "LINQ-style query library for Blood with eager, lazy, query DSL and typed SQL forms over pkg/sql.",
   "url": "https://github.com/dzmitrys-dev/linq-blood-lang",
@@ -30,7 +30,7 @@
     "commands": [
       {
         "label": "Add dependency",
-        "command": "blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.4.0 --name linq --caps Clock"
+        "command": "blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.4.1 --name linq --caps Clock"
       }
     ]
   },

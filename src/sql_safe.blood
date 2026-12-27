@@ -188,6 +188,20 @@ pub fn KeysetQ.where<T>(move q: KeysetQ<T>, move pred: sql.Query) -> KeysetQ<T> 
     KeysetQ { inner: inner2, keys, cursor, backward, err }
 }
 
+/// Append a required WHERE predicate to the wrapped keyset SELECT (C# fail-closed `Where`
+/// for seek pages analogue): unlike `KeysetQ.where`, an empty, blank or whitespace-only ok
+/// predicate is not dropped; it records deferred `sql.Error.Usage`, and an errored predicate
+/// preserves its original deferred error. A valid predicate is appended like `where` and
+/// preserves `after`/`before`/`limit`, `query_as` and `each_batch`. A guard added with
+/// `SelectQ.where_required` remains active through `SelectQ.keyset()`; use this method for
+/// predicates added after `.keyset()` or when the keyset came from an unscoped SELECT.
+/// Example: `linq.sql.from<User>().keyset().key_asc(User.c().id).where_required(linq.sql.eq(User.c().tenant_id, 7))`.
+pub fn KeysetQ.where_required<T>(move q: KeysetQ<T>, move pred: sql.Query) -> KeysetQ<T> {
+    let KeysetQ { inner, keys, cursor, backward, err } = move q
+    let inner2: SelectQ<T> = inner.where_required(move pred)
+    KeysetQ { inner: inner2, keys, cursor, backward, err }
+}
+
 /// Limit the keyset page to at most `n` rows (C# `Take` on a seek query); overrides any
 /// earlier `SelectQ.limit`. `n` binds as a parameter; values above `i64::MAX` surface
 /// deferred `sql.Error.Usage` at build.

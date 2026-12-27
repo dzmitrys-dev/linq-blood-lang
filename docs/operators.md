@@ -470,14 +470,17 @@ kinds (`Union`, `UnionAll`, `Intersect`, `IntersectAll`, `Except`, `ExceptAll`).
 - `tag_query(q: sql.Query, tag: str)`: prefix a fixed `/*tag*/ ` comment for `sql.SlowLog` while
   preserving static/dynamic shape and `PrepareMode` (prepared statements stay on).
 - `SelectQ.keyset()` -> `KeysetQ<T>` with `key_asc`/`key_desc` (mixed directions), `after`/`before`
-  ([sql.Val] cursors), `where`, `limit`, `to_query`/`to_query_for`/`build`/`to_sql`, `query_as`,
-  `each_batch`: keyset paging that refuses nullable or non-unique last keys before the database.
+  ([sql.Val] cursors), `where`, `where_required`, `limit`, `to_query`/`to_query_for`/`build`/
+  `to_sql`, `query_as`, `each_batch`: keyset paging that refuses nullable or non-unique last keys
+  before the database; `where_required` fails closed before any query and `SelectQ.where_required`
+  stays active through `.keyset()`.
 - `UpdateQ.versioned(col, seen)` -> `VersionedUpdateQ<T>` with `exec_versioned() -> UpdateOutcome`
   (`Updated { rows }`, `Stale`, `NotFound`), plus query/build helpers.
 - `InsertQ.exec_chunked()` / `exec_chunked_with(max_params)`: split large inserts/upserts into
   bind-limit chunks inside one transaction (all-or-nothing).
-- `where_required(pred)` on `SelectQ`, `UpdateQ` and `DeleteQ`: fail closed (`sql.Error.Usage`) on
-  an empty/blank/errored predicate instead of dropping it.
+- `where_required(pred)` on `SelectQ`, `KeysetQ`, `UpdateQ` and `DeleteQ`: fail closed
+  (`sql.Error.Usage`) on an empty/blank/errored predicate instead of dropping it; on `KeysetQ`
+  applies to `query_as` and `each_batch` before any database call.
 - `contains`, `starts_with`, `ends_with`: bind user text and escape `%`, `_` and `\` with
   `LIKE ? ESCAPE '\'`.
 
@@ -784,10 +787,10 @@ frozen in [docs/contract.md](contract.md#typed-sql-builder-form-s) and
 | `Select` / `SelectAs` | `select` / `select_as` / `select_query` | first explicit projection replaces default columns; `select_query` is a trusted raw escape hatch |
 | `Select` into a DTO / partial row (C# `Select(x => new Dto)`); related rows | `into` / `Joined` / `select_joined` / `load_by` / `load_by_opt` | `into<T, R>()` projects only `R.columns()` and rejects unknown columns before the query when the main table is known; `Joined<A, B>` (`left`, `right: Option<B>`) decodes joined pairs with `a_`/`b_` columns via `select_joined` (left join gives `Option<B>`); `load_by`/`load_by_opt` load related rows in one `IN` statement per key chunk, deduplicate keys, skip empty lists, keep filters/order, and return `Map<K, Vec<R>>` |
 | query tag / log correlation (no direct C# System.Linq name) | `tag_query` | prefixes a validated fixed `/*tag*/ ` SQL comment; appears in `sql.SlowLog` output and keeps static/dynamic shape and `PrepareMode`, so prepared statements stay on; changing tags defeat the cache key |
-| keyset paging (C# `Skip`/`Take` replacement for large ordered lists) | `keyset` / `KeysetQ` / `key_asc` / `key_desc` / `after` / `before` / `each_batch` | `KeysetQ` adds one or more key columns in mixed asc/desc order; `after`/`before` bind `[sql.Val]` cursor values using prefix-safe lexicographic predicates; nullable or non-unique last key is rejected before the DB for a known main table; `each_batch` reads pages with bounded memory; PostgreSQL golden/EXPLAIN tests check index order |
+| keyset paging (C# `Skip`/`Take` replacement for large ordered lists) | `keyset` / `KeysetQ` / `key_asc` / `key_desc` / `after` / `before` / `where_required` / `each_batch` | `KeysetQ` adds one or more key columns in mixed asc/desc order; `after`/`before` bind `[sql.Val]` cursor values using prefix-safe lexicographic predicates; nullable or non-unique last key is rejected before the DB for a known main table; `where_required` fails closed on empty/blank/errored predicates before DB and preserves paging; a `SelectQ.where_required` guard stays active through `.keyset()`; `each_batch` reads pages with bounded memory; PostgreSQL golden/EXPLAIN tests check index order |
 | optimistic concurrency / versioned update (C# concurrency token) | `versioned` / `VersionedUpdateQ` / `exec_versioned` / `UpdateOutcome` | `UpdateQ.versioned(col, seen)` adds the version predicate atomically and returns `VersionedUpdateQ`; `exec_versioned()` returns `UpdateOutcome.Updated { rows }`, `Stale` (row exists, version differed) or `NotFound` (row absent); exactly one of two same-version writers succeeds |
 | bulk insert / upsert chunks (C# `AddRange`/bulk) | `exec_chunked` / `exec_chunked_with` | split rows by bind limit and column count, all-or-nothing transaction, rollback on any chunk failure, returns total affected rows, rejects duplicate conflict-target keys within an upsert chunk with `sql.Error.Constraint`; no `RETURNING` on chunked execution |
-| fail-closed filter guard (no direct C# name) | `where_required` | `SelectQ`/`UpdateQ`/`DeleteQ.where_required(pred)` records `sql.Error.Usage` for empty/blank/errored predicates instead of dropping them, so a broken access rule never returns every row |
+| fail-closed filter guard (no direct C# name) | `where_required` | `SelectQ`/`KeysetQ`/`UpdateQ`/`DeleteQ.where_required(pred)` records `sql.Error.Usage` for empty/blank/whitespace/errored predicates instead of dropping them, so a broken access rule never returns every row; `KeysetQ.where_required` covers `query_as`/`each_batch`, and `SelectQ.where_required` stays active through `.keyset()` |
 | escaped text search (C# `Contains`/`StartsWith`/`EndsWith`) | `contains` / `starts_with` / `ends_with` | bind the needle/prefix/suffix as a parameter after escaping `%`, `_` and `\`; SQL renders `LIKE ? ESCAPE '\'`; case sensitivity follows the database |
 | scalar projection expressions (no direct C# query-syntax name) | `val` / `col` / `col_as` / `add` / `sub` / `mul` / `div` / `lower` / `upper` / `coalesce` / `case_of` / `case_when` / `else_` / `end` | typed `Expr<T>` builders; arithmetic/text functions render bound operands; `case_of`/`case_when` return `SimpleCase`/`SimpleCaseR`/`SearchedCase` chains whose `else_` and `end` complete the CASE expression |
 | `OrderBy` / `ThenBy` | `order_by` items (`asc` / `desc` / `order`) | `asc` emits `ASC NULLS LAST`; `desc` emits plain `DESC` (PostgreSQL index-friendly, NULLs first there; SQLite NULLs last); `order` selects `sql.Dir`/`sql.Nulls`; tie stability needs a tie-breaker |
