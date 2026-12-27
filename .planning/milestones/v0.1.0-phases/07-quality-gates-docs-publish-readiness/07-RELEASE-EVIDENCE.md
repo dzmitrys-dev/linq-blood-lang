@@ -265,7 +265,43 @@ Run only after the Phase 7 verifier produces a passed `07-VERIFICATION.md`:
    content commit `dda946d9eedf579fe57d4c1becbbffa6440a1dd5`.
 6. Append final closure results to this evidence file and the closing SUMMARY.
 
-**Not yet executed (pending passed `07-VERIFICATION.md`):** stale verification
-refresh phases 01–06, `audit-milestone`, `milestone complete v0.1.0`, and the final
-closure `git push origin main`.
+### Closure addendum (executed 2026-12-27, post-`07-VERIFICATION.md`)
+
+The runbook above was authored before `07-VERIFICATION.md` existed. The
+post-verification closure executed as follows, superseding step 4's
+"do not recreate or move" tag instruction (the orchestrator explicitly
+authorized re-cutting our brand-new `v0.1.0` tag so published content includes
+the post-tag review fixes):
+
+1. Phase 7 deep code review (`07-REVIEW.md`: 0 critical, 5 warnings, 3 info) —
+   all 8 findings fixed in `07-REVIEW-FIX.md` (commits `f4abdc0`, `2e05852`,
+   `1a4e0b2`, `fb9f322`, `9d19b23`, `e5b0021`, `8470e99`, `4b1014a`); comment-only
+   `src/` edits plus docs/resource/script fixes.
+2. `07-VERIFICATION.md` → `passed` (24/24 must-haves), `07-SECURITY.md` created
+   (36 threats closed, 0 open); phase 07 completed.
+3. Stale verification fingerprints for phases 01–06 refreshed via parallel
+   `gsd-verifier` runs on HEAD — all `passed` (29/29, 32/32, 31/31, 18/18,
+   39/39, 37/37); `planning.inspect` shows all 7 phases complete + passed.
+4. `gsd-integration-checker` audit: 75/75 requirements wired, 8/8 E2E flows
+   complete, 0 blockers; recorded in `.planning/milestones/v0.1.0-MILESTONE-AUDIT.md`.
+   Its only warning (G1: published tag predates review fixes) is resolved by this
+   closure's push + authorized tag re-cut.
+5. `gsd_run query milestone.complete v0.1.0 --name "v0.1.0" --confirm` — archives
+   created under `.planning/milestones/` (`v0.1.0-ROADMAP.md`,
+   `v0.1.0-REQUIREMENTS.md`, `v0.1.0-MILESTONE-AUDIT.md`, `v0.1.0-phases/`),
+   phase directories moved, `MILESTONES.md` created, `STATE.md` rewritten.
+6. ROADMAP.md reorganized with milestone grouping (no Backlog section existed);
+   full PROJECT.md evolution review completed; `REQUIREMENTS.md` removed via
+   `git rm` (archive preserves 75/75); `RETROSPECTIVE.md` created.
+7. Final gates on release content before tag: `blood check` ok, `blood test` and
+   `blood test --release` 220/220 passed failed=0, `blood lint` 0 findings,
+   `blood pkg lock --offline` 9 verified deps, `scripts/doc_audit.py` exit 0,
+   `scripts/test_doc_audit.py` 14 tests OK, 4 examples exact outputs, 29 benches
+   compare exit 0.
+8. Annotated tag `v0.1.0` re-cut to the final release commit (closure commits
+   touch `.planning/` only; tagged library content includes all review fixes);
+   `git push origin main` and `git push --force origin refs/tags/v0.1.0`.
+9. Fresh-consumer smoke re-run from scratch against GitHub tag `v0.1.0` in a clean
+   temp directory (`blood pkg add ... --name linq --caps Clock` + Grant →
+   `pkg: 2 verified dependencies`, `ok: check`, smoke tests passed).
 

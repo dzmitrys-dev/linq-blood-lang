@@ -12,15 +12,15 @@ Give Blood developers one idiomatic, typed LINQ interface for data — from in-m
 
 ### Validated
 
-- ✓ Тесты `blood test` и чистый `blood lint` — Phase 7 (v0.1.0 release)
-- ✓ Документация и примеры для каждой из четырёх форм API — Phase 7 (v0.1.0 release)
-- ✓ Бенчмарки и замеры аллокаций для eager/lazy цепочек — Phase 7 (v0.1.0 release)
-- ✓ Готовность к публикации в HOL / awesome-blood — Phase 7 (v0.1.0 release)
-- ✓ Типизированный SQL-builder над `pkg/sql` (`sql.sqlite`, `sql.pg`) — Phase 5 (Form S build path: typed model, predicates, SELECT/joins/grouping, CTEs/subqueries/set ops/scalar expressions, dialect-aware golden SQL; execution/записи — Phase 6)
-- ✓ Method-chain query DSL (`from(...).where(...).select(...)`) без изменения синтаксиса Blood — Phase 4 (Form Q: Query/OrderedQuery, полные clauses, continuations, parity с eager)
-- ✓ Ленивые адаптеры поверх `std.Iter<T>` и собственных источников/адаптеров — Phase 3 (Form L: streaming/buffering адаптеры, policy traits, converters, Result core, @budget zero-alloc)
-- ✓ Eager/fluent-конвейер над `Vec<T>`, `[T]`, `Map<K,V>`, `Set<T>`, `Option<T>`, `str`, `Range` — Phase 2 (полный Form E: ordering/grouping/joins/set ops/aggregates/Num/fallible callbacks/slice helpers)
-- ✓ Публичный пакет `linq` (namespace `linq`, лицензия MIT) для Blood 0.0.24 — Phase 1 (scaffold + package manifest/lock; полный API — Phase 6)
+- ✓ Тесты `blood test` (220, dev+release) и чистый `blood lint` (0 findings) — v0.1.0 (Phase 7)
+- ✓ Документация (`///` на всех публичных элементах, doc-audit exit 0) и 4 исполняемых примера для каждой формы API — v0.1.0 (Phase 7)
+- ✓ Бенчмарки (29) и замеры аллокаций для eager/lazy цепочек с baseline — v0.1.0 (Phase 7)
+- ✓ Готовность к публикации в HOL / awesome-blood (README, `blood-resource.json`, MIT, tag `v0.1.0`, fresh-consumer smoke) — v0.1.0 (Phase 7)
+- ✓ Типизированный SQL-builder над `pkg/sql` (`sql.sqlite`, `sql.pg`) — v0.1.0 (Phases 5–6: Form S build path + writes/execution/transactions, golden SQLite/PostgreSQL)
+- ✓ Method-chain query DSL (`from(...).where(...).select(...)`) без изменения синтаксиса Blood — v0.1.0 (Phase 4: Form Q `Query`/`OrderedQuery`, полные clauses, parity с eager)
+- ✓ Ленивые адаптеры поверх `std.Iter<T>` и собственных источников/адаптеров — v0.1.0 (Phase 3: Form L streaming/buffering, policy traits, converters, Result core, `@budget` zero-alloc)
+- ✓ Eager/fluent-конвейер над `Vec<T>`, `[T]`, `Map<K,V>`, `Set<T>`, `Option<T>`, `str`, `Range` — v0.1.0 (Phase 2: полный Form E, ordering/grouping/joins/set ops/aggregates/Num/fallible callbacks/slice helpers)
+- ✓ Публичный пакет `linq` (namespace `linq`, лицензия MIT) для Blood 0.0.24 — v0.1.0 (Phase 1 scaffold + Phases 2–6 full API)
 
 ### Active
 
@@ -36,6 +36,8 @@ Give Blood developers one idiomatic, typed LINQ interface for data — from in-m
 
 ## Context
 
+- **v0.1.0 (2026-12-27):** 7 фаз / 38 планов; 409 публичных `fn` в четырёх формах (`linq`, `linq.iter`, `linq.query`, `linq.sql`); 220 тестов (dev + release), `blood lint` 0, `blood check` ok, `blood pkg lock --offline` 9 verified deps (потребитель — 2: `linq` + `sql`); `scripts/doc_audit.py` exit 0 (492 item); 4 примера в workspace-member `examples`; 29 бенчмарков (`benchmarks/baseline.json`); аннотированный tag `v0.1.0`; fresh-consumer smoke из GitHub tag прошёл.
+- **Известный tech debt (non-blocking):** `VALIDATION.md` отсутствует для фаз 02–07 (W009 — не фабрикуем); upstream fork/PR в awesome-blood — ручной шаг (read-only diff подготовлен и провалидирован); исторические комментарии `0.0.23` в `src/lazy_sources*.blood`; `package.lock` помечает `sql.sqlite`/`bsqlite` как не-test-only на уровне workspace из-за member `examples` (потребительская резолюция не затронута).
 - Blood — ранний pre-alpha (установлен toolchain v0.0.24), обратной совместимости до 1.0 нет; API языка может меняться.
 - Ограничения языка, влияющие на дизайн:
   - нет trait objects (`dyn`) — вместо них `enum`, `<T: Trait>` или `service`/`layer`;
