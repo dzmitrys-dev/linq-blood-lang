@@ -9,7 +9,7 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Package & Contracts
 
-- [x] **PKG-01**: Пакет `linq` (`package.blood`, name `linq`, namespace `linq`, MIT, `toolchain: "0.0.23"`) собирается для Blood 0.0.23; runtime-зависимость только `pkg/sql`; test-only зависимости `pkg/verify`, `pkg/sql.sqlite`, `pkg/sql.pg` (+ нужные grants); без `main()` в библиотечном пакете
+- [x] **PKG-01**: Пакет `linq` (`package.blood`, name `linq`, namespace `linq`, MIT, `toolchain: "0.0.24"`) собирается для Blood 0.0.24; runtime-зависимость только `pkg/sql`; test-only зависимости `pkg/verify`, `pkg/sql.sqlite`, `pkg/sql.pg` (+ нужные grants); без `main()` в библиотечном пакете
 - [x] **PKG-02**: Библиотека проходит `blood check`, `blood test`, `blood lint` без ошибок; lint-конфиг настроен (в т.ч. `unmarked_copy`)
 - [x] **PKG-03**: Единый словарь имён: операторы в `snake_case` по System.Linq, один канонический оператор на операцию (без дублей `map`/`filter`), `filter_map` — единственное документированное дополнение
 - [x] **PKG-04**: Документированный семантический контракт: пустые последовательности, ties, ошибки, overflow/NaN, порядок, ownership/move-конвенции
@@ -244,4 +244,4 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 ---
 *Requirements defined: 2026-12-26*
-*Last updated: 2026-12-26 after roadmap creation*
+*Last updated: 2026-12-27 — v0.1.0 complete*

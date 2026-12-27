@@ -59,16 +59,16 @@ Give Blood developers one idiomatic, typed LINQ interface for data — from in-m
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| Гибридная модель: eager-операторы над коллекциями + ленивое ядро на `std.Iter`; SQL отдельным слоем | Blood не поддерживает `dyn` и хранение захватывающих замыканий; гибрид даёт практичный API сейчас и ленивость там, где язык позволяет | — Pending |
-| Query-выражения через method-chain DSL вместо нового синтаксиса | В Blood нет макросов/расширения синтаксиса; DSL остаётся чистой библиотекой | — Pending |
-| SQL-слой — типизированный builder → SQL поверх `pkg/sql` (`sqlite` + `pg`) | Нет expression trees для трансляции лямбд; builder даёт типобезопасность и переносимость | — Pending |
-| `sql.pg` — поддерживаемый backend + test-only зависимость (golden SQL + live PG при доступном сервере); runtime-dep остаётся `pkg/sql` | Пользователь требует использовать `sql.pg`; test-only добавление не тянет `.Net/.Fs/.Random` caps и TLS всем потребителям; live PG тесты — когда сервер/CI доступен | — Pending |
+| Гибридная модель: eager-операторы над коллекциями + ленивое ядро на `std.Iter`; SQL отдельным слоем | Blood не поддерживает `dyn` и хранение захватывающих замыканий; гибрид даёт практичный API сейчас и ленивость там, где язык позволяет | — Implemented Phases 1–3 (Form E/L; SQL independently in Phases 5–6) |
+| Query-выражения через method-chain DSL вместо нового синтаксиса | В Blood нет макросов/расширения синтаксиса; DSL остаётся чистой библиотекой | — Implemented Phase 4 (eager immediate Query/OrderedQuery) |
+| SQL-слой — типизированный builder → SQL поверх `pkg/sql` (`sqlite` + `pg`) | Нет expression trees для трансляции лямбд; builder даёт типобезопасность и переносимость | — Implemented Phases 5–6 (SELECT/predicates/extended SQL + writes/exec/tx) |
+| `sql.pg` — поддерживаемый backend + test-only зависимость (golden SQL + live PG при доступном сервере); runtime-dep остаётся `pkg/sql` | Пользователь требует использовать `sql.pg`; test-only добавление не тянет `.Net/.Fs/.Random` caps и TLS всем потребителям; live PG тесты — когда сервер/CI доступен | — Implemented Phases 5–6 (golden SQL .Postgres + Recorder + sql.pg compile smoke; live PG optional) |
 | Имена операций в Blood `snake_case` + таблица соответствия C# System.Linq | Идиоматичность Blood и совместимость с naming-линтами; привычные C#-имена задокументированы | — Implemented Phase 1 (frozen vocabulary, `_where` predicate suffix, no `all()`, C# mapping frame) |
-| Все четыре формы API входят в v1; пакет `linq`, лицензия MIT | Закрыть пробел экосистемы полноценной библиотекой и опубликовать в HOL / awesome-blood | — Pending |
+| Все четыре формы API входят в v1; пакет `linq`, лицензия MIT | Закрыть пробел экосистемы полноценной библиотекой и опубликовать в HOL / awesome-blood | — Implemented Phases 1–7; v0.1.0 released (tag v0.1.0) |
 | Lazy-ядро — конкретные generic adapter-структуры с capture-free `fn`-указателями и policy-трейтами; buffering-адаптеры явные | Blood не хранит захватывающие замыкания и не имеет dyn; concrete adapters дают zero-alloc и статическую диспетчеризацию | — Implemented Phase 3 (D-01..D-10) |
 | `Ordered<T>` — ordered-builder для многоуровневой стабильной сортировки; `linq.Num` с checked_add для sum; fallible-колбэки через неявный `fails E` | Blood не хранит замыкания и не имеет numeric traits; ordered-builder группирует равные ключи, Num даёт generic-арифметику, implicit `fails E` сохраняет infallible-вызовы | — Implemented Phase 2 (D-01..D-14) |
 | Eager-ядро `Seq<T>` — потребляющая (move self) обёртка над owned `Vec<T>`; zero-clone, без `*_cloned`-вариантов | Blood ownership/move семантика и запрет захватывающих замыканий; consuming-конвейер даёт предсказуемые аллокации | — Implemented Phase 1 (D-06/D-07/D-08) |
-| Доменные ошибки — негенеричный `linq.Error`; `std.NotFound`/`std.Overflow` переиспользуются | Типизированные `fails`-строки без trait objects и без payload-зависимости от generic-параметров | — Implemented Phase 1 (`Error.DuplicateKey`; Phase 2 добавит `single`) |
+| Доменные ошибки — негенеричный `linq.Error`; `std.NotFound`/`std.Overflow` переиспользуются | Типизированные `fails`-строки без trait objects и без payload-зависимости от generic-параметров | — Implemented Phases 1–2 (`Error.DuplicateKey`, `Error.MultipleMatches`) |
 
 ## Evolution
 

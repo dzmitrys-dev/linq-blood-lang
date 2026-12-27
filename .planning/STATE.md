@@ -20,16 +20,16 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-26)
+See: .planning/PROJECT.md (updated 2026-12-27)
 
 **Core value:** Give Blood developers one idiomatic, typed LINQ interface for data — from in-memory collections to SQL — so `linq` becomes the standard query library of the Blood ecosystem.
-**Current focus:** Phase 7 — Quality Gates, Docs & Publish Readiness
+**Current focus:** All phases complete — v0.1.0 released
 
 ## Current Position
 
 Phase: 07
-Plan: Not started
-Status: All phases complete
+Plan: 6/6 complete
+Status: All phases complete — v0.1.0 released
 Last activity: 2026-12-27 — Phase 07 complete
 Progress: [██████████] 100%
 

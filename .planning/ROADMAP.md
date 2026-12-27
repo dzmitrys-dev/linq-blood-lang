@@ -2,7 +2,7 @@
 
 ## Overview
 
-`linq` is built as one shared operator core with four thin API surfaces on Blood 0.0.23. Phase 1 locks the package manifest, lint/toolchain gates, naming/semantics contract, and the eager `Seq<T>` core. Phase 2 completes the eager operator breadth, Phase 3 adds the lazy `std.Iter<T>` pipeline (depends only on Phase 1 naming/contract freeze), Phase 4 adds the method-chain query DSL over the eager core, and Phase 5 builds the typed SQL builder core over `pkg/sql` (also depends only on Phase 1, so Phases 3–5 can run in parallel waves after prerequisites). Phase 6 adds SQL writes, execution, and transactions so all four API forms are complete in one package, and Phase 7 closes the quality bar: tests, docs, examples, benchmarks, and publish readiness.
+`linq` is built as one shared operator core with four thin API surfaces on Blood 0.0.24. Phase 1 locks the package manifest, lint/toolchain gates, naming/semantics contract, and the eager `Seq<T>` core. Phase 2 completes the eager operator breadth, Phase 3 adds the lazy `std.Iter<T>` pipeline (depends only on Phase 1 naming/contract freeze), Phase 4 adds the method-chain query DSL over the eager core, and Phase 5 builds the typed SQL builder core over `pkg/sql` (also depends only on Phase 1, so Phases 3–5 can run in parallel waves after prerequisites). Phase 6 adds SQL writes, execution, and transactions so all four API forms are complete in one package, and Phase 7 closes the quality bar: tests, docs, examples, benchmarks, and publish readiness.
 
 ## Phases
 
@@ -18,17 +18,17 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 4: Method-Chain Query DSL** - Form Q: `linq.query.from(...)` clauses and parity with eager results (completed 2026-12-26)
 - [x] **Phase 5: Typed SQL Builder Core** - Form S build path: typed model, predicates, SELECT/joins/grouping, extended SQL, dialect rendering (completed 2026-12-27)
 - [x] **Phase 6: SQL Writes, Execution & Transactions** - Form S writes, execution, SQLite/PostgreSQL dialects, SQL test harness, and all four forms exposed (completed 2026-12-27)
-- [x] **Phase 7: Quality Gates, Docs & Publish Readiness** - Benchmark suite, operator docs and C# mapping, examples, full test/lint gates, release packaging (plans 6/6 complete; awaiting 07-VERIFICATION.md and milestone closure) (completed 2026-12-27)
+- [x] **Phase 7: Quality Gates, Docs & Publish Readiness** - Benchmark suite, operator docs and C# mapping, examples, full test/lint gates, release packaging (milestone v0.1.0 complete) (completed 2026-12-27)
 
 ## Phase Details
 
 ### Phase 1: Foundation, Semantics Contract & Eager Core
-**Goal**: A Blood 0.0.23 developer can install the `linq` package and run an eager `Seq<T>` pipeline over any native Blood source, with a frozen naming/semantics contract and clean check/test/lint gates.
+**Goal**: A Blood 0.0.24 developer can install the `linq` package and run an eager `Seq<T>` pipeline over any native Blood source, with a frozen naming/semantics contract and clean check/test/lint gates.
 **Mode:** mvp
 **Depends on**: Nothing (first phase)
 **Requirements**: PKG-01, PKG-02, PKG-03, PKG-04, EAGER-01, EAGER-02, EAGER-03, EAGER-04, EAGER-05, EAGER-21, EAGER-24, EAGER-26, EAGER-29, EAGER-31, EAGER-33
 **Success Criteria** (what must be TRUE):
-  1. A fresh consumer can depend on `linq` built for Blood 0.0.23 (runtime dependency only `pkg/sql`; test-only `pkg/verify`, `pkg/sql.sqlite`, `pkg/sql.pg` with grants; no `main()` in the library package), and `blood check`, `blood test`, and `blood lint` pass with the lint config (including `unmarked_copy`).
+  1. A fresh consumer can depend on `linq` built for Blood 0.0.24 (runtime dependency only `pkg/sql`; test-only `pkg/verify`, `pkg/sql.sqlite`, `pkg/sql.pg` with grants; no `main()` in the library package), and `blood check`, `blood test`, and `blood lint` pass with the lint config (including `unmarked_copy`).
   2. `linq.from(...)` and all seven constructors (`from_vec`, `from_slice`, `from_map`, `from_set`, `from_option`, `from_str`, `from_range`) accept their native Blood sources and return a `Seq<T>`.
   3. A `Seq<T>` pipeline of `where`, `filter_map`, `select`, `index`, and `take`/`skip` produces the expected elements in documented order, and `any`/`all` short-circuit.
   4. Element access and scalar terminals behave per the contract: `first*`/`last*` fail `std.NotFound` on empty, `find`/`find_map`/`position` return `Option`, `min`/`max`/`min_by`/`max_by`/`aggregate`/`count` follow documented empty/ties rules, and `to_vec`/`to_map`/`to_set`/`to_lookup`/`each` materialize results.
@@ -201,4 +201,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 4. Method-Chain Query DSL | 3/3 | Complete    | 2026-12-26 |
 | 5. Typed SQL Builder Core | 6/6 | Complete    | 2026-12-27 |
 | 6. SQL Writes, Execution & Transactions | 6/6 | Complete    | 2026-12-27 |
-| 7. Quality Gates, Docs & Publish Readiness | 6/6 | Complete (verifying; closure awaits 07-VERIFICATION.md) | 2026-12-27 |
+| 7. Quality Gates, Docs & Publish Readiness | 6/6 | Complete | 2026-12-27 |
