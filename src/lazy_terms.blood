@@ -3,6 +3,7 @@ namespace linq.iter
 
 /// Collect the pipeline into an owned `Vec<T>` (C# `ToList`); drains the
 /// one-shot pipeline into a freshly allocated `Vec` in encounter order.
+/// Example: `linq.iter.from(0u64..3u64).to_vec()` -> `[0, 1, 2]`.
 pub fn Lazy.to_vec<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Vec<T> {
     let out: Vec<T> = []
     out.extend(move s)
@@ -16,6 +17,7 @@ pub fn Lazy.to_vec<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Vec<T> {
 /// failure row on the caller. Inline closures (including capturing ones) are
 /// accepted because the terminal executes immediately; stored lazy adapter
 /// callbacks remain capture-free `fn` pointers.
+/// Example: `linq.iter.from(0u64..4u64).aggregate(0u64, { move a, move x => a + x })` -> `6`.
 pub fn Lazy.aggregate<I: std.Iter<T>, T, A>(move s: Lazy<I, T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
     let acc = move init
     let it = move s
@@ -27,6 +29,8 @@ pub fn Lazy.aggregate<I: std.Iter<T>, T, A>(move s: Lazy<I, T>, move init: A, f:
 
 /// Number of elements as `u64` (C# `Count()`); drains the pipeline and returns
 /// `0` on an empty pipeline.
+/// Streaming terminal over the one-shot pipeline.
+/// Example: `linq.iter.from(0u64..5u64).count()` -> `5`.
 pub fn Lazy.count<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> u64 {
     let n: u64 = 0
     let it = move s
@@ -40,6 +44,8 @@ pub fn Lazy.count<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> u64 {
 /// the predicate read-borrows each element, inline capturing closures are
 /// accepted because the terminal executes immediately, and an empty pipeline
 /// returns `0`.
+/// Streaming terminal over the one-shot pipeline.
+/// Example: `linq.iter.from(0u64..6u64).count_where({ x => x % 2 == 0 })` -> `3`.
 pub fn Lazy.count_where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> u64 {
     let n: u64 = 0
     let it = move s
@@ -58,6 +64,7 @@ pub fn Lazy.count_where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) 
 /// closures (including capturing ones) are accepted because the terminal
 /// executes immediately; stored lazy adapter callbacks stay capture-free `fn`
 /// pointers.
+/// Example: `linq.iter.from(0u64..3u64).each({ move _x => () })`.
 pub fn Lazy.each<I: std.Iter<T>, T>(move s: Lazy<I, T>, f: (move T) -> () fails E) fails E {
     let it = move s
     while std.Iter.next(mut it) is .Some(x) {
@@ -72,6 +79,8 @@ pub fn Lazy.each<I: std.Iter<T>, T>(move s: Lazy<I, T>, f: (move T) -> () fails 
 /// keep key insertion order, an empty pipeline returns an empty `Map`, no
 /// `T: std.Clone` bound is required, and inline capturing closures are
 /// accepted at the terminal.
+/// Streaming terminal over the one-shot pipeline.
+/// Example: `linq.iter.from(0u64..3u64).to_map({ x => x }, { move x => x * 10u64 })?`.
 pub fn Lazy.to_map<I: std.Iter<T>, T, K: std.Eq + std.Hash, V>(move s: Lazy<I, T>, key: T -> K, val: (move T) -> V) -> Map<K, V> fails { linq.Error } {
     let out: Map<K, V> = Map.new()
     let it = move s
@@ -88,6 +97,8 @@ pub fn Lazy.to_map<I: std.Iter<T>, T, K: std.Eq + std.Hash, V>(move s: Lazy<I, T
 /// Collect unique elements into a `Set` (`T: std.Eq + std.Hash`) (C# `ToHashSet`),
 /// collapsing equal values in encounter order; an empty pipeline returns an
 /// empty `Set` and no `T: std.Clone` bound is required.
+/// Streaming terminal over the one-shot pipeline.
+/// Example: `linq.iter.from(0u64..3u64).to_set().len()` -> `3`.
 pub fn Lazy.to_set<I: std.Iter<T>, T: std.Eq + std.Hash>(move s: Lazy<I, T>) -> Set<T> {
     let out: Set<T> = Set.new()
     let it = move s
@@ -99,6 +110,8 @@ pub fn Lazy.to_set<I: std.Iter<T>, T: std.Eq + std.Hash>(move s: Lazy<I, T>) -> 
 
 /// True when the pipeline has at least one element (C# `Any()`): pulls at most
 /// one element and returns `false` on an empty pipeline (short-circuits).
+/// Streaming terminal over the one-shot pipeline.
+/// Example: `linq.iter.from(0u64..3u64).any()` -> `true`.
 pub fn Lazy.any<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> bool {
     let it = move s
     match std.Iter.next(mut it) {
@@ -112,6 +125,7 @@ pub fn Lazy.any<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> bool {
 /// The predicate read-borrows each element; inline capturing closures are
 /// accepted because the terminal executes immediately while stored lazy
 /// adapter callbacks remain capture-free `fn` pointers.
+/// Example: `linq.iter.from(0u64..3u64).any_where({ x => x == 2 })` -> `true`.
 pub fn Lazy.any_where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> bool {
     let it = move s
     while std.Iter.next(mut it) is .Some(x) {
@@ -127,6 +141,7 @@ pub fn Lazy.any_where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) ->
 /// pipeline. The predicate read-borrows each element; inline capturing
 /// closures are accepted because the terminal executes immediately while
 /// stored lazy adapter callbacks remain capture-free `fn` pointers.
+/// Example: `linq.iter.from(0u64..3u64).all_where({ x => x < 3 })` -> `true`.
 pub fn Lazy.all_where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> bool {
     let it = move s
     while std.Iter.next(mut it) is .Some(x) {
@@ -143,6 +158,7 @@ pub fn Lazy.all_where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) ->
 /// read-borrows each element; inline capturing closures are accepted because
 /// the terminal executes immediately while stored lazy adapter callbacks
 /// remain capture-free `fn` pointers.
+/// Example: `linq.iter.from(0u64..5u64).find({ x => x % 2 == 1 })` -> `.Some(1)`.
 pub fn Lazy.find<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> Option<T> {
     let it = move s
     while std.Iter.next(mut it) is .Some(x) {
@@ -159,6 +175,7 @@ pub fn Lazy.find<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> Opti
 /// element produces a value. Inline closures (including capturing ones) are
 /// accepted because the terminal executes immediately while stored lazy
 /// adapter callbacks remain capture-free `fn` pointers.
+/// Example: `linq.iter.from(0u64..4u64).find_map({ move x => if x % 2 == 0 { .Some(x) } else { .None } })` -> `.Some(0)`.
 pub fn Lazy.find_map<I: std.Iter<T>, T, U>(move s: Lazy<I, T>, f: (move T) -> Option<U>) -> Option<U> {
     let it = move s
     while std.Iter.next(mut it) is .Some(x) {
@@ -175,6 +192,7 @@ pub fn Lazy.find_map<I: std.Iter<T>, T, U>(move s: Lazy<I, T>, f: (move T) -> Op
 /// predicate read-borrows each element; inline capturing closures are accepted
 /// because the terminal executes immediately while stored lazy adapter
 /// callbacks remain capture-free `fn` pointers.
+/// Example: `linq.iter.from(0u64..5u64).position({ x => x == 2 })` -> `.Some(2)`.
 pub fn Lazy.position<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> Option<u64> {
     let i: u64 = 0
     let it = move s
@@ -191,6 +209,8 @@ pub fn Lazy.position<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> 
 /// `.None` (no `fails` row); folds with `std.num.min` so equal operands keep
 /// the first element and a NaN element loses to an ordered one, matching the
 /// eager contract.
+/// Streaming terminal over the one-shot pipeline.
+/// Example: `linq.iter.from(0u64..3u64).min()` -> `.Some(0)`.
 pub fn Lazy.min<I: std.Iter<T>, T: std.Ord>(move s: Lazy<I, T>) -> Option<T> {
     let out: Option<T> = .None
     let it = move s
@@ -207,6 +227,8 @@ pub fn Lazy.min<I: std.Iter<T>, T: std.Ord>(move s: Lazy<I, T>) -> Option<T> {
 /// `.None` (no `fails` row); folds with `std.num.max` so equal operands keep
 /// the first element and a NaN element loses to an ordered one, matching the
 /// eager contract.
+/// Streaming terminal over the one-shot pipeline.
+/// Example: `linq.iter.from(0u64..3u64).max()` -> `.Some(2)`.
 pub fn Lazy.max<I: std.Iter<T>, T: std.Ord>(move s: Lazy<I, T>) -> Option<T> {
     let out: Option<T> = .None
     let it = move s
@@ -256,6 +278,7 @@ priv fn lazy_key_better_max<K: std.Ord>(candidate: K, incumbent: K) -> bool {
 /// (including capturing ones) are accepted because the terminal executes
 /// immediately while stored lazy adapter callbacks remain capture-free `fn`
 /// pointers.
+/// Example: `linq.iter.from(0u64..4u64).min_by({ x => x % 3 })` -> `.Some(3)`.
 pub fn Lazy.min_by<I: std.Iter<T>, T, K: std.Ord>(move s: Lazy<I, T>, key: T -> K) -> Option<T> {
     let out: Option<T> = .None
     let best_key: Option<K> = .None
@@ -287,6 +310,7 @@ pub fn Lazy.min_by<I: std.Iter<T>, T, K: std.Ord>(move s: Lazy<I, T>, key: T -> 
 /// (including capturing ones) are accepted because the terminal executes
 /// immediately while stored lazy adapter callbacks remain capture-free `fn`
 /// pointers.
+/// Example: `linq.iter.from(0u64..4u64).max_by({ x => x % 3 })` -> `.Some(2)`.
 pub fn Lazy.max_by<I: std.Iter<T>, T, K: std.Ord>(move s: Lazy<I, T>, key: T -> K) -> Option<T> {
     let out: Option<T> = .None
     let best_key: Option<K> = .None
@@ -315,6 +339,8 @@ pub fn Lazy.max_by<I: std.Iter<T>, T, K: std.Ord>(move s: Lazy<I, T>, key: T -> 
 /// `Sum()`): an empty pipeline returns `linq.Num.zero()`; integer overflow
 /// fails `std.Overflow` and stops the traversal; float sums follow IEEE 754
 /// (`NaN`/`Infinity` propagate without failing).
+/// Streaming terminal over the one-shot pipeline.
+/// Example: `linq.iter.from(0u64..4u64).sum()?` -> `6`.
 pub fn Lazy.sum<I: std.Iter<T>, T: linq.Num>(move s: Lazy<I, T>) -> T fails { std.Overflow } {
     let acc: T = linq.Num.zero()
     let it = move s
@@ -328,6 +354,8 @@ pub fn Lazy.sum<I: std.Iter<T>, T: linq.Num>(move s: Lazy<I, T>) -> T fails { st
 /// `linq.Num.to_f64` in `f64` with a `u64` count (so integer `sum` overflow is
 /// never inherited) and divides by the count as `f64`; an empty pipeline
 /// fails `std.NotFound`; float `NaN`/`Infinity` propagate.
+/// Streaming terminal over the one-shot pipeline.
+/// Example: `linq.iter.from(0u64..3u64).average()?` -> `1.0`.
 pub fn Lazy.average<I: std.Iter<T>, T: linq.Num>(move s: Lazy<I, T>) -> f64 fails { std.NotFound } {
     let n: u64 = 0
     let total: f64 = 0.0
@@ -344,6 +372,8 @@ pub fn Lazy.average<I: std.Iter<T>, T: linq.Num>(move s: Lazy<I, T>) -> f64 fail
 
 /// First element (C# `First()`): pulls at most one element, so it
 /// short-circuits; fails `std.NotFound` when the pipeline is empty.
+/// Streaming terminal over the one-shot pipeline.
+/// Example: `linq.iter.from(0u64..3u64).first()?` -> `0`.
 pub fn Lazy.first<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> T fails { std.NotFound } {
     let it = move s
     let out: Option<T> = std.Iter.next(mut it)
@@ -352,6 +382,8 @@ pub fn Lazy.first<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> T fails { std.NotFou
 
 /// First element as `.Some`, or `.None` when the pipeline is empty (C#
 /// `FirstOrDefault()`): pulls at most one element (short-circuits).
+/// Streaming terminal over the one-shot pipeline.
+/// Example: `linq.iter.from(0u64..3u64).first_opt()` -> `.Some(0)`.
 pub fn Lazy.first_opt<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Option<T> {
     let it = move s
     std.Iter.next(mut it)
@@ -360,6 +392,8 @@ pub fn Lazy.first_opt<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Option<T> {
 /// First element, or `T.default()` when the pipeline is empty (C# `First()`
 /// with an explicit fallback): requires the explicit `T: std.Default` bound as
 /// the opt-in default fallback and pulls at most one element (short-circuits).
+/// Streaming terminal over the one-shot pipeline.
+/// Example: `linq.iter.from(0u64..3u64).first_or_default()` -> `0`.
 pub fn Lazy.first_or_default<I: std.Iter<T>, T: std.Default>(move s: Lazy<I, T>) -> T {
     let it = move s
     let out: Option<T> = std.Iter.next(mut it)
@@ -368,6 +402,7 @@ pub fn Lazy.first_or_default<I: std.Iter<T>, T: std.Default>(move s: Lazy<I, T>)
 
 /// Last element (C# `Last()`): drains the one-shot pipeline and keeps the last
 /// element; fails `std.NotFound` when the pipeline is empty.
+/// Example: `linq.iter.from(0u64..3u64).last()?` -> `2`.
 pub fn Lazy.last<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> T fails { std.NotFound } {
     let out: Option<T> = .None
     let it = move s
@@ -379,6 +414,7 @@ pub fn Lazy.last<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> T fails { std.NotFoun
 
 /// Last element as `.Some`, or `.None` when the pipeline is empty (C#
 /// `LastOrDefault()`): drains the one-shot pipeline.
+/// Example: `linq.iter.from(0u64..3u64).last_opt()` -> `.Some(2)`.
 pub fn Lazy.last_opt<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Option<T> {
     let out: Option<T> = .None
     let it = move s
@@ -392,6 +428,8 @@ pub fn Lazy.last_opt<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Option<T> {
 /// equality counter (no `Vec` indexing and no subtraction, so empty inputs
 /// and `std.u64.MAX` never trap), short-circuits at the match and fails
 /// `std.NotFound` after exhaustion.
+/// Streaming terminal over the one-shot pipeline.
+/// Example: `linq.iter.from(0u64..3u64).element_at(1)?` -> `1`.
 pub fn Lazy.element_at<I: std.Iter<T>, T>(move s: Lazy<I, T>, index: u64) -> T fails { std.NotFound } {
     let at: u64 = 0
     let it = move s
@@ -408,6 +446,8 @@ pub fn Lazy.element_at<I: std.Iter<T>, T>(move s: Lazy<I, T>, index: u64) -> T f
 /// ends first (C# `ElementAtOrDefault`): scans with a `u64` equality counter
 /// (no `Vec` indexing and no subtraction, so empty inputs and `std.u64.MAX`
 /// never trap) and short-circuits at the match.
+/// Streaming terminal over the one-shot pipeline.
+/// Example: `linq.iter.from(0u64..3u64).element_at_opt(1)` -> `.Some(1)`.
 pub fn Lazy.element_at_opt<I: std.Iter<T>, T>(move s: Lazy<I, T>, index: u64) -> Option<T> {
     let at: u64 = 0
     let it = move s

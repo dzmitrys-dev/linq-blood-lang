@@ -12,6 +12,7 @@ namespace linq.iter
 /// wins. An empty pipeline returns `.Ok` of an empty `Vec` and no extra
 /// element bound (such as a clone bound) is required. Lazy stored callbacks
 /// remain infallible; failures travel as `Result` items.
+/// Example: `linq.iter.from_vec(std.slice.to_vec([Result<u64, u64>.Ok(1), Result<u64, u64>.Err(7)])).collect_result()` -> `.Err(7)`.
 pub fn Lazy.collect_result<I: std.Iter<Result<T, E>>, T, E>(move s: Lazy<I, Result<T, E>>) -> Result<Vec<T>, E> {
     let out: Vec<T> = []
     let it = move s
@@ -25,6 +26,7 @@ pub fn Lazy.collect_result<I: std.Iter<Result<T, E>>, T, E>(move s: Lazy<I, Resu
 /// Streaming `ok_values` adapter state machine: yields only `.Ok` payloads and
 /// drops `.Err` values one by one; deferred until `next`, zero-allocation and
 /// free of callbacks.
+/// Adapter state for `Lazy.ok_values` (C# `Ok` filter iterator analogue).
 pub struct OkValuesIt<I, T, E> {
     priv inner: I
 }
@@ -46,6 +48,7 @@ impl<I: std.Iter<Result<T, E>>, T, E> std.Iter<T> for OkValuesIt<I, T, E> {
 /// streaming and zero-allocation, preserving encounter order, with no stored
 /// callback — any error remains a `Result` item datum and lazy callbacks stay
 /// infallible (D-09).
+/// Example: `linq.iter.from_vec(std.slice.to_vec([Result<u64, u64>.Ok(1), Result<u64, u64>.Err(7), Result<u64, u64>.Ok(2)])).ok_values().to_vec()` -> `[1, 2]`.
 pub fn Lazy.ok_values<I: std.Iter<Result<T, E>>, T, E>(move s: Lazy<I, Result<T, E>>) -> Lazy<OkValuesIt<I, T, E>, T> {
     Lazy { inner: OkValuesIt { inner: s.inner } }
 }
@@ -53,6 +56,7 @@ pub fn Lazy.ok_values<I: std.Iter<Result<T, E>>, T, E>(move s: Lazy<I, Result<T,
 /// Streaming `err_values` adapter state machine: yields only `.Err` payloads
 /// and drops `.Ok` values one by one; deferred until `next`, zero-allocation
 /// and free of callbacks.
+/// Adapter state for `Lazy.err_values` (C# error-filter iterator analogue, no direct System.Linq name).
 pub struct ErrValuesIt<I, T, E> {
     priv inner: I
 }
@@ -74,6 +78,7 @@ impl<I: std.Iter<Result<T, E>>, T, E> std.Iter<E> for ErrValuesIt<I, T, E> {
 /// a sequence of results): streaming and zero-allocation, preserving encounter
 /// order, with no stored callback — errors remain `Result` item data and lazy
 /// callbacks stay infallible (D-09).
+/// Example: `linq.iter.from_vec(std.slice.to_vec([Result<u64, u64>.Ok(1), Result<u64, u64>.Err(7), Result<u64, u64>.Ok(2)])).err_values().to_vec()` -> `[7]`.
 pub fn Lazy.err_values<I: std.Iter<Result<T, E>>, T, E>(move s: Lazy<I, Result<T, E>>) -> Lazy<ErrValuesIt<I, T, E>, E> {
     Lazy { inner: ErrValuesIt { inner: s.inner } }
 }

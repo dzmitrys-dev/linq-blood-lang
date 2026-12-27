@@ -21,54 +21,63 @@ pub struct OrderedQuery<T> {
 
 /// Wrap an owned eager `linq.Seq<T>` in a `Query<T>` (C# `AsQueryable` analogue; Form Q
 /// entry). Evaluates immediately over the eager `Seq<T>` core.
+/// Example: `linq.query.from(linq.from_vec(std.slice.to_vec([1u64, 2]))).count()` -> `2`.
 pub fn from<T>(move s: linq.Seq<T>) -> Query<T> {
     Query { seq: s }
 }
 
 /// Query over an owned `Vec<T>` (C# source converter `AsEnumerable` over a list); delegates
 /// to `linq.from_vec`. Evaluates immediately over the eager `Seq<T>` core.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2, 3])).where({ x => x % 2 == 1 }).to_vec()` -> `[1, 3]`.
 pub fn from_vec<T>(move items: Vec<T>) -> Query<T> {
     from(linq.from_vec(move items))
 }
 
 /// Query cloning slice elements (C# source converter over an array); delegates to
 /// `linq.from_slice`. Evaluates immediately over the eager `Seq<T>` core.
+/// Example: `linq.query.from_slice([1u64, 2, 3]).to_vec()` -> `[1, 2, 3]`.
 pub fn from_slice<T: std.Clone>(xs: [T]) -> Query<T> {
     from(linq.from_slice(xs))
 }
 
 /// Query over moved map entries in iteration order (C# source converter over a dictionary);
 /// delegates to `linq.from_map`. Evaluates immediately over the eager `Seq<T>` core.
+/// Example: `linq.query.from_map(move map).to_vec()`.
 pub fn from_map<K, V>(move m: Map<K, V>) -> Query<(K, V)> {
     from(linq.from_map(move m))
 }
 
 /// Query cloning set items (C# source converter over a set); delegates to `linq.from_set`.
 /// Evaluates immediately over the eager `Seq<T>` core.
+/// Example: `linq.query.from_set(move set).count()`.
 pub fn from_set<T: std.Clone>(move s: Set<T>) -> Query<T> {
     from(linq.from_set(move s))
 }
 
 /// Query over zero or one option element (C# source converter over an optional value);
 /// delegates to `linq.from_option`. Evaluates immediately over the eager `Seq<T>` core.
+/// Example: `linq.query.from_option(Option<u64>.Some(7)).to_vec()` -> `[7]`.
 pub fn from_option<T>(move o: Option<T>) -> Query<T> {
     from(linq.from_option(move o))
 }
 
 /// Query over Unicode scalars of a string (C# source converter over characters); delegates to
 /// `linq.from_str`. Evaluates immediately over the eager `Seq<T>` core.
+/// Example: `linq.query.from_str("ab").count()` -> `2`.
 pub fn from_str(s: str) -> Query<std.text.Char> {
     from(linq.from_str(s))
 }
 
 /// Query over half-open `std.Range` values (C# `Range` source); delegates to
 /// `linq.from_range`. Evaluates immediately over the eager `Seq<T>` core.
+/// Example: `linq.query.from_range(std.iter.range(0, 3)).to_vec()` -> `[0, 1, 2]`.
 pub fn from_range(move r: std.Range) -> Query<u64> {
     from(linq.from_range(move r))
 }
 
 /// Query over inclusive `std.InclusiveRange` values (C# inclusive range source); delegates to
 /// `linq.from_range_inclusive`. Evaluates immediately over the eager `Seq<T>` core.
+/// Example: `linq.query.from_range_inclusive(std.iter.range_inclusive(1, 3)).to_vec()` -> `[1, 2, 3]`.
 pub fn from_range_inclusive(move r: std.InclusiveRange) -> Query<u64> {
     from(linq.from_range_inclusive(move r))
 }
@@ -76,6 +85,7 @@ pub fn from_range_inclusive(move r: std.InclusiveRange) -> Query<u64> {
 /// Keep only elements satisfying the predicate, preserving order (C# `Where`); delegates
 /// immediately to `Seq.where` and returns a new `Query<T>`; the predicate may fail
 /// (`fails E`) and the first failure propagates via `?`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2, 3])).where({ x => x > 1 }).to_vec()` -> `[2, 3]`.
 pub fn Query.where<T>(move q: Query<T>, keep: T -> bool fails E) -> Query<T> fails E {
     Query { seq: q.seq.where(keep)? }
 }
@@ -83,12 +93,14 @@ pub fn Query.where<T>(move q: Query<T>, keep: T -> bool fails E) -> Query<T> fai
 /// Project each element with a consuming callback, preserving order (C# `Select`); delegates
 /// immediately to `Seq.select` and returns a new `Query<U>`; the callback may fail
 /// (`fails E`) and the first failure propagates via `?`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2])).select({ move x => x * 10 }).to_vec()` -> `[10, 20]`.
 pub fn Query.select<T, U>(move q: Query<T>, f: (move T) -> U fails E) -> Query<U> fails E {
     Query { seq: q.seq.select(f)? }
 }
 
 /// Flatten each projected `Vec<U>` in order (C# `SelectMany`); delegates immediately to
 /// `Seq.select_many` and returns a new `Query<U>`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2])).select_many({ move x => std.slice.to_vec([x, x]) }).to_vec()` -> `[1, 1, 2, 2]`.
 pub fn Query.select_many<T, U>(move q: Query<T>, f: (move T) -> Vec<U>) -> Query<U> {
     Query { seq: q.seq.select_many(f) }
 }
@@ -97,6 +109,7 @@ pub fn Query.select_many<T, U>(move q: Query<T>, f: (move T) -> Vec<U>) -> Query
 /// eager `Seq.join` and returns a new `Query<R>`. Outer order is primary and inner match
 /// order is secondary, duplicate keys yield cartesian matches, and `Option` keys compare
 /// with `std.Eq` (`None == None`). Requires `T: std.Clone` and `I: std.Clone`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2])).join(linq.query.from_vec(std.slice.to_vec([2u64, 3])), { x => x }, { y => y }, { move a, move b => (a, b) }).to_vec()` -> `[(2, 2)]`.
 pub fn Query.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>(
     move q: Query<T>,
     move inner: Query<I>,
@@ -111,6 +124,7 @@ pub fn Query.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>(
 /// the eager `Seq.group_join` and returns a new `Query<R>`. Emits one result per outer
 /// element in outer order with an owned `Vec<I>` bucket in inner order (empty when
 /// unmatched); requires only `I: std.Clone` (no `T: Clone`).
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2])).group_join(linq.query.from_vec(std.slice.to_vec([2u64, 3])), { x => x }, { y => y }, { move a, move b => (a, b.len()) }).to_vec()` -> `[(1, 0), (2, 1)]`.
 pub fn Query.group_join<T, I: std.Clone, K: std.Eq + std.Hash, R>(
     move q: Query<T>,
     move inner: Query<I>,
@@ -123,12 +137,14 @@ pub fn Query.group_join<T, I: std.Clone, K: std.Eq + std.Hash, R>(
 
 /// Keep the first occurrence of each element (C# `Distinct`), preserving first-occurrence
 /// order; delegates immediately to the eager `Seq.distinct` and returns a new `Query<T>`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2, 1])).distinct().to_vec()` -> `[1, 2]`.
 pub fn Query.distinct<T: std.Eq + std.Hash>(move q: Query<T>) -> Query<T> {
     Query { seq: q.seq.distinct() }
 }
 
 /// Keep the first occurrence per key (C# `DistinctBy`), preserving first-occurrence order;
 /// delegates immediately to the eager `Seq.distinct_by` and returns a new `Query<T>`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2, 3])).distinct_by({ x => x % 2 }).to_vec()` -> `[1, 2]`.
 pub fn Query.distinct_by<T, K: std.Eq + std.Hash>(move q: Query<T>, key: T -> K) -> Query<T> {
     Query { seq: q.seq.distinct_by(key) }
 }
@@ -137,6 +153,7 @@ pub fn Query.distinct_by<T, K: std.Eq + std.Hash>(move q: Query<T>, key: T -> K)
 /// analogue): returns a `Query<(T, U)>` tuple projection of `(original, computed)` with no
 /// `T: Clone` bound; delegates immediately to `Seq.select` with an inline closure.
 /// `let_` is the canonical name and there is no `with` alias.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2])).let_({ x => x * 2 }).to_vec()` -> `[(1, 2), (2, 4)]`.
 pub fn Query.let_<T, U>(move q: Query<T>, f: T -> U) -> Query<(T, U)> {
     Query { seq: q.seq.select({ move x =>
         let u = f(x)
@@ -147,6 +164,7 @@ pub fn Query.let_<T, U>(move q: Query<T>, f: T -> U) -> Query<(T, U)> {
 /// Materialize first-appearance groups as `Map<K, Vec<T>>` (C# `GroupBy`); delegates
 /// immediately to the eager `Seq.group_by` (first-appearance key order, encounter-order
 /// buckets, NaN keys follow the `std.Map` limitation).
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2, 3])).group_by({ x => x % 2 })`.
 pub fn Query.group_by<T, K: std.Eq + std.Hash>(move q: Query<T>, key: T -> K) -> Map<K, Vec<T>> {
     q.seq.group_by(key)
 }
@@ -156,6 +174,7 @@ pub fn Query.group_by<T, K: std.Eq + std.Hash>(move q: Query<T>, key: T -> K) ->
 /// `Query<(K, Vec<T>)>` from the grouped entries and invokes `f` immediately, returning
 /// the continuation's `Query<U>`. The continuation stays infallible; capturing inline
 /// closures are allowed because nothing is stored. Form C is the single canonical shape.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2, 3])).group_by_into({ x => x % 2 }, { move g => g.select({ move e => e.0 }) }).to_vec()` -> `[1, 0]`.
 pub fn Query.group_by_into<T, K: std.Eq + std.Hash, U>(
     move q: Query<T>,
     key: T -> K,
@@ -169,6 +188,7 @@ pub fn Query.group_by_into<T, K: std.Eq + std.Hash, U>(
 /// analogue) and return the continuation's `Query<U>` unchanged; infallible and
 /// immediate, capturing inline closures are allowed because the closure is invoked at
 /// call time and never stored; there is no fallible continuation variant.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2, 3])).into({ move q => q.where({ x => x > 1 }) }).to_vec()` -> `[2, 3]`.
 pub fn Query.into<T, U>(move q: Query<T>, f: (move Query<T>) -> Query<U>) -> Query<U> {
     f(q)
 }
@@ -176,6 +196,7 @@ pub fn Query.into<T, U>(move q: Query<T>, f: (move Query<T>) -> Query<U>) -> Que
 /// Stable ordering by a borrowing key selector (C# `OrderBy`); delegates immediately to
 /// `Seq.order_by` and returns an `OrderedQuery<T>` carrying tie-group metadata for
 /// `then_by*` refinement; NaN sorts last ascending per `std.Ord`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([3u64, 1, 2])).order_by({ x => x }).to_vec()` -> `[1, 2, 3]`.
 pub fn Query.order_by<T, K: std.Ord>(move q: Query<T>, key: T -> K) -> OrderedQuery<T> {
     OrderedQuery { ordered: q.seq.order_by(key) }
 }
@@ -183,36 +204,42 @@ pub fn Query.order_by<T, K: std.Ord>(move q: Query<T>, key: T -> K) -> OrderedQu
 /// Stable descending ordering by a borrowing key selector (C# `OrderByDescending`);
 /// delegates immediately to `Seq.order_by_descending` and returns `OrderedQuery<T>`
 /// carrying tie-group metadata; NaN sorts first descending per `std.Ord`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([3u64, 1, 2])).order_by_descending({ x => x }).to_vec()` -> `[3, 2, 1]`.
 pub fn Query.order_by_descending<T, K: std.Ord>(move q: Query<T>, key: T -> K) -> OrderedQuery<T> {
     OrderedQuery { ordered: q.seq.order_by_descending(key) }
 }
 
 /// Materialize query elements into an owned `Vec<T>` (C# `ToList`); delegates immediately to
 /// `Seq.to_vec`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2])).to_vec()` -> `[1, 2]`.
 pub fn Query.to_vec<T>(move q: Query<T>) -> Vec<T> {
     q.seq.to_vec()
 }
 
 /// Number of elements as `u64` (C# `Count`); delegates immediately to `Seq.count` and
 /// returns `0` on an empty query.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2, 3])).count()` -> `3`.
 pub fn Query.count<T>(move q: Query<T>) -> u64 {
     q.seq.count()
 }
 
 /// Number of elements satisfying the predicate as `u64` (C# `Count(predicate)`); delegates
 /// immediately to `Seq.count_where` and returns `0` on an empty query.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2, 3])).count_where({ x => x > 1 })` -> `2`.
 pub fn Query.count_where<T>(move q: Query<T>, keep: T -> bool) -> u64 {
     q.seq.count_where(keep)
 }
 
 /// True when the query has at least one element (C# `Any()`); delegates immediately to
 /// `Seq.any` and short-circuits on the first element.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2])).any()` -> `true`.
 pub fn Query.any<T>(move q: Query<T>) -> bool {
     q.seq.any()
 }
 
 /// True when any element satisfies the predicate (C# `Any(predicate)`); delegates
 /// immediately to `Seq.any_where` and short-circuits at the first match.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2, 3])).any_where({ x => x == 2 })` -> `true`.
 pub fn Query.any_where<T>(move q: Query<T>, keep: T -> bool) -> bool {
     q.seq.any_where(keep)
 }
@@ -220,24 +247,28 @@ pub fn Query.any_where<T>(move q: Query<T>, keep: T -> bool) -> bool {
 /// True when every element satisfies the predicate (C# `All(predicate)`); delegates
 /// immediately to `Seq.all_where`, short-circuits at the first mismatch and is vacuously
 /// `true` on an empty query.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2, 3])).all_where({ x => x < 4 })` -> `true`.
 pub fn Query.all_where<T>(move q: Query<T>, keep: T -> bool) -> bool {
     q.seq.all_where(keep)
 }
 
 /// First element of the query (C# `First()`); delegates immediately to `Seq.first` and
 /// fails `std.NotFound` on an empty query.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2])).first()?` -> `1`.
 pub fn Query.first<T>(move q: Query<T>) -> T fails { std.NotFound } {
     q.seq.first()?
 }
 
 /// First element as `.Some`, or `.None` on an empty query (C# `FirstOrDefault` analogue);
 /// delegates immediately to `Seq.first_opt`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2])).first_opt()` -> `.Some(1)`.
 pub fn Query.first_opt<T>(move q: Query<T>) -> Option<T> {
     q.seq.first_opt()
 }
 
 /// First element or `T.default()` on an empty query (C# `FirstOrDefault`); delegates
 /// immediately to `Seq.first_or_default` and requires the explicit `T: std.Default` bound.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2])).first_or_default()` -> `1`.
 pub fn Query.first_or_default<T: std.Default>(move q: Query<T>) -> T {
     q.seq.first_or_default()
 }
@@ -245,6 +276,7 @@ pub fn Query.first_or_default<T: std.Default>(move q: Query<T>) -> T {
 /// Visit every element in encounter order (C# `ForEach`); delegates immediately to
 /// `Seq.each`, performs zero calls on an empty query, and the callback may fail (`fails E`)
 /// with the first failure propagating via `?`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2])).each({ move _x => () })`.
 pub fn Query.each<T>(move q: Query<T>, f: (move T) -> () fails E) fails E {
     q.seq.each(f)?
 }
@@ -252,6 +284,7 @@ pub fn Query.each<T>(move q: Query<T>, f: (move T) -> () fails E) fails E {
 /// Left fold in encounter order starting from `init` (C# `Aggregate`); delegates
 /// immediately to `Seq.aggregate` and returns `init` on an empty query; the callback may
 /// fail (`fails E`) and the first failure propagates via `?`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2, 3])).aggregate(0u64, { move a, move x => a + x })` -> `6`.
 pub fn Query.aggregate<T, A>(move q: Query<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
     q.seq.aggregate(move init, f)?
 }
@@ -260,6 +293,7 @@ pub fn Query.aggregate<T, A>(move q: Query<T>, move init: A, f: (move A, move T)
 /// (C# `ThenBy`); elements keep the order established by previous keys and are stably
 /// re-sorted inside each tie group; delegates to `Ordered.then_by` and returns a new
 /// `OrderedQuery<T>` with refreshed tie-group metadata.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x % 2 }).then_by({ x => x }).to_vec()` -> `[2, 2, 1]`.
 pub fn OrderedQuery.then_by<T, K: std.Ord>(move o: OrderedQuery<T>, key: T -> K) -> OrderedQuery<T> {
     OrderedQuery { ordered: o.ordered.then_by(key) }
 }
@@ -267,6 +301,7 @@ pub fn OrderedQuery.then_by<T, K: std.Ord>(move o: OrderedQuery<T>, key: T -> K)
 /// Refine only the tie groups of an ordered query by a second descending borrowing key
 /// selector (C# `ThenByDescending`); delegates to `Ordered.then_by_descending` and
 /// returns a new `OrderedQuery<T>` with refreshed tie-group metadata.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x % 2 }).then_by_descending({ x => x }).to_vec()` -> `[2, 2, 1]`.
 pub fn OrderedQuery.then_by_descending<T, K: std.Ord>(move o: OrderedQuery<T>, key: T -> K) -> OrderedQuery<T> {
     OrderedQuery { ordered: o.ordered.then_by_descending(key) }
 }
@@ -274,6 +309,7 @@ pub fn OrderedQuery.then_by_descending<T, K: std.Ord>(move o: OrderedQuery<T>, k
 /// Re-sort the ordered query by a new borrowing key selector (C# `OrderBy` applied to an
 /// ordered sequence), discarding previous tie-group metadata; delegates to
 /// `Ordered.order_by` and returns a new `OrderedQuery<T>` with fresh tie groups.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x }).order_by({ x => x }).to_vec()` -> `[1, 2, 2]`.
 pub fn OrderedQuery.order_by<T, K: std.Ord>(move o: OrderedQuery<T>, key: T -> K) -> OrderedQuery<T> {
     OrderedQuery { ordered: o.ordered.order_by(key) }
 }
@@ -282,6 +318,7 @@ pub fn OrderedQuery.order_by<T, K: std.Ord>(move o: OrderedQuery<T>, key: T -> K
 /// `OrderByDescending` applied to an ordered sequence), discarding previous tie-group
 /// metadata; delegates to `Ordered.order_by_descending` and returns a new
 /// `OrderedQuery<T>` with fresh tie groups.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x }).order_by_descending({ x => x }).to_vec()` -> `[2, 2, 1]`.
 pub fn OrderedQuery.order_by_descending<T, K: std.Ord>(move o: OrderedQuery<T>, key: T -> K) -> OrderedQuery<T> {
     OrderedQuery { ordered: o.ordered.order_by_descending(key) }
 }
@@ -289,6 +326,7 @@ pub fn OrderedQuery.order_by_descending<T, K: std.Ord>(move o: OrderedQuery<T>, 
 /// Keep only elements satisfying the read-borrow predicate, preserving the current order
 /// (C# `Where`); delegates to `Ordered.where`, drops tie-group metadata and returns
 /// `Query<T>`; the predicate may fail (`fails E`) and the first failure propagates via `?`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x }).where({ x => x > 1 }).to_vec()` -> `[2, 2]`.
 pub fn OrderedQuery.where<T>(move o: OrderedQuery<T>, keep: T -> bool fails E) -> Query<T> fails E {
     Query { seq: o.ordered.where(keep)? }
 }
@@ -296,18 +334,21 @@ pub fn OrderedQuery.where<T>(move o: OrderedQuery<T>, keep: T -> bool fails E) -
 /// Project each element with a consuming callback, preserving order (C# `Select`);
 /// delegates to `Ordered.select`, drops tie-group metadata and returns `Query<U>`; the
 /// callback may fail (`fails E`) and the first failure propagates via `?`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x }).select({ move x => x * 10 }).to_vec()` -> `[10, 20, 20]`.
 pub fn OrderedQuery.select<T, U>(move o: OrderedQuery<T>, f: (move T) -> U fails E) -> Query<U> fails E {
     Query { seq: o.ordered.select(f)? }
 }
 
 /// Flatten each projected `Vec<U>` in order (C# `SelectMany`); delegates to
 /// `Ordered.select_many`, drops tie-group metadata and returns `Query<U>`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2])).order_by({ x => x }).select_many({ move x => std.slice.to_vec([x, x]) }).to_vec()` -> `[1, 1, 2, 2]`.
 pub fn OrderedQuery.select_many<T, U>(move o: OrderedQuery<T>, f: (move T) -> Vec<U>) -> Query<U> {
     Query { seq: o.ordered.select_many(f) }
 }
 
 /// Inner join by key with a query inner source, preserving the current order (C#
 /// `Join`); delegates to `Ordered.join`, drops tie-group metadata and returns `Query<R>`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2])).order_by({ x => x }).join(linq.query.from_vec(std.slice.to_vec([2u64, 3])), { x => x }, { y => y }, { move a, move b => (a, b) }).to_vec()` -> `[(2, 2)]`.
 pub fn OrderedQuery.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>(
     move o: OrderedQuery<T>,
     move inner: Query<I>,
@@ -321,6 +362,7 @@ pub fn OrderedQuery.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>(
 /// Group join by key with a query inner source, emitting one bucket per outer element in
 /// the current order (C# `GroupJoin`); delegates to `Ordered.group_join`, drops
 /// tie-group metadata and returns `Query<R>`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2])).order_by({ x => x }).group_join(linq.query.from_vec(std.slice.to_vec([2u64, 3])), { x => x }, { y => y }, { move a, move b => (a, b.len()) }).to_vec()` -> `[(1, 0), (2, 1)]`.
 pub fn OrderedQuery.group_join<T, I: std.Clone, K: std.Eq + std.Hash, R>(
     move o: OrderedQuery<T>,
     move inner: Query<I>,
@@ -334,12 +376,14 @@ pub fn OrderedQuery.group_join<T, I: std.Clone, K: std.Eq + std.Hash, R>(
 /// Keep the first occurrence of each element preserving the current order (C#
 /// `Distinct`); delegates to `Ordered.distinct`, drops tie-group metadata and returns
 /// `Query<T>`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x }).distinct().to_vec()` -> `[1, 2]`.
 pub fn OrderedQuery.distinct<T: std.Eq + std.Hash>(move o: OrderedQuery<T>) -> Query<T> {
     Query { seq: o.ordered.distinct() }
 }
 
 /// Keep the first occurrence per key preserving the current order (C# `DistinctBy`);
 /// delegates to `Ordered.distinct_by`, drops tie-group metadata and returns `Query<T>`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2, 3])).order_by({ x => x }).distinct_by({ x => x % 2 }).to_vec()` -> `[1, 2]`.
 pub fn OrderedQuery.distinct_by<T, K: std.Eq + std.Hash>(move o: OrderedQuery<T>, key: T -> K) -> Query<T> {
     Query { seq: o.ordered.distinct_by(key) }
 }
@@ -347,6 +391,7 @@ pub fn OrderedQuery.distinct_by<T, K: std.Eq + std.Hash>(move o: OrderedQuery<T>
 /// Preserve each element alongside a computed intermediate value (C# query `let`
 /// analogue): returns a `Query<(T, U)>` tuple projection with tie-group metadata dropped;
 /// delegates to `Ordered.select` with an infallible inline closure (no `T: Clone` bound).
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2])).order_by({ x => x }).let_({ x => x * 2 }).to_vec()` -> `[(1, 2), (2, 4)]`.
 pub fn OrderedQuery.let_<T, U>(move o: OrderedQuery<T>, f: T -> U) -> Query<(T, U)> {
     Query { seq: o.ordered.select({ move x =>
         let u = f(x)
@@ -356,35 +401,41 @@ pub fn OrderedQuery.let_<T, U>(move o: OrderedQuery<T>, f: T -> U) -> Query<(T, 
 
 /// Materialize first-appearance groups as `Map<K, Vec<T>>` (C# `GroupBy`) over the
 /// current order; delegates to `Ordered.group_by` and drops tie-group metadata.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2, 3])).order_by({ x => x }).group_by({ x => x % 2 })`.
 pub fn OrderedQuery.group_by<T, K: std.Eq + std.Hash>(move o: OrderedQuery<T>, key: T -> K) -> Map<K, Vec<T>> {
     o.ordered.group_by(key)
 }
 
 /// Materialize ordered query elements into an owned `Vec<T>` (C# `ToList`); delegates
 /// immediately to `Ordered.to_vec` in the current order.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x }).to_vec()` -> `[1, 2, 2]`.
 pub fn OrderedQuery.to_vec<T>(move o: OrderedQuery<T>) -> Vec<T> {
     o.ordered.to_vec()
 }
 
 /// Number of elements as `u64` (C# `Count()`); delegates immediately to `Ordered.count`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x }).count()` -> `3`.
 pub fn OrderedQuery.count<T>(move o: OrderedQuery<T>) -> u64 {
     o.ordered.count()
 }
 
 /// Number of elements satisfying the predicate as `u64` (C# `Count(predicate)`); delegates
 /// immediately to `Ordered.count_where`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x }).count_where({ x => x > 1 })` -> `2`.
 pub fn OrderedQuery.count_where<T>(move o: OrderedQuery<T>, keep: T -> bool) -> u64 {
     o.ordered.count_where(keep)
 }
 
 /// True when the ordered query has at least one element (C# `Any()`); delegates
 /// immediately to `Ordered.any`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x }).any()` -> `true`.
 pub fn OrderedQuery.any<T>(move o: OrderedQuery<T>) -> bool {
     o.ordered.any()
 }
 
 /// True when any element satisfies the predicate (C# `Any(predicate)`); delegates
 /// immediately to `Ordered.any_where` and short-circuits at the first match.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x }).any_where({ x => x == 2 })` -> `true`.
 pub fn OrderedQuery.any_where<T>(move o: OrderedQuery<T>, keep: T -> bool) -> bool {
     o.ordered.any_where(keep)
 }
@@ -392,24 +443,28 @@ pub fn OrderedQuery.any_where<T>(move o: OrderedQuery<T>, keep: T -> bool) -> bo
 /// True when every element satisfies the predicate (C# `All(predicate)`); delegates
 /// immediately to `Ordered.all_where`, short-circuits at the first mismatch and is
 /// vacuously `true` on an empty ordered query.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x }).all_where({ x => x < 3 })` -> `true`.
 pub fn OrderedQuery.all_where<T>(move o: OrderedQuery<T>, keep: T -> bool) -> bool {
     o.ordered.all_where(keep)
 }
 
 /// First element in the current order (C# `First()`); delegates immediately to
 /// `Ordered.first` and fails `std.NotFound` on an empty ordered query.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x }).first()?` -> `1`.
 pub fn OrderedQuery.first<T>(move o: OrderedQuery<T>) -> T fails { std.NotFound } {
     o.ordered.first()?
 }
 
 /// First element as `.Some`, or `.None` on an empty ordered query (C# `FirstOrDefault`
 /// analogue); delegates immediately to `Ordered.first_opt`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x }).first_opt()` -> `.Some(1)`.
 pub fn OrderedQuery.first_opt<T>(move o: OrderedQuery<T>) -> Option<T> {
     o.ordered.first_opt()
 }
 
 /// First element or `T.default()` on an empty ordered query (C# `FirstOrDefault`);
 /// delegates immediately to `Ordered.first_or_default` and requires `T: std.Default`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x }).first_or_default()` -> `1`.
 pub fn OrderedQuery.first_or_default<T: std.Default>(move o: OrderedQuery<T>) -> T {
     o.ordered.first_or_default()
 }
@@ -417,6 +472,7 @@ pub fn OrderedQuery.first_or_default<T: std.Default>(move o: OrderedQuery<T>) ->
 /// Visit every element in the current order (C# `ForEach`); delegates immediately to
 /// `Ordered.each`, performs zero calls on an empty ordered query, and the callback may
 /// fail (`fails E`) with the first failure propagating via `?`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([2u64, 1, 2])).order_by({ x => x }).each({ move _x => () })`.
 pub fn OrderedQuery.each<T>(move o: OrderedQuery<T>, f: (move T) -> () fails E) fails E {
     o.ordered.each(f)?
 }
@@ -424,6 +480,7 @@ pub fn OrderedQuery.each<T>(move o: OrderedQuery<T>, f: (move T) -> () fails E) 
 /// Left fold in the current order starting from `init` (C# `Aggregate`); delegates
 /// immediately to `Ordered.aggregate`, returns `init` on an empty ordered query, and the
 /// callback may fail (`fails E`) with the first failure propagating via `?`.
+/// Example: `linq.query.from_vec(std.slice.to_vec([1u64, 2, 3])).order_by({ x => x }).aggregate(0u64, { move a, move x => a + x })` -> `6`.
 pub fn OrderedQuery.aggregate<T, A>(move o: OrderedQuery<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
     o.ordered.aggregate(move init, f)?
 }

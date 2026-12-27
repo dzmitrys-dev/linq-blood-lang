@@ -52,6 +52,7 @@ impl<I: std.Iter<T>, T: std.Storable> std.Iter<Vec<T>> for ChunkIt<I, T> {
 /// without pulling the source; a trailing partial chunk is kept;
 /// `chunk(std.u64.MAX)` over a finite source yields one chunk. Requires
 /// `T: std.Storable` for generic `Vec` extraction.
+/// Example: `linq.iter.from(0u64..5u64).chunk(2).to_vec()` -> `[[0, 1], [2, 3], [4]]`.
 pub fn Lazy.chunk<I: std.Iter<T>, T: std.Storable>(move s: Lazy<I, T>, size: u64) -> Lazy<ChunkIt<I, T>, Vec<T>> {
     Lazy { inner: ChunkIt { inner: s.inner, cur: Vec.new(), size: size, done: false } }
 }
@@ -110,6 +111,7 @@ impl<I: std.Iter<T>, T: std.Eq + std.Hash + std.Storable> std.Iter<T> for Distin
 /// std.Storable` and no `T: Clone` bound. Inherits the `std.Map` limitation
 /// that `NaN` keys never compare equal (`NaN != NaN`), so repeated `NaN`
 /// values are kept separately and are not guarded at runtime.
+/// Example: `linq.iter.from_vec(std.slice.to_vec([1u64, 2, 1, 3, 2])).distinct().to_vec()` -> `[1, 2, 3]`.
 pub fn Lazy.distinct<I: std.Iter<T>, T: std.Eq + std.Hash + std.Storable>(move s: Lazy<I, T>) -> Lazy<DistinctIt<I, T>, T> {
     Lazy { inner: DistinctIt { inner: s.inner, out: Vec.new(), loaded: false } }
 }
@@ -153,6 +155,7 @@ impl<I: std.Iter<T>, T: std.Storable> std.Iter<T> for ReverseIt<I, T> {
 /// `Vec<T>` before the first element is yielded, so callers must supply finite
 /// sources. Requires `T: std.Storable` (no `Clone` bound); elements are moved
 /// into the buffer and yielded in reverse encounter order.
+/// Example: `linq.iter.from(0u64..3u64).reverse().to_vec()` -> `[2, 1, 0]`.
 pub fn Lazy.reverse<I: std.Iter<T>, T: std.Storable>(move s: Lazy<I, T>) -> Lazy<ReverseIt<I, T>, T> {
     Lazy { inner: ReverseIt { inner: s.inner, out: Vec.new(), loaded: false } }
 }
@@ -177,6 +180,7 @@ priv fn sort_keyed_pairs<T, K: std.Ord>(mut xs: Vec<(T, K)>) {
 /// selector (`order_by({ p => (p.0, p.1) })`, since tuples implement
 /// `std.Ord`); `then_by` and `order_by_descending` are not part of the lazy
 /// surface.
+/// Example: `linq.iter.from_vec(std.slice.to_vec([3u64, 1, 2])).order_by({ x => x }).to_vec()` -> `[1, 2, 3]`.
 pub fn Lazy.order_by<I: std.Iter<T>, T: std.Storable, K: std.Ord>(move s: Lazy<I, T>, key: fn(T) -> K) -> Lazy<VecIter<T>, T> {
     let keyed: Vec<(T, K)> = []
     loop {
@@ -209,6 +213,7 @@ pub fn Lazy.order_by<I: std.Iter<T>, T: std.Storable, K: std.Ord>(move s: Lazy<I
 /// via `from {}`); callers must supply finite sources. Multi-key ordering uses
 /// a tuple/struct key type in the policy; `then_by` and `order_by_descending`
 /// are not part of the lazy surface.
+/// Example: with a `linq.MapFn<u64, u64>` policy struct `Asc`: `linq.iter.from(0u64..3u64).order_by_with(Asc).to_vec()` -> `[0, 1, 2]`.
 pub fn Lazy.order_by_with<I: std.Iter<T>, P: linq.MapFn<T, K>, T: std.Storable, K: std.Ord>(move s: Lazy<I, T>, move p: P) -> Lazy<VecIter<T>, T> {
     let keyed: Vec<(T, K)> = []
     loop {
@@ -240,6 +245,7 @@ pub fn Lazy.order_by_with<I: std.Iter<T>, P: linq.MapFn<T, K>, T: std.Storable, 
 /// supply finite sources. Keys inherit the `std.Map` limitation (`NaN != NaN`
 /// inserts separately; unseeded hashing). Multi-key grouping uses a
 /// tuple/struct key selector (e.g. `group_by({ p => (p.0, p.1) })`).
+/// Example: `linq.iter.from_vec(std.slice.to_vec([1u64, 2, 3, 4])).group_by({ x => x % 2 }).to_vec()` -> `[(0, [2, 4]), (1, [1, 3])]`.
 pub fn Lazy.group_by<I: std.Iter<T>, T: std.Storable, K: std.Eq + std.Hash + std.Storable>(move s: Lazy<I, T>, key: fn(T) -> K) -> Lazy<VecIter<(K, Vec<T>)>, (K, Vec<T>)> {
     let out: Map<K, Vec<T>> = Map.new()
     loop {
@@ -268,6 +274,7 @@ pub fn Lazy.group_by<I: std.Iter<T>, T: std.Storable, K: std.Eq + std.Hash + std
 /// via `from {}`); callers must supply finite sources. Keys inherit the
 /// `std.Map` limitation (`NaN != NaN` inserts separately; unseeded hashing).
 /// Multi-key grouping uses a tuple/struct key type in the policy.
+/// Example: with a `linq.MapFn<u64, u64>` policy struct `Parity`: `linq.iter.from(0u64..4u64).group_by_with(Parity).to_vec()`.
 pub fn Lazy.group_by_with<I: std.Iter<T>, P: linq.MapFn<T, K>, T: std.Storable, K: std.Eq + std.Hash + std.Storable>(move s: Lazy<I, T>, move p: P) -> Lazy<VecIter<(K, Vec<T>)>, (K, Vec<T>)> {
     let out: Map<K, Vec<T>> = Map.new()
     loop {
@@ -293,6 +300,7 @@ pub fn Lazy.group_by_with<I: std.Iter<T>, P: linq.MapFn<T, K>, T: std.Storable, 
 /// std.Hash`; callers must supply finite sources. Inherits the `std.Map`
 /// limitation that `NaN` keys never compare equal (repeated `NaN` keys are
 /// kept separately; unseeded hashing).
+/// Example: `linq.iter.from_vec(std.slice.to_vec([1u64, 2, 3, 4])).distinct_by({ x => x % 2 }).to_vec()` -> `[1, 2]`.
 pub fn Lazy.distinct_by<I: std.Iter<T>, T: std.Storable, K: std.Eq + std.Hash>(move s: Lazy<I, T>, key: fn(T) -> K) -> Lazy<VecIter<T>, T> {
     let seen: Map<K, T> = Map.new()
     loop {
@@ -328,6 +336,7 @@ pub fn Lazy.distinct_by<I: std.Iter<T>, T: std.Storable, K: std.Eq + std.Hash>(m
 /// element, key owned via `from {}`); callers must supply finite sources.
 /// Inherits the `std.Map` limitation that `NaN` keys never compare equal
 /// (repeated `NaN` keys are kept separately; unseeded hashing).
+/// Example: with a `linq.MapFn<u64, u64>` policy struct `Parity`: `linq.iter.from(0u64..4u64).distinct_by_with(Parity).to_vec()`.
 pub fn Lazy.distinct_by_with<I: std.Iter<T>, P: linq.MapFn<T, K>, T: std.Storable, K: std.Eq + std.Hash>(move s: Lazy<I, T>, move p: P) -> Lazy<VecIter<T>, T> {
     let seen: Map<K, T> = Map.new()
     loop {

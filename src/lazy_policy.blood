@@ -4,6 +4,7 @@ namespace linq.iter
 /// Streaming `where_with` adapter state machine holding a `linq.Pred<T>`
 /// policy (the policy form of `where`); `P` is moved into the adapter once
 /// and read-borrowed on each item, deferred until `next`, zero-allocation.
+/// Policy adapter state for `Lazy.where_with` (C# `Where` iterator analogue).
 pub struct WhereP<I, P, T> {
     priv inner: I,
     priv p: P
@@ -24,6 +25,7 @@ impl<I: std.Iter<T>, P: linq.Pred<T>, T> std.Iter<T> for WhereP<I, P, T> {
 /// `where`; C# `Where` with a stateful predicate). `P` is moved into the
 /// adapter once and read-borrowed on each item; streaming and zero-allocation,
 /// preserving encounter order.
+/// Example: with a `linq.Pred<u64>` policy struct `Even` (`check` returns `x % 2 == 0`): `linq.iter.from(0u64..5u64).where_with(Even).to_vec()` -> `[0, 2, 4]`.
 pub fn Lazy.where_with<I: std.Iter<T>, P: linq.Pred<T>, T>(move s: Lazy<I, T>, move p: P) -> Lazy<WhereP<I, P, T>, T> {
     Lazy { inner: WhereP { inner: s.inner, p: p } }
 }
@@ -31,6 +33,7 @@ pub fn Lazy.where_with<I: std.Iter<T>, P: linq.Pred<T>, T>(move s: Lazy<I, T>, m
 /// Streaming `select_with` adapter state machine holding a `linq.MapFn<T, U>`
 /// policy (the policy form of `select`); `P` is moved into the adapter once
 /// and read-borrowed on each item, deferred until `next`, zero-allocation.
+/// Policy adapter state for `Lazy.select_with` (C# `Select` iterator analogue).
 pub struct MapP<I, P, T, U> {
     priv inner: I,
     priv p: P
@@ -47,6 +50,7 @@ impl<I: std.Iter<T>, P: linq.MapFn<T, U>, T, U> std.Iter<U> for MapP<I, P, T, U>
 /// `select`; C# `Select` with a stateful projection). `P` is moved into the
 /// adapter once and read-borrowed on each item; streaming and zero-allocation,
 /// preserving encounter order.
+/// Example: with a `linq.MapFn<u64, u64>` policy struct `Double`: `linq.iter.from(0u64..3u64).select_with(Double).to_vec()` -> `[0, 2, 4]`.
 pub fn Lazy.select_with<I: std.Iter<T>, P: linq.MapFn<T, U>, T, U>(move s: Lazy<I, T>, move p: P) -> Lazy<MapP<I, P, T, U>, U> {
     Lazy { inner: MapP { inner: s.inner, p: p } }
 }
@@ -55,6 +59,7 @@ pub fn Lazy.select_with<I: std.Iter<T>, P: linq.MapFn<T, U>, T, U>(move s: Lazy<
 /// `linq.FilterMapper<T, U>` policy (the policy form of `filter_map`); `P` is
 /// moved into the adapter once and read-borrowed on each item, deferred until
 /// `next`, zero-allocation.
+/// Policy adapter state for `Lazy.filter_map_with` (C# `Where` + `Select` fused iterator analogue).
 pub struct FilterMapP<I, P, T, U> {
     priv inner: I,
     priv p: P
@@ -77,6 +82,7 @@ impl<I: std.Iter<T>, P: linq.FilterMapper<T, U>, T, U> std.Iter<U> for FilterMap
 /// form of `filter_map`; C# `Where` + `Select` fusion with state). `P` is
 /// moved into the adapter once and read-borrowed on each item; streaming and
 /// zero-allocation, preserving encounter order and skipping `.None`.
+/// Example: with a `linq.FilterMapper<u64, u64>` policy struct `HalveEven`: `linq.iter.from(0u64..4u64).filter_map_with(HalveEven).to_vec()` -> `[0, 1]`.
 pub fn Lazy.filter_map_with<I: std.Iter<T>, P: linq.FilterMapper<T, U>, T, U>(move s: Lazy<I, T>, move p: P) -> Lazy<FilterMapP<I, P, T, U>, U> {
     Lazy { inner: FilterMapP { inner: s.inner, p: p } }
 }
@@ -85,6 +91,7 @@ pub fn Lazy.filter_map_with<I: std.Iter<T>, P: linq.FilterMapper<T, U>, T, U>(mo
 /// `linq.Pred<T>` policy and a done flag (the policy form of `take_while`);
 /// `P` is moved into the adapter once and read-borrowed on each item, deferred
 /// until `next`, zero-allocation.
+/// Policy adapter state for `Lazy.take_while_with` (C# `TakeWhile` iterator analogue).
 pub struct TakeWhileP<I, P, T> {
     priv inner: I,
     priv p: P,
@@ -117,6 +124,7 @@ impl<I: std.Iter<T>, P: linq.Pred<T>, T> std.Iter<T> for TakeWhileP<I, P, T> {
 /// `take_while`; C# `TakeWhile` with a stateful predicate). `P` is moved into
 /// the adapter once and read-borrowed on each item; stops at the first
 /// mismatch and stays exhausted, streaming and zero-allocation.
+/// Example: with a `linq.Pred<u64>` policy struct `BelowThree`: `linq.iter.from(0u64..5u64).take_while_with(BelowThree).to_vec()` -> `[0, 1, 2]`.
 pub fn Lazy.take_while_with<I: std.Iter<T>, P: linq.Pred<T>, T>(move s: Lazy<I, T>, move p: P) -> Lazy<TakeWhileP<I, P, T>, T> {
     Lazy { inner: TakeWhileP { inner: s.inner, p: p, done: false } }
 }
@@ -125,6 +133,7 @@ pub fn Lazy.take_while_with<I: std.Iter<T>, P: linq.Pred<T>, T>(move s: Lazy<I, 
 /// policy and a skipping flag (the policy form of `skip_while`); `P` is moved
 /// into the adapter once and read-borrowed on each item, deferred until
 /// `next`, zero-allocation.
+/// Policy adapter state for `Lazy.skip_while_with` (C# `SkipWhile` iterator analogue).
 pub struct SkipWhileP<I, P, T> {
     priv inner: I,
     priv p: P,
@@ -152,6 +161,7 @@ impl<I: std.Iter<T>, P: linq.Pred<T>, T> std.Iter<T> for SkipWhileP<I, P, T> {
 /// into the adapter once and read-borrowed on each item; after the first
 /// mismatch later elements are yielded without re-running the policy,
 /// streaming and zero-allocation.
+/// Example: with a `linq.Pred<u64>` policy struct `BelowThree`: `linq.iter.from(0u64..5u64).skip_while_with(BelowThree).to_vec()` -> `[3, 4]`.
 pub fn Lazy.skip_while_with<I: std.Iter<T>, P: linq.Pred<T>, T>(move s: Lazy<I, T>, move p: P) -> Lazy<SkipWhileP<I, P, T>, T> {
     Lazy { inner: SkipWhileP { inner: s.inner, p: p, skipping: true } }
 }

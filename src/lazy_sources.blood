@@ -4,6 +4,7 @@ namespace linq.iter
 /// Owning `Vec` iterator state machine: the backing `Vec<T>` is stored reversed
 /// so `try_pop()` yields elements in original encounter order; `T: std.Storable`
 /// is required for generic element extraction.
+/// One-shot streaming source cursor (C# owning `List<T>` enumerator analogue).
 pub struct VecIter<T> {
     priv v: Vec<T>
 }
@@ -18,6 +19,7 @@ impl<T: std.Storable> std.Iter<T> for VecIter<T> {
 /// analogue — source staging, not a query operator): moves the `Vec` with no
 /// element clones, reverses it in place in O(n), and yields elements in original
 /// order; requires `T: std.Storable`.
+/// Example: `linq.iter.from_vec(std.slice.to_vec([1u64, 2, 3])).to_vec()` -> `[1, 2, 3]`.
 pub fn from_vec<T: std.Storable>(move v: Vec<T>) -> Lazy<VecIter<T>, T> {
     let xs = move v
     xs.reverse()
@@ -27,6 +29,8 @@ pub fn from_vec<T: std.Storable>(move v: Vec<T>) -> Lazy<VecIter<T>, T> {
 /// Clone slice elements into an owned `VecIter<T>` source: requires
 /// `T: std.Clone + std.Storable`, leaves the source slice readable, and yields
 /// elements in original order (no borrowed-slice iterator exists in 0.0.23).
+/// (C# `array.AsEnumerable()` clone source analogue). One-shot streaming source cursor.
+/// Example: `linq.iter.from_slice([1u64, 2, 3]).to_vec()` -> `[1, 2, 3]`.
 pub fn from_slice<T: std.Clone + std.Storable>(xs: [T]) -> Lazy<VecIter<T>, T> {
     let out: Vec<T> = []
     for x in xs {
@@ -40,6 +44,8 @@ pub fn from_slice<T: std.Clone + std.Storable>(xs: [T]) -> Lazy<VecIter<T>, T> {
 /// (C# `AsEnumerable` over a dictionary analogue): `into_entries()` moves the
 /// map with no element clones and needs no `Eq`/`Hash` bounds on the caller;
 /// requires `K: std.Storable, V: std.Storable`.
+/// One-shot streaming source cursor.
+/// Example: `linq.iter.from_map(move map).to_vec()`.
 pub fn from_map<K: std.Storable, V: std.Storable>(move m: Map<K, V>) -> Lazy<VecIter<(K, V)>, (K, V)> {
     let entries = m.into_entries()
     entries.reverse()
@@ -49,6 +55,8 @@ pub fn from_map<K: std.Storable, V: std.Storable>(move m: Map<K, V>) -> Lazy<Vec
 /// Consume a `Set<T>` and clone its items into an owned `VecIter<T>` source in
 /// Set order (C# `AsEnumerable` over a set analogue): `Set.items()` clones each
 /// element, so `T: std.Clone + std.Storable` is required.
+/// One-shot streaming source cursor.
+/// Example: `linq.iter.from_set(move set).to_vec()`.
 pub fn from_set<T: std.Clone + std.Storable>(move s: Set<T>) -> Lazy<VecIter<T>, T> {
     let out: Vec<T> = s.items()
     out.reverse()
@@ -58,6 +66,7 @@ pub fn from_set<T: std.Clone + std.Storable>(move s: Set<T>) -> Lazy<VecIter<T>,
 /// Owning `Option` iterator state machine yielding zero or one element;
 /// `std.Option.take` replaces `o` with `.None`, so exhaustion is sticky after
 /// the single take.
+/// One-shot streaming source cursor (C# `Nullable<T>` single-element enumerator analogue).
 pub struct OptionIter<T> {
     priv o: Option<T>
 }
@@ -71,6 +80,8 @@ impl<T: std.Storable> std.Iter<T> for OptionIter<T> {
 /// Yield zero or one element from an owned `Option<T>` (C# `AsEnumerable` over
 /// a nullable/lifted value analogue): moves the payload with no clone and
 /// requires `T: std.Storable`.
+/// One-shot streaming source cursor.
+/// Example: `linq.iter.from_option(Option<u64>.Some(7)).to_vec()` -> `[7]`.
 pub fn from_option<T: std.Storable>(move o: Option<T>) -> Lazy<OptionIter<T>, T> {
     Lazy { inner: OptionIter { o: o } }
 }
@@ -80,6 +91,7 @@ pub fn from_option<T: std.Storable>(move o: Option<T>) -> Lazy<OptionIter<T>, T>
 /// (never byte slicing), owns the copied `std.text.Char` values in scalar
 /// order, and leaves the `str` usable; `std.text.Char` is not hashable in
 /// 0.0.23, so keyed materializers need `std.text.from_scalar` first.
+/// Example: `linq.iter.from_str("ab").count()` -> `2`.
 pub fn from_str(s: str) -> Lazy<VecIter<std.text.Char>, std.text.Char> {
     from_chars(s.chars())
 }
@@ -90,6 +102,8 @@ pub fn from_str(s: str) -> Lazy<VecIter<std.text.Char>, std.text.Char> {
 /// type-correct for a concrete `for`/`Vec.extend` in 0.0.23 (generic terminals
 /// fail `cannot_mutate_immutable_borrow`); this converter owns the scalars so
 /// the whole pipeline works.
+/// (C# `string` character enumerator analogue); one-shot streaming source cursor.
+/// Example: `linq.iter.from_chars("ab".chars()).count()` -> `2`.
 pub fn from_chars(chars: std.text.Chars) -> Lazy<VecIter<std.text.Char>, std.text.Char> {
     let out: Vec<std.text.Char> = []
     for c in chars {
@@ -105,6 +119,8 @@ pub fn from_chars(chars: std.text.Chars) -> Lazy<VecIter<std.text.Char>, std.tex
 /// `view str`, so a direct `linq.iter.from(char_indices)` is only type-correct
 /// for a concrete `for`/`Vec.extend` (generic terminals fail
 /// `cannot_mutate_immutable_borrow`); this converter owns the pairs.
+/// (C# `string` index/character enumerator analogue); one-shot streaming source cursor.
+/// Example: `linq.iter.from_char_indices("ab".char_indices()).to_vec()`.
 pub fn from_char_indices(ci: std.text.CharIndices) -> Lazy<VecIter<(u64, std.text.Char)>, (u64, std.text.Char)> {
     let out: Vec<(u64, std.text.Char)> = []
     for p in ci {

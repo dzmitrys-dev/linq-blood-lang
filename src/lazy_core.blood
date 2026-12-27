@@ -18,12 +18,14 @@ impl<I: std.Iter<T>, T> std.Iter<T> for Lazy<I, T> {
 
 /// Wrap any `std.Iter<T>` in a `Lazy` pipeline (C# `AsEnumerable` analogue).
 /// Deferred and zero-allocation: nothing is pulled until the pipeline is driven.
+/// Example: `linq.iter.from(0u64..3u64).to_vec()` -> `[0, 1, 2]`.
 pub fn from<I: std.Iter<T>, T>(move it: I) -> Lazy<I, T> {
     Lazy { inner: it }
 }
 
 /// Streaming `where` adapter state machine holding a capture-free predicate
 /// pointer; deferred until `next` and zero-allocation.
+/// Adapter state for `Lazy.where` (C# `Where` iterator analogue); streaming state machine.
 pub struct WhereIt<I, T> {
     priv inner: I,
     priv keep: fn(T) -> bool
@@ -44,12 +46,14 @@ impl<I: std.Iter<T>, T> std.Iter<T> for WhereIt<I, T> {
 /// Keep only elements satisfying the capture-free predicate (C# `Where`).
 /// The predicate read-borrows each element (`fn(T) -> bool`); streaming and
 /// zero-allocation, preserving encounter order.
+/// Example: `linq.iter.from(0u64..6u64).where({ x => x % 2 == 0 }).to_vec()` -> `[0, 2, 4]`.
 pub fn Lazy.where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: fn(T) -> bool) -> Lazy<WhereIt<I, T>, T> {
     Lazy { inner: WhereIt { inner: s.inner, keep: keep } }
 }
 
 /// Streaming `select` adapter state machine holding a consuming capture-free
 /// callback pointer; deferred until `next` and zero-allocation.
+/// Adapter state for `Lazy.select` (C# `Select` iterator analogue).
 pub struct SelectIt<I, T, U> {
     priv inner: I,
     priv f: fn(move T) -> U
@@ -66,12 +70,14 @@ impl<I: std.Iter<T>, T, U> std.Iter<U> for SelectIt<I, T, U> {
 /// Project each element with a consuming capture-free callback (C# `Select`).
 /// The callback takes ownership of the element (`fn(move T) -> U`); streaming
 /// and zero-allocation, preserving encounter order.
+/// Example: `linq.iter.from(0u64..3u64).select({ move x => x * 2 }).to_vec()` -> `[0, 2, 4]`.
 pub fn Lazy.select<I: std.Iter<T>, T, U>(move s: Lazy<I, T>, f: fn(move T) -> U) -> Lazy<SelectIt<I, T, U>, U> {
     Lazy { inner: SelectIt { inner: s.inner, f: f } }
 }
 
 /// Streaming `filter_map` adapter state machine holding a consuming
 /// capture-free callback pointer; deferred until `next` and zero-allocation.
+/// Adapter state for `Lazy.filter_map` (C# `Where` + `Select` fused iterator analogue).
 pub struct FilterMapIt<I, T, U> {
     priv inner: I,
     priv f: fn(move T) -> Option<U>
@@ -94,6 +100,7 @@ impl<I: std.Iter<T>, T, U> std.Iter<U> for FilterMapIt<I, T, U> {
 /// Keep only `.Some` results of a consuming capture-free callback (filter-map
 /// fusion; C# `Where` + `Select`, no direct System.Linq name). Streaming and
 /// zero-allocation, preserving encounter order and skipping `.None`.
+/// Example: `linq.iter.from(0u64..4u64).filter_map({ move x => if x % 2 == 0 { .Some(x) } else { .None } }).to_vec()` -> `[0, 2]`.
 pub fn Lazy.filter_map<I: std.Iter<T>, T, U>(move s: Lazy<I, T>, f: fn(move T) -> Option<U>) -> Lazy<FilterMapIt<I, T, U>, U> {
     Lazy { inner: FilterMapIt { inner: s.inner, f: f } }
 }
@@ -101,6 +108,7 @@ pub fn Lazy.filter_map<I: std.Iter<T>, T, U>(move s: Lazy<I, T>, f: fn(move T) -
 /// Streaming `select_many` adapter state machine: each outer item maps to an
 /// inner `std.Iter<U>` that is drained before the next outer item; deferred
 /// until `next` and zero-allocation.
+/// Adapter state for `Lazy.select_many` (C# `SelectMany` iterator analogue).
 pub struct SelectManyIt<I, J, T, U> {
     priv inner: I,
     priv f: fn(move T) -> J,
@@ -143,12 +151,14 @@ impl<I: std.Iter<T>, J: std.Iter<U>, T, U> std.Iter<U> for SelectManyIt<I, J, T,
 /// Flatten per-element inner iterators in encounter order (C# `SelectMany`):
 /// the callback returns any `J: std.Iter<U>` (`fn(move T) -> J`), streaming
 /// and zero-allocation; inner items are yielded before the next outer item.
+/// Example: `linq.iter.from(0u64..2u64).select_many({ move x => linq.iter.from(0u64..x) }).to_vec()` -> `[0]`.
 pub fn Lazy.select_many<I: std.Iter<T>, J: std.Iter<U>, T, U>(move s: Lazy<I, T>, f: fn(move T) -> J) -> Lazy<SelectManyIt<I, J, T, U>, U> {
     Lazy { inner: SelectManyIt { inner: s.inner, f: f, cur: .None } }
 }
 
 /// Streaming `take` adapter state machine holding a remaining `u64` count;
 /// deferred until `next` and zero-allocation.
+/// Adapter state for `Lazy.take` (C# `Take` iterator analogue).
 pub struct TakeIt<I, T> {
     priv inner: I,
     priv left: u64
@@ -167,12 +177,14 @@ impl<I: std.Iter<T>, T> std.Iter<T> for TakeIt<I, T> {
 
 /// Keep at most the first `n` elements (C# `Take`): `take(0)` is empty without
 /// pulling, `take(std.u64.MAX)` keeps all; streaming and zero-allocation.
+/// Example: `linq.iter.from(0u64..10u64).take(3).to_vec()` -> `[0, 1, 2]`.
 pub fn Lazy.take<I: std.Iter<T>, T>(move s: Lazy<I, T>, n: u64) -> Lazy<TakeIt<I, T>, T> {
     Lazy { inner: TakeIt { inner: s.inner, left: n } }
 }
 
 /// Streaming `skip` adapter state machine holding a remaining `u64` count;
 /// deferred until `next` and zero-allocation.
+/// Adapter state for `Lazy.skip` (C# `Skip` iterator analogue).
 pub struct SkipIt<I, T> {
     priv inner: I,
     priv left: u64
@@ -197,12 +209,14 @@ impl<I: std.Iter<T>, T> std.Iter<T> for SkipIt<I, T> {
 /// Drop the first `n` elements (C# `Skip`): a guarded countdown that never
 /// decrements at zero, so `skip(std.u64.MAX)` on a finite source is empty
 /// without underflow; streaming and zero-allocation.
+/// Example: `linq.iter.from(0u64..5u64).skip(2).to_vec()` -> `[2, 3, 4]`.
 pub fn Lazy.skip<I: std.Iter<T>, T>(move s: Lazy<I, T>, n: u64) -> Lazy<SkipIt<I, T>, T> {
     Lazy { inner: SkipIt { inner: s.inner, left: n } }
 }
 
 /// Streaming `take_while` adapter state machine holding a capture-free
 /// predicate pointer and a done flag; deferred until `next` and zero-allocation.
+/// Adapter state for `Lazy.take_while` (C# `TakeWhile` iterator analogue).
 pub struct TakeWhileIt<I, T> {
     priv inner: I,
     priv keep: fn(T) -> bool,
@@ -235,12 +249,14 @@ impl<I: std.Iter<T>, T> std.Iter<T> for TakeWhileIt<I, T> {
 /// Keep elements while the capture-free read-borrow predicate holds (C#
 /// `TakeWhile`); stops at the first mismatch and stays exhausted, streaming
 /// and zero-allocation.
+/// Example: `linq.iter.from(0u64..5u64).take_while({ x => x < 3 }).to_vec()` -> `[0, 1, 2]`.
 pub fn Lazy.take_while<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: fn(T) -> bool) -> Lazy<TakeWhileIt<I, T>, T> {
     Lazy { inner: TakeWhileIt { inner: s.inner, keep: keep, done: false } }
 }
 
 /// Streaming `skip_while` adapter state machine holding a capture-free
 /// predicate pointer and a skipping flag; deferred until `next` and zero-allocation.
+/// Adapter state for `Lazy.skip_while` (C# `SkipWhile` iterator analogue).
 pub struct SkipWhileIt<I, T> {
     priv inner: I,
     priv keep: fn(T) -> bool,
@@ -267,12 +283,14 @@ impl<I: std.Iter<T>, T> std.Iter<T> for SkipWhileIt<I, T> {
 /// Skip leading elements while the capture-free read-borrow predicate holds
 /// (C# `SkipWhile`); after the first mismatch later elements are yielded
 /// without re-running the predicate, streaming and zero-allocation.
+/// Example: `linq.iter.from(0u64..5u64).skip_while({ x => x < 3 }).to_vec()` -> `[3, 4]`.
 pub fn Lazy.skip_while<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: fn(T) -> bool) -> Lazy<SkipWhileIt<I, T>, T> {
     Lazy { inner: SkipWhileIt { inner: s.inner, keep: keep, skipping: true } }
 }
 
 /// Streaming `chain` adapter state machine: drains the first iterator, then
 /// the second; deferred until `next` and zero-allocation.
+/// Adapter state for `Lazy.chain` (C# `Concat` iterator analogue).
 pub struct ChainIt<I, J, T> {
     priv first: I,
     priv second: J,
@@ -294,12 +312,14 @@ impl<I: std.Iter<T>, J: std.Iter<T>, T> std.Iter<T> for ChainIt<I, J, T> {
 /// Concatenate this pipeline with any second `J: std.Iter<T>`, lazily (C#
 /// `Concat`; `chain` is the canonical lazy concatenation name and there is no
 /// `concat` alias). Streaming and zero-allocation, preserving encounter order.
+/// Example: `linq.iter.from(0u64..2u64).chain(linq.iter.from(5u64..7u64)).to_vec()` -> `[0, 1, 5, 6]`.
 pub fn Lazy.chain<I: std.Iter<T>, J: std.Iter<T>, T>(move s: Lazy<I, T>, move other: J) -> Lazy<ChainIt<I, J, T>, T> {
     Lazy { inner: ChainIt { first: s.inner, second: other, first_done: false } }
 }
 
 /// Streaming `zip` adapter state machine holding both iterators and a done
 /// flag; deferred until `next` and zero-allocation.
+/// Adapter state for `Lazy.zip` (C# `Zip` iterator analogue).
 pub struct ZipIt<I, J, T, U> {
     priv first: I,
     priv second: J,
@@ -333,12 +353,14 @@ impl<I: std.Iter<T>, J: std.Iter<U>, T, U> std.Iter<(T, U)> for ZipIt<I, J, T, U
 
 /// Pair elements positionally until either side ends (C# `Zip`): stops at the
 /// shorter side and becomes exhausted; streaming and zero-allocation.
+/// Example: `linq.iter.from(0u64..2u64).zip(linq.iter.from(5u64..7u64)).to_vec()` -> `[(0, 5), (1, 6)]`.
 pub fn Lazy.zip<I: std.Iter<T>, J: std.Iter<U>, T, U>(move s: Lazy<I, T>, move other: J) -> Lazy<ZipIt<I, J, T, U>, (T, U)> {
     Lazy { inner: ZipIt { first: s.inner, second: other, done: false } }
 }
 
 /// Streaming `index` adapter state machine adding a 0-based `u64` position to
 /// each element; deferred until `next` and zero-allocation.
+/// Adapter state for `Lazy.index` (C# `Select` with index iterator analogue).
 pub struct IndexIt<I, T> {
     priv inner: I,
     priv at: u64
@@ -357,12 +379,14 @@ impl<I: std.Iter<T>, T> std.Iter<(u64, T)> for IndexIt<I, T> {
 /// with index). The counter is `u64` with checked arithmetic: `at += 1` traps
 /// `integer_overflow` only after 2^64 elements (practically unreachable);
 /// streaming and zero-allocation.
+/// Example: `linq.iter.from(5u64..7u64).index().to_vec()` -> `[(0, 5), (1, 6)]`.
 pub fn Lazy.index<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Lazy<IndexIt<I, T>, (u64, T)> {
     Lazy { inner: IndexIt { inner: s.inner, at: 0 } }
 }
 
 /// Streaming `fuse` adapter state machine making exhaustion sticky via a done
 /// flag; deferred until `next` and zero-allocation.
+/// Adapter state for `Lazy.fuse` (no direct C# analogue; fused iterator state machine).
 pub struct FuseIt<I, T> {
     priv inner: I,
     priv done: bool
@@ -386,6 +410,7 @@ impl<I: std.Iter<T>, T> std.Iter<T> for FuseIt<I, T> {
 /// Fuse an iterator so `.None` is sticky for non-fused sources (no direct C#
 /// name: `std.Iter` does not guarantee fused iterators, so after the first
 /// `.None` every later `next` returns `.None`); streaming and zero-allocation.
+/// Example: `linq.iter.from(0u64..2u64).fuse().to_vec()` -> `[0, 1]`.
 pub fn Lazy.fuse<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Lazy<FuseIt<I, T>, T> {
     Lazy { inner: FuseIt { inner: s.inner, done: false } }
 }
