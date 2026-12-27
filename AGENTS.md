@@ -16,7 +16,7 @@ A user-visible change is done when every text about it is true again, in the sam
 | Public function, type or behavior | its `///` comment, `docs/operators.md`, `docs/contract.md` or `docs/sql-builder.md`, the guide page in `site/src/content/docs/docs/`, `skills/linq/SKILL.md` |
 | Defect found or fixed | the test `known defects of ...` in `site/demo/src/sample_tests.blood`, `site/src/data/status.ts`, `README.md`, `skills/linq/SKILL.md` |
 | Generated SQL or sample package changes | `npm run record` in `site/` |
-| New version | tag in `README.md`, `site/src/pages/index.astro`, the quickstart, `package.blood` and `blood-resource.json` |
+| New version | tag in `README.md`, `site/src/pages/index.astro`, the quickstart, `package.blood`, `blood-resource.json`; version in `STABILITY.md`, `SECURITY.md`, `skills/linq/SKILL.md`, `site/src/pages/llms.txt.ts`; `api/public.txt` |
 | Blood upgrade, tested platform | `README.md`, the status page, `blood-resource.json` |
 | Any of these | `CHANGELOG.md` |
 
@@ -24,6 +24,16 @@ A user-visible change is done when every text about it is true again, in the sam
 - Do not make a claim without proof: a command you ran, a test or a recording.
 - Do not edit generated files: `site/src/recorded/`, `site/src/content/docs/docs/reference/`, `llms.txt`.
 - Red on the site means one thing: a value that travels apart from the SQL text.
+
+## Breaking changes and releases
+
+- Before you change or remove anything public, and before a release, follow
+  `.agents/skills/release-and-break/SKILL.md`. `STABILITY.md` says what is public and what is allowed now.
+- A break needs an entry in `docs/upgrade/` and a `**Breaking:**` line in `CHANGELOG.md` in the same push.
+- Code that compiles and then behaves differently is a break. Mark it as silent.
+- Never move or delete a published tag. The owner approves each version, tag and release.
+- `node scripts/api-snapshot.mjs` compares public signatures with the last release. The release commit runs it
+  with `--release`. A renamed function gets a rule in `docs/upgrade/<version>.blood`.
 
 ## Verify
 

@@ -9,12 +9,13 @@ linq is a query library for the [Blood](https://github.com/anomalyco/blood) prog
 Filter, sort, group and join lists in memory, or process a stream one item at a time. A typed SQL
 builder covers SQLite and PostgreSQL. Most names follow C# LINQ.
 
-> **Experimental.** Version 0.1.0 needs Blood 0.0.24, and both are pre-alpha. Four
+> **Pre-alpha.** Version 0.1.0 needs Blood 0.0.24, which is pre-alpha too. Four
 > [defects of the SQL part](#known-defects) are known and have workarounds.
 
 [Documentation](https://dzmitrys-dev.github.io/linq-blood-lang/docs/) ·
 [Coming from C#](https://dzmitrys-dev.github.io/linq-blood-lang/docs/csharp/) ·
 [What works](https://dzmitrys-dev.github.io/linq-blood-lang/docs/status/) ·
+[What can change](STABILITY.md) ·
 [Changelog](CHANGELOG.md)
 
 ## Example

@@ -1,6 +1,6 @@
 import { getEntry } from 'astro:content';
 
-const guide = ['docs', 'docs/quickstart', 'docs/csharp', 'docs/collections', 'docs/lazy', 'docs/query', 'docs/database', 'docs/sql', 'docs/writes', 'docs/status', 'docs/safety', 'docs/agents'];
+const guide = ['docs', 'docs/quickstart', 'docs/csharp', 'docs/collections', 'docs/lazy', 'docs/query', 'docs/database', 'docs/sql', 'docs/writes', 'docs/status', 'docs/safety', 'docs/agents', 'docs/stability', 'docs/upgrade', 'docs/changelog'];
 const reference = ['docs/reference/operators', 'docs/reference/contract', 'docs/reference/sql-builder', 'docs/reference/benchmarks'];
 
 const load = (ids: string[]) =>

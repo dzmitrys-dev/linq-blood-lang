@@ -42,7 +42,7 @@
 ### Phase 8: SQL Correctness and Gaps
 **Goal**: Form S gives the same correct answers on SQLite and live PostgreSQL, uses ordinary indexes, and covers atomic updates, real upserts, nullable joins and row locks.
 **Depends on**: Phase 7
-**Requirements**: SQL-16, SQL-17, SQL-18, SQL-19, SQL-20, SQL-21, SQL-22, SQL-23, QUAL-07
+**Requirements**: SQL-16, SQL-17, SQL-18, SQL-19, SQL-20, SQL-21, SQL-22, SQL-23, QUAL-07, REL-01
 **Input**: `.planning/phases/08-sql-correctness-and-gaps/08-FINDINGS.md` (evidence and starting points; read before planning)
 **Success Criteria** (what must be TRUE):
   1. `count()` returns the number of rows the query itself would return, with `distinct`, `group_by`, `limit`, `offset` and set operations; a plain query still renders a plain `COUNT(*)`.
@@ -56,6 +56,7 @@
   9. CI runs all gates, and one shared query suite passes on SQLite and a live PostgreSQL with equal answers.
   10. README, `docs/`, `blood-resource.json` and a changelog of behaviour changes are updated; the release is a new tag and `v0.1.0` is not rewritten.
   11. The README lists the known defects of v0.1.0 and stops calling Form S complete until they are fixed. This is the first commit of the phase.
+  12. `docs/upgrade/0.2.md` has an entry for each break, marks the silent ones, and `docs/upgrade/0.2.blood` was run on an app that uses 0.1.0.
 **Order**: the README warning, then CI and the shared suite, so each defect starts as a failing test; then SQL-16..18; then the gaps.
 **Plans**: TBD
 
@@ -80,7 +81,7 @@
 ### Phase 10: Release and Promotion
 **Goal**: v0.2.0 is easy to find for Blood developers, and every public claim about it is true.
 **Depends on**: Phase 8, Phase 9
-**Requirements**: PROMO-01, PROMO-02, PROMO-03, PROMO-04
+**Requirements**: PROMO-01, PROMO-02, PROMO-03, PROMO-04, REL-02, REL-03
 **Input**: `.planning/research/PROMOTION.md` (channels, rules with links, what not to do)
 **Success Criteria** (what must be TRUE):
   1. GitHub has a description, topics, homepage, social preview, CI badge and a release with behaviour changes and known limits.
@@ -89,6 +90,7 @@
   4. A fair comparison page covers at least `pkg/sql` and Spatter, with what each does better.
   5. The owner approves every public text before it is posted, writes the Hacker News and Habr texts personally, and decides about the stars that the HOL list requires.
   6. Free metrics (questions from strangers, dependants, traffic every two weeks) are written down for the first eight weeks.
+  7. A version tag makes a draft release from the changelog; a fresh agent upgraded the examples with the guide only.
 **Plans**: TBD
 
 ### Phase 11: Rows and Relations
@@ -123,7 +125,7 @@
 ### Phase 13: Production Proof
 **Goal**: Evidence replaces promises, and the API is frozen for Kardio.
 **Depends on**: Phase 12
-**Requirements**: PROD-01, PROD-02, PROD-03
+**Requirements**: PROD-01, PROD-02, PROD-03, REL-04
 **Success Criteria** (what must be TRUE):
   1. Every item of the checklist in `ORM-READINESS.md` section 4 has a test or a published number.
   2. CI covers the oldest supported and the current PostgreSQL, and PgBouncer in transaction mode.
@@ -131,6 +133,7 @@
   4. A query tag appears in `sql.SlowLog` output and does not turn off prepared statements.
   5. A plan helper fails a test on an unexpected full table scan.
   6. A sample Kardio app passes with a pinned `linq` version.
+  7. Each condition for 1.0 in `STABILITY.md` has a link to its proof.
 **Note**: this does not make apps production ready while Blood itself is pre-alpha; the docs say so.
 **Plans**: TBD
 

@@ -24,6 +24,8 @@
     "README.md",
     "CHANGELOG.md",
     "SECURITY.md",
+    "STABILITY.md",
+    "docs/upgrade",
     "AGENTS.md",
     "skills",
     "site/README.md",
@@ -47,13 +49,18 @@
     "unlock(?:s|ing)?"
   ],
   "generated": [
-    "site/src/content/docs/docs/reference"
+    "site/src/content/docs/docs/reference",
+    "site/src/content/docs/docs/stability.md",
+    "site/src/content/docs/docs/changelog.md",
+    "site/src/content/docs/docs/upgrade.md",
+    "site/src/content/docs/docs/upgrade"
   ],
   "verify": [
     "blood check",
     "blood lint",
     "blood test",
     "python3 scripts/doc_audit.py",
+    "node scripts/api-snapshot.mjs",
     "npm run record:check --prefix site",
     "npm run build --prefix site",
     "node scripts/check-presentation.mjs origin/main"

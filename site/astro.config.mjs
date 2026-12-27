@@ -57,6 +57,7 @@ export default defineConfig({
         { label: 'Query data in memory', items: ['docs/collections', 'docs/lazy', 'docs/query'] },
         { label: 'Query a database', items: ['docs/database', 'docs/sql', 'docs/writes'] },
         { label: 'Know the limits', items: ['docs/status', 'docs/safety', 'docs/agents'] },
+        { label: 'Versions', items: ['docs/stability', 'docs/upgrade', 'docs/changelog'] },
         { label: 'Reference', items: ['docs/reference/operators', 'docs/reference/contract', 'docs/reference/sql-builder', 'docs/reference/benchmarks'] },
       ],
     }),

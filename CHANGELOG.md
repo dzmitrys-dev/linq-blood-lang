@@ -1,7 +1,7 @@
 # Changelog
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor
-version can change the interface.
+version can change the interface. [STABILITY.md](STABILITY.md) says what you can rely on.
 
 ## Unreleased
 
@@ -9,6 +9,8 @@ version can change the interface.
 
 - Site and guides: <https://dzmitrys-dev.github.io/linq-blood-lang/>.
 - Logo, agent skill (`skills/linq/SKILL.md`), `llms.txt`, and continuous integration.
+- `STABILITY.md`: what can break, how long a warning lasts, and when 1.0 comes. CI fails when a
+  public signature changes without a line in the [upgrade guide](docs/upgrade/README.md).
 
 ### Known defects
 

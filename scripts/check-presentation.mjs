@@ -30,8 +30,10 @@ if (base) {
 }
 
 // 2. Every tool reads the same rules.
-const skill = 'skills/present-feature/SKILL.md';
-if (read(`.agents/${skill}`) !== read(`.claude/${skill}`)) errors.push(`.claude/${skill}: copy .agents/${skill} over it`);
+for (const name of ['present-feature', 'release-and-break']) {
+  const skill = `skills/${name}/SKILL.md`;
+  if (read(`.agents/${skill}`) !== read(`.claude/${skill}`)) errors.push(`.claude/${skill}: copy .agents/${skill} over it`);
+}
 if (!read('CLAUDE.md').startsWith('@AGENTS.md')) errors.push('CLAUDE.md: the first line must be @AGENTS.md');
 if (Buffer.byteLength(read('AGENTS.md')) > 32768) errors.push('AGENTS.md: over 32 KiB, so Codex cuts its end. Move details to a linked file');
 
@@ -45,6 +47,8 @@ for (const name of config.readmeMustName.flatMap((key) => status[key].map((s) =>
 
 // Install commands name the version in the manifest.
 const version = read('package.blood').match(/version: "([^"]+)"/)[1];
+const newest = read('CHANGELOG.md').match(/^## (\d+\.\d+\.\d+)/m)?.[1];
+if (newest && newest !== version) errors.push(`CHANGELOG.md: the newest version is ${newest}, but package.blood has ${version}`);
 for (const file of config.install) {
   for (const [, found] of read(file).matchAll(/@v(\d+\.\d+\.\d+)/g)) {
     if (found !== version) errors.push(`${file}: installs v${found}, but package.blood has ${version}`);

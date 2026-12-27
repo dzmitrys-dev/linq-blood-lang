@@ -33,6 +33,10 @@
 - [ ] **BRAND-01**: Логотип в одном стиле с Kardio, выбранный владельцем: SVG для светлого и тёмного фона, favicon, картинка для соцсетей
 - [x] **DOCS-01**: В `AGENTS.md` есть таблица «изменение → что обновить»; код и документация уходят одним пушем
 - [x] **DOCS-02**: CI падает, если примеры, версия или список операторов в документации расходятся с кодом
+- [ ] **REL-01**: Каждая поломка 0.2.0 описана в `docs/upgrade/0.2.md`, тихие изменения (новый результат `count()`, порядок NULL в `desc()`) отмечены; рядом файл правил для `blood rewrite`
+- [ ] **REL-02**: Тег версии создаёт черновик GitHub Release из `CHANGELOG.md` с руководством и файлом правил; публикует владелец; релизы неизменяемые, тег подписан
+- [ ] **REL-03**: Новый агент обновляет `examples` с 0.1.0 на 0.2.0 только по руководству; найденные пробелы исправлены до тега
+- [ ] **REL-04**: Каждое условие 1.0 из `STABILITY.md` имеет ссылку на доказательство
 
 ### Продвижение
 
@@ -86,6 +90,10 @@
 | BRAND-01 | Phase 9 | Waits for the owner |
 | DOCS-01 | Phase 9 | Complete |
 | DOCS-02 | Phase 9 | Complete |
+| REL-01 | Phase 8 | Pending |
+| REL-02 | Phase 10 | Pending |
+| REL-03 | Phase 10 | Pending |
+| REL-04 | Phase 13 | Pending |
 | PROMO-01 | Phase 10 | Pending |
 | PROMO-02 | Phase 10 | Pending |
 | PROMO-03 | Phase 10 | Pending |
@@ -104,8 +112,8 @@
 | PROD-03 | Phase 13 | Pending |
 
 **Coverage:**
-- v0.2.0 – v0.4.0 requirements: 31 total
-- Mapped to phases: 31
+- v0.2.0 – v0.4.0 requirements: 35 total
+- Mapped to phases: 35
 - Unmapped: 0 ✓
 
 ---

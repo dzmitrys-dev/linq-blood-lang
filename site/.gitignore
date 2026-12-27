@@ -2,3 +2,7 @@ node_modules/
 src/content/docs/docs/reference/
 dist/
 .astro/
+src/content/docs/docs/stability.md
+src/content/docs/docs/changelog.md
+src/content/docs/docs/upgrade.md
+src/content/docs/docs/upgrade/
