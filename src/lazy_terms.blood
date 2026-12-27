@@ -278,7 +278,7 @@ priv fn lazy_key_better_max<K: std.Ord>(candidate: K, incumbent: K) -> bool {
 /// (including capturing ones) are accepted because the terminal executes
 /// immediately while stored lazy adapter callbacks remain capture-free `fn`
 /// pointers.
-/// Example: `linq.iter.from(0u64..4u64).min_by({ x => x % 3 })` -> `.Some(3)`.
+/// Example: `linq.iter.from(0u64..4u64).min_by({ x => x % 3 })` -> `.Some(0)`.
 pub fn Lazy.min_by<I: std.Iter<T>, T, K: std.Ord>(move s: Lazy<I, T>, key: T -> K) -> Option<T> {
     let out: Option<T> = .None
     let best_key: Option<K> = .None
