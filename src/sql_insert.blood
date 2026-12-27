@@ -233,7 +233,9 @@ priv fn render_insert<T>(q: InsertQ<T>, default_cols: Option<Vec<str>>) -> sql.Q
     if q.default_values {
         b.lit(" DEFAULT VALUES")
     } else {
-        if q.cols.len() == 0u64 || q.row_count is Option.None {
+        // Invariant: `set`/`set_many` set `row_count` before pushing to `cols`, so
+        // non-empty `cols` implies `row_count` is `Some`; only the empty INSERT needs guarding.
+        if q.cols.len() == 0u64 {
             b.record_error(sql.Error.Usage)
             return b.finish().with_prepare(q.prepare_mode)
         }
@@ -259,11 +261,10 @@ priv fn render_insert<T>(q: InsertQ<T>, default_cols: Option<Vec<str>>) -> sql.Q
     }
     match q.conflict_mode {
         ConflictMode.None => (),
+        // Invariant: `do_nothing`/`do_update` set `conflict_mode` only after a non-empty
+        // `conflict_cols`, and `do_update` records an assignment before/with setting
+        // `ConflictMode.DoUpdate`, so both guarded lengths are non-zero here.
         ConflictMode.DoNothing | ConflictMode.DoUpdate => {
-            if q.conflict_cols.len() == 0u64 {
-                b.record_error(sql.Error.Usage)
-                return b.finish().with_prepare(q.prepare_mode)
-            }
             b.lit(" ON CONFLICT (")
             for i in 0u64..q.conflict_cols.len() {
                 if i > 0u64 { b.lit(", ") }
@@ -273,10 +274,6 @@ priv fn render_insert<T>(q: InsertQ<T>, default_cols: Option<Vec<str>>) -> sql.Q
             if q.conflict_mode is ConflictMode.DoNothing {
                 b.lit("DO NOTHING")
             } else {
-                if q.upsert_assigns.len() == 0u64 {
-                    b.record_error(sql.Error.Usage)
-                    return b.finish().with_prepare(q.prepare_mode)
-                }
                 b.lit("DO UPDATE SET ")
                 for i in 0u64..q.upsert_assigns.len() {
                     if i > 0u64 { b.lit(", ") }

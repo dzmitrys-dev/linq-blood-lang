@@ -130,19 +130,13 @@ priv fn render_delete<T>(q: DeleteQ<T>, default_cols: Option<Vec<str>>) -> sql.Q
     let b = sql.begin(8u64, 64u64)
     b.lit("DELETE FROM ")
     b.push_query(q.table)
-    let has_where: bool = false
-    if q.wheres.len() > 0u64 {
+    // Invariant: DeleteQ.where rejects empty, blank and errored predicates, so when
+    // `q.wheres` is non-empty `sql.where_all` always yields a non-empty WHERE query.
+    let has_where: bool = q.wheres.len() > 0u64
+    if has_where {
         let w: sql.Query = sql.where_all(q.wheres)
-        if w.is_empty() {
-            if !q.unbounded {
-                b.record_error(sql.Error.Usage)
-                return b.finish().with_prepare(q.prepare_mode)
-            }
-        } else {
-            b.lit(" ")
-            b.push_query(w)
-            has_where = true
-        }
+        b.lit(" ")
+        b.push_query(w)
     } else if !q.unbounded {
         b.record_error(sql.Error.Usage)
         return b.finish().with_prepare(q.prepare_mode)
