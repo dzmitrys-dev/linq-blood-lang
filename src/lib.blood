@@ -1,7 +1,8 @@
 /// Eager `Seq<T>` core for the linq package.
 namespace linq
 
-/// Domain failure surface for linq terminals.
+/// Domain failure surface for linq terminals (C# has no direct typed-error
+/// analogue; System.Linq throws exceptions instead).
 @derive(Copy, Eq, Show)
 pub enum Error {
     /// A duplicate key reached a key-unique materializer such as `to_map`.
@@ -10,17 +11,22 @@ pub enum Error {
     MultipleMatches
 }
 
-/// Owned eager query over an in-memory sequence.
+/// Owned eager query over an in-memory sequence (C# `IEnumerable<T>` eager
+/// pipeline analogue).
 pub struct Seq<T> {
     priv items: Vec<T>
 }
 
-/// Wrap an owned Vec without copying.
+/// Wrap an owned Vec without copying (C# `List<T>.AsEnumerable()` source
+/// analogue).
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).count()` -> `3`.
 pub fn from_vec<T>(move items: Vec<T>) -> Seq<T> {
     Seq { items: items }
 }
 
-/// Clone slice elements into an owned Seq.
+/// Clone slice elements into an owned Seq (C# `array.AsEnumerable()` source
+/// analogue).
+/// Example: `linq.from_slice([10u64, 20, 30]).to_vec()` -> `[10, 20, 30]`.
 pub fn from_slice<T: std.Clone>(xs: [T]) -> Seq<T> {
     let out: Vec<T> = []
     for x in xs {
@@ -29,17 +35,23 @@ pub fn from_slice<T: std.Clone>(xs: [T]) -> Seq<T> {
     Seq { items: out }
 }
 
-/// Move map entries in iteration order.
+/// Move map entries in iteration order (C# `Dictionary<K, V>.AsEnumerable()`
+/// over key-value pairs analogue; yields `(K, V)` tuples).
+/// Example: `linq.from_map(move map).to_vec()`.
 pub fn from_map<K, V>(move m: Map<K, V>) -> Seq<(K, V)> {
     Seq { items: m.into_entries() }
 }
 
-/// Clone set items into an owned Seq.
+/// Clone set items into an owned Seq (C# `HashSet<T>.AsEnumerable()` source
+/// analogue).
+/// Example: `linq.from_set(move set).to_vec()`.
 pub fn from_set<T: std.Clone>(move s: Set<T>) -> Seq<T> {
     Seq { items: s.items() }
 }
 
-/// Zero or one element from an Option.
+/// Zero or one element from an Option (C# empty or single-element
+/// `IEnumerable<T>` over `Nullable<T>` analogue).
+/// Example: `linq.from_option(Option<u64>.Some(7)).to_vec()` -> `[7]`.
 pub fn from_option<T>(move o: Option<T>) -> Seq<T> {
     let out: Vec<T> = []
     match move o {
@@ -49,7 +61,9 @@ pub fn from_option<T>(move o: Option<T>) -> Seq<T> {
     Seq { items: out }
 }
 
-/// Code points of a UTF-8 string.
+/// Code points of a UTF-8 string (C# `string.AsEnumerable()` scalar view
+/// analogue).
+/// Example: `linq.from_str("ab").count()` -> `2`.
 pub fn from_str(s: str) -> Seq<std.text.Char> {
     let out: Vec<std.text.Char> = []
     for c in s.chars() {
@@ -58,7 +72,9 @@ pub fn from_str(s: str) -> Seq<std.text.Char> {
     Seq { items: out }
 }
 
-/// Half-open range as owned u64 values.
+/// Half-open range as owned u64 values (C# `Enumerable.Range(start, count)`
+/// source analogue over `std.Range`).
+/// Example: `linq.from_range(std.iter.range(0, 3)).to_vec()` -> `[0, 1, 2]`.
 pub fn from_range(move r: std.Range) -> Seq<u64> {
     let out: Vec<u64> = []
     for x in r {
@@ -67,7 +83,9 @@ pub fn from_range(move r: std.Range) -> Seq<u64> {
     Seq { items: out }
 }
 
-/// Inclusive range as owned u64 values.
+/// Inclusive range as owned u64 values (C# `Enumerable.Range(start, count)`
+/// inclusive-bound analogue over `std.InclusiveRange`).
+/// Example: `linq.from_range_inclusive(std.iter.range_inclusive(1, 3)).to_vec()` -> `[1, 2, 3]`.
 pub fn from_range_inclusive(move r: std.InclusiveRange) -> Seq<u64> {
     let out: Vec<u64> = []
     for x in r {
@@ -76,49 +94,66 @@ pub fn from_range_inclusive(move r: std.InclusiveRange) -> Seq<u64> {
     Seq { items: out }
 }
 
-/// Wrap an owned Vec without copying (associated function form of `from_vec`).
+/// Wrap an owned Vec without copying (C# `List<T>.AsEnumerable()` source
+/// analogue; associated function form of `from_vec`).
+/// Example: `Seq.from_vec(std.slice.to_vec([1u64, 2])).count()` -> `2`.
 pub fn Seq.from_vec<T>(move items: Vec<T>) -> Seq<T> {
     from_vec(move items)
 }
 
-/// Clone slice elements into an owned Seq (associated function form of `from_slice`).
+/// Clone slice elements into an owned Seq (C# `array.AsEnumerable()` source
+/// analogue; associated function form of `from_slice`).
+/// Example: `Seq.from_slice([10u64, 20]).to_vec()` -> `[10, 20]`.
 pub fn Seq.from_slice<T: std.Clone>(xs: [T]) -> Seq<T> {
     from_slice(xs)
 }
 
-/// Move map entries in iteration order (associated function form of `from_map`).
+/// Move map entries in iteration order (C# `Dictionary<K, V>.AsEnumerable()`
+/// analogue; associated function form of `from_map`).
+/// Example: `Seq.from_map(move map).to_vec()`.
 pub fn Seq.from_map<K, V>(move m: Map<K, V>) -> Seq<(K, V)> {
     from_map(move m)
 }
 
-/// Clone set items into an owned Seq (associated function form of `from_set`).
+/// Clone set items into an owned Seq (C# `HashSet<T>.AsEnumerable()` source
+/// analogue; associated function form of `from_set`).
+/// Example: `Seq.from_set(move set).count()`.
 pub fn Seq.from_set<T: std.Clone>(move s: Set<T>) -> Seq<T> {
     from_set(move s)
 }
 
-/// Zero or one element from an Option (associated function form of `from_option`).
+/// Zero or one element from an Option (C# `Nullable<T>` source analogue;
+/// associated function form of `from_option`).
+/// Example: `Seq.from_option(Option<u64>.Some(7)).to_vec()` -> `[7]`.
 pub fn Seq.from_option<T>(move o: Option<T>) -> Seq<T> {
     from_option(move o)
 }
 
-/// Code points of a UTF-8 string (associated function form of `from_str`).
+/// Code points of a UTF-8 string (C# `string.AsEnumerable()` scalar view
+/// analogue; associated function form of `from_str`).
+/// Example: `Seq.from_str("ab").count()` -> `2`.
 pub fn Seq.from_str(s: str) -> Seq<std.text.Char> {
     from_str(s)
 }
 
-/// Half-open range as owned u64 values (associated function form of `from_range`).
+/// Half-open range as owned u64 values (C# `Enumerable.Range(start, count)`
+/// source analogue; associated function form of `from_range`).
+/// Example: `Seq.from_range(std.iter.range(0, 3)).to_vec()`.
 pub fn Seq.from_range(move r: std.Range) -> Seq<u64> {
     from_range(move r)
 }
 
-/// Inclusive range as owned u64 values (associated function form of `from_range_inclusive`).
+/// Inclusive range as owned u64 values (C# `Enumerable.Range(start, count)`
+/// inclusive-bound analogue; associated function form of `from_range_inclusive`).
+/// Example: `Seq.from_range_inclusive(std.iter.range_inclusive(1, 3)).to_vec()`.
 pub fn Seq.from_range_inclusive(move r: std.InclusiveRange) -> Seq<u64> {
     from_range_inclusive(move r)
 }
 
-/// Keep only elements satisfying the predicate, preserving order; the callback may
-/// fail (`fails E`) and the first failure propagates via `?`. An infallible
-/// predicate still unifies with no failure row on the caller.
+/// Keep only elements satisfying the predicate, preserving order (C# `Where`);
+/// the callback may fail (`fails E`) and the first failure propagates via `?`.
+/// An infallible predicate still unifies with no failure row on the caller.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).where({ x => x > 1 }).to_vec()`.
 pub fn Seq.where<T>(move s: Seq<T>, keep: T -> bool fails E) -> Seq<T> fails E {
     let out: Vec<T> = []
     for x in move s.items {
@@ -129,9 +164,10 @@ pub fn Seq.where<T>(move s: Seq<T>, keep: T -> bool fails E) -> Seq<T> fails E {
     Seq { items: out }
 }
 
-/// Project each element with a consuming callback, preserving order; the callback
-/// may fail (`fails E`) and the first failure propagates via `?`. An infallible
-/// callback still unifies with no failure row on the caller.
+/// Project each element with a consuming callback, preserving order (C# `Select`);
+/// the callback may fail (`fails E`) and the first failure propagates via `?`. An
+/// infallible callback still unifies with no failure row on the caller.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2])).select({ move x => x * 10 }).to_vec()`.
 pub fn Seq.select<T, U>(move s: Seq<T>, f: (move T) -> U fails E) -> Seq<U> fails E {
     let out: Vec<U> = []
     for x in move s.items {
@@ -140,7 +176,9 @@ pub fn Seq.select<T, U>(move s: Seq<T>, f: (move T) -> U fails E) -> Seq<U> fail
     Seq { items: out }
 }
 
-/// Keep only `.Some` results of a consuming callback, dropping `.None` in order.
+/// Keep only `.Some` results of a consuming callback, dropping `.None` in order
+/// (C# `Where` + `Select` fusion analogue; no direct System.Linq operator).
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).filter_map({ move x => if x > 1 { .Some(x) } else { .None } }).to_vec()`.
 pub fn Seq.filter_map<T, U>(move s: Seq<T>, f: (move T) -> Option<U>) -> Seq<U> {
     let out: Vec<U> = []
     for x in move s.items {
@@ -151,7 +189,9 @@ pub fn Seq.filter_map<T, U>(move s: Seq<T>, f: (move T) -> Option<U>) -> Seq<U> 
     Seq { items: out }
 }
 
-/// Pair each element with its 0-based position in encounter order.
+/// Pair each element with its 0-based position in encounter order (C# `Select`
+/// with index / `Index` analogue).
+/// Example: `linq.from_vec(std.slice.to_vec([10u64, 20])).index().to_vec()` -> `[(0, 10), (1, 20)]`.
 pub fn Seq.index<T>(move s: Seq<T>) -> Seq<(u64, T)> {
     let out: Vec<(u64, T)> = []
     let i: u64 = 0
@@ -162,7 +202,9 @@ pub fn Seq.index<T>(move s: Seq<T>) -> Seq<(u64, T)> {
     Seq { items: out }
 }
 
-/// Keep at most the first `n` elements, preserving order; `n` above the length keeps all.
+/// Keep at most the first `n` elements, preserving order; `n` above the length keeps all
+/// (C# `Take`).
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).take(2).to_vec()` -> `[1, 2]`.
 pub fn Seq.take<T>(move s: Seq<T>, n: u64) -> Seq<T> {
     let out: Vec<T> = []
     for x in move s.items {
@@ -173,7 +215,9 @@ pub fn Seq.take<T>(move s: Seq<T>, n: u64) -> Seq<T> {
     Seq { items: out }
 }
 
-/// Drop the first `n` elements, preserving the order of the rest; `n` above the length yields empty.
+/// Drop the first `n` elements, preserving the order of the rest; `n` above the length yields empty
+/// (C# `Skip`).
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).skip(1).to_vec()` -> `[2, 3]`.
 pub fn Seq.skip<T>(move s: Seq<T>, n: u64) -> Seq<T> {
     let out: Vec<T> = []
     let i: u64 = 0
@@ -188,6 +232,7 @@ pub fn Seq.skip<T>(move s: Seq<T>, n: u64) -> Seq<T> {
 
 /// True when the sequence has at least one element (C# `Any()`); short-circuits
 /// on the first element and returns `false` on empty.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64])).any()` -> `true`.
 pub fn Seq.any<T>(move s: Seq<T>) -> bool {
     for x in move s.items {
         break true
@@ -198,6 +243,7 @@ pub fn Seq.any<T>(move s: Seq<T>) -> bool {
 
 /// True when any element satisfies the predicate (C# `Any(predicate)`);
 /// stops at the first match and returns `false` on empty.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2])).any_where({ x => x > 1 })` -> `true`.
 pub fn Seq.any_where<T>(move s: Seq<T>, keep: T -> bool) -> bool {
     for x in move s.items {
         if keep(x) {
@@ -210,6 +256,7 @@ pub fn Seq.any_where<T>(move s: Seq<T>, keep: T -> bool) -> bool {
 
 /// True when every element satisfies the predicate (C# `All(predicate)`);
 /// stops at the first mismatch and returns `true` vacuously on empty.
+/// Example: `linq.from_vec(std.slice.to_vec([2u64, 4])).all_where({ x => x % 2 == 0 })` -> `true`.
 pub fn Seq.all_where<T>(move s: Seq<T>, keep: T -> bool) -> bool {
     for x in move s.items {
         if !keep(x) {
@@ -221,12 +268,14 @@ pub fn Seq.all_where<T>(move s: Seq<T>, keep: T -> bool) -> bool {
 }
 
 /// Number of elements as `u64` (C# `Count()`); returns `0` on empty.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).count()` -> `3`.
 pub fn Seq.count<T>(move s: Seq<T>) -> u64 {
     s.items.len()
 }
 
 /// Number of elements satisfying the predicate as `u64` (C# `Count(predicate)`);
 /// returns `0` on empty.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).count_where({ x => x > 1 })` -> `2`.
 pub fn Seq.count_where<T>(move s: Seq<T>, keep: T -> bool) -> u64 {
     let out: u64 = 0
     for x in move s.items {
@@ -237,7 +286,9 @@ pub fn Seq.count_where<T>(move s: Seq<T>, keep: T -> bool) -> u64 {
     out
 }
 
-/// First element of the sequence; fails `std.NotFound` when the sequence is empty.
+/// First element of the sequence (C# `First`); fails `std.NotFound` when the
+/// sequence is empty.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2])).first()?` -> `1`.
 pub fn Seq.first<T>(move s: Seq<T>) -> T fails { std.NotFound } {
     for x in move s.items {
         return x
@@ -245,7 +296,9 @@ pub fn Seq.first<T>(move s: Seq<T>) -> T fails { std.NotFound } {
     fail std.NotFound {}
 }
 
-/// First element as `.Some`, or `.None` when the sequence is empty.
+/// First element as `.Some`, or `.None` when the sequence is empty
+/// (C# `FirstOrDefault` as `Option<T>`).
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2])).first_opt()` -> `.Some(1)`.
 pub fn Seq.first_opt<T>(move s: Seq<T>) -> Option<T> {
     for x in move s.items {
         return .Some(x)
@@ -253,8 +306,10 @@ pub fn Seq.first_opt<T>(move s: Seq<T>) -> Option<T> {
     .None
 }
 
-/// First element as owned value, or `T.default()` when the sequence is empty;
-/// requires an explicit `T: std.Default` bound as the opt-in default fallback.
+/// First element as owned value, or `T.default()` when the sequence is empty
+/// (C# `FirstOrDefault`); requires an explicit `T: std.Default` bound as the
+/// opt-in default fallback.
+/// Example: `linq.empty<u64>().first_or_default()` -> `0`.
 pub fn Seq.first_or_default<T: std.Default>(move s: Seq<T>) -> T {
     for x in move s.items {
         return x
@@ -262,7 +317,9 @@ pub fn Seq.first_or_default<T: std.Default>(move s: Seq<T>) -> T {
     T.default()
 }
 
-/// Last element of the sequence; fails `std.NotFound` when the sequence is empty.
+/// Last element of the sequence (C# `Last`); fails `std.NotFound` when the
+/// sequence is empty.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2])).last()?` -> `2`.
 pub fn Seq.last<T>(move s: Seq<T>) -> T fails { std.NotFound } {
     let out: Option<T> = .None
     for x in move s.items {
@@ -271,7 +328,9 @@ pub fn Seq.last<T>(move s: Seq<T>) -> T fails { std.NotFound } {
     out ?? fail std.NotFound {}
 }
 
-/// Last element as `.Some`, or `.None` when the sequence is empty.
+/// Last element as `.Some`, or `.None` when the sequence is empty
+/// (C# `LastOrDefault` as `Option<T>`).
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2])).last_opt()` -> `.Some(2)`.
 pub fn Seq.last_opt<T>(move s: Seq<T>) -> Option<T> {
     let out: Option<T> = .None
     for x in move s.items {
@@ -281,7 +340,9 @@ pub fn Seq.last_opt<T>(move s: Seq<T>) -> Option<T> {
 }
 
 /// First element satisfying the predicate as `.Some`, or `.None` when none matches
-/// (or the sequence is empty); the predicate read-borrows each element.
+/// (or the sequence is empty; C# `First(predicate)` analogue); the predicate
+/// read-borrows each element.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).find({ x => x > 1 })` -> `.Some(2)`.
 pub fn Seq.find<T>(move s: Seq<T>, keep: T -> bool) -> Option<T> {
     for x in move s.items {
         if keep(x) {
@@ -292,7 +353,9 @@ pub fn Seq.find<T>(move s: Seq<T>, keep: T -> bool) -> Option<T> {
 }
 
 /// First `.Some` value produced by the consuming callback, skipping `.None` results
-/// in encounter order; returns `.None` when no element produces `Some`.
+/// in encounter order; returns `.None` when no element produces `Some`
+/// (C# `Select` + `First` chain analogue).
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).find_map({ move x => if x > 1 { .Some(x * 10) } else { .None } })` -> `.Some(20)`.
 pub fn Seq.find_map<T, U>(move s: Seq<T>, f: (move T) -> Option<U>) -> Option<U> {
     for x in move s.items {
         if f(x) is .Some(v) {
@@ -303,7 +366,9 @@ pub fn Seq.find_map<T, U>(move s: Seq<T>, f: (move T) -> Option<U>) -> Option<U>
 }
 
 /// 0-based index of the first element satisfying the predicate as `.Some`,
-/// or `.None` when none matches (or the sequence is empty).
+/// or `.None` when none matches (or the sequence is empty; C# `FindIndex`
+/// analogue returning `Option<u64>`).
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).position({ x => x == 2 })` -> `.Some(1)`.
 pub fn Seq.position<T>(move s: Seq<T>, keep: T -> bool) -> Option<u64> {
     let i: u64 = 0
     for x in move s.items {
@@ -315,9 +380,10 @@ pub fn Seq.position<T>(move s: Seq<T>, keep: T -> bool) -> Option<u64> {
     .None
 }
 
-/// Smallest element by `std.Ord`, following `std.num.min` semantics (equal
-/// operands keep the first; NaN loses to an ordered operand; two NaNs stay NaN);
-/// returns `.None` on an empty sequence.
+/// Smallest element by `std.Ord` (C# `Min()`), following `std.num.min` semantics
+/// (equal operands keep the first; NaN loses to an ordered operand; two NaNs stay
+/// NaN); returns `.None` on an empty sequence.
+/// Example: `linq.from_vec(std.slice.to_vec([3u64, 1, 2])).min()` -> `.Some(1)`.
 pub fn Seq.min<T: std.Ord>(move s: Seq<T>) -> Option<T> {
     let out: Option<T> = .None
     for x in move s.items {
@@ -329,9 +395,10 @@ pub fn Seq.min<T: std.Ord>(move s: Seq<T>) -> Option<T> {
     out
 }
 
-/// Largest element by `std.Ord`, following `std.num.max` semantics (equal
-/// operands keep the first; NaN loses to an ordered operand; two NaNs stay NaN);
-/// returns `.None` on an empty sequence.
+/// Largest element by `std.Ord` (C# `Max()`), following `std.num.max` semantics
+/// (equal operands keep the first; NaN loses to an ordered operand; two NaNs stay
+/// NaN); returns `.None` on an empty sequence.
+/// Example: `linq.from_vec(std.slice.to_vec([3u64, 1, 2])).max()` -> `.Some(3)`.
 pub fn Seq.max<T: std.Ord>(move s: Seq<T>) -> Option<T> {
     let out: Option<T> = .None
     for x in move s.items {
@@ -369,9 +436,11 @@ priv fn key_better_max<K: std.Ord>(candidate: K, incumbent: K) -> bool {
     }
 }
 
-/// Element with the smallest key from a borrowing key selector (`T -> K`); ties
-/// keep the first encountered element, unordered NaN keys lose to ordered keys,
-/// an all-unordered input keeps the first element, and empty returns `.None`.
+/// Element with the smallest key from a borrowing key selector (`T -> K`; C#
+/// `MinBy`); ties keep the first encountered element, unordered NaN keys lose
+/// to ordered keys, an all-unordered input keeps the first element, and empty
+/// returns `.None`.
+/// Example: `linq.from_vec(std.slice.to_vec([(1u64, 9u64), (2, 3)])).min_by({ p => p.1 })` -> `.Some((2, 3))`.
 pub fn Seq.min_by<T, K: std.Ord>(move s: Seq<T>, key: T -> K) -> Option<T> {
     let out: Option<T> = .None
     let best_key: Option<K> = .None
@@ -395,9 +464,11 @@ pub fn Seq.min_by<T, K: std.Ord>(move s: Seq<T>, key: T -> K) -> Option<T> {
     out
 }
 
-/// Element with the largest key from a borrowing key selector (`T -> K`); ties
-/// keep the first encountered element, unordered NaN keys lose to ordered keys,
-/// an all-unordered input keeps the first element, and empty returns `.None`.
+/// Element with the largest key from a borrowing key selector (`T -> K`; C#
+/// `MaxBy`); ties keep the first encountered element, unordered NaN keys lose
+/// to ordered keys, an all-unordered input keeps the first element, and empty
+/// returns `.None`.
+/// Example: `linq.from_vec(std.slice.to_vec([(1u64, 9u64), (2, 3)])).max_by({ p => p.1 })` -> `.Some((1, 9))`.
 pub fn Seq.max_by<T, K: std.Ord>(move s: Seq<T>, key: T -> K) -> Option<T> {
     let out: Option<T> = .None
     let best_key: Option<K> = .None
@@ -422,10 +493,12 @@ pub fn Seq.max_by<T, K: std.Ord>(move s: Seq<T>, key: T -> K) -> Option<T> {
 }
 
 /// Left fold in encounter order applying `f: (move A, move T) -> A` to the
-/// accumulator and each element starting from `init`; an empty sequence returns
-/// `init`. Arithmetic and overflow inside `f` are the callback's responsibility;
-/// the callback may fail (`fails E`) and the first failure propagates via `?`.
-/// An infallible callback still unifies with no failure row on the caller.
+/// accumulator and each element starting from `init` (C# `Aggregate`); an empty
+/// sequence returns `init`. Arithmetic and overflow inside `f` are the callback's
+/// responsibility; the callback may fail (`fails E`) and the first failure
+/// propagates via `?`. An infallible callback still unifies with no failure row on
+/// the caller.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).aggregate(0u64, { move a, move x => a + x })` -> `6`.
 pub fn Seq.aggregate<T, A>(move s: Seq<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
     let acc = move init
     for x in move s.items {
@@ -434,16 +507,19 @@ pub fn Seq.aggregate<T, A>(move s: Seq<T>, move init: A, f: (move A, move T) -> 
     acc
 }
 
-/// Move the internal Vec out of the Seq without copying.
+/// Move the internal Vec out of the Seq without copying (C# `ToList`).
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2])).to_vec()` -> `[1, 2]`.
 pub fn Seq.to_vec<T>(move s: Seq<T>) -> Vec<T> {
     s.items
 }
 
 /// Materialize a `Map` from a borrowing key selector (`T -> K`) and a consuming value
-/// selector (`(move T) -> V`): the key is computed first, and a duplicate key fails
-/// `Error.DuplicateKey` before the value selector runs. Entries keep key insertion
-/// order, an empty sequence returns an empty `Map`, and no `T: std.Clone` bound is
-/// required. NaN keys follow the `std.Map` limitation documented in `docs/contract.md`.
+/// selector (`(move T) -> V`; C# `ToDictionary`): the key is computed first, and a
+/// duplicate key fails `Error.DuplicateKey` before the value selector runs. Entries
+/// keep key insertion order, an empty sequence returns an empty `Map`, and no
+/// `T: std.Clone` bound is required. NaN keys follow the `std.Map` limitation
+/// documented in `docs/contract.md`.
+/// Example: `linq.from_vec(std.slice.to_vec([(1u64, 10u64), (2, 20)])).to_map({ p => p.0 }, { move p => p.1 })?`.
 pub fn Seq.to_map<T, K: std.Eq + std.Hash, V>(move s: Seq<T>, key: T -> K, val: (move T) -> V) -> Map<K, V> fails { Error } {
     let out: Map<K, V> = Map.new()
     for x in move s.items {
@@ -456,9 +532,10 @@ pub fn Seq.to_map<T, K: std.Eq + std.Hash, V>(move s: Seq<T>, key: T -> K, val: 
     out
 }
 
-/// Collect unique elements into a `Set` (`T: std.Eq + std.Hash`), collapsing equal
-/// values in encounter order; an empty sequence returns an empty `Set`. NaN keys
-/// follow the `std.Set` limitation documented in `docs/contract.md`.
+/// Collect unique elements into a `Set` (`T: std.Eq + std.Hash`; C# `ToHashSet`),
+/// collapsing equal values in encounter order; an empty sequence returns an empty
+/// `Set`. NaN keys follow the `std.Set` limitation documented in `docs/contract.md`.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 1])).to_set().len()` -> `2`.
 pub fn Seq.to_set<T: std.Eq + std.Hash>(move s: Seq<T>) -> Set<T> {
     let out: Set<T> = Set.new()
     for x in move s.items {
@@ -468,9 +545,10 @@ pub fn Seq.to_set<T: std.Eq + std.Hash>(move s: Seq<T>) -> Set<T> {
 }
 
 /// Materialize a multimap `Map<K, Vec<V>>` from a borrowing key selector (`T -> K`)
-/// and a consuming value selector (`(move T) -> V`): duplicate-key values are appended
-/// in encounter order and keys keep insertion order; an empty sequence returns an
-/// empty `Map`, and no `T: std.Clone` bound is required.
+/// and a consuming value selector (`(move T) -> V`; C# `ToLookup`): duplicate-key
+/// values are appended in encounter order and keys keep insertion order; an empty
+/// sequence returns an empty `Map`, and no `T: std.Clone` bound is required.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 1])).to_lookup({ x => x % 2 }, { move x => x * 10 })`.
 pub fn Seq.to_lookup<T, K: std.Eq + std.Hash, V>(move s: Seq<T>, key: T -> K, val: (move T) -> V) -> Map<K, Vec<V>> {
     let out: Map<K, Vec<V>> = Map.new()
     for x in move s.items {
@@ -482,9 +560,11 @@ pub fn Seq.to_lookup<T, K: std.Eq + std.Hash, V>(move s: Seq<T>, key: T -> K, va
 }
 
 /// Visit every element in encounter order with a consuming callback
-/// (`(move T) -> ()`); an empty sequence performs zero calls. The callback may
-/// fail (`fails E`) and the first failure stops the visit and propagates via `?`;
-/// an infallible callback still unifies with no failure row on the caller.
+/// (`(move T) -> ()`; C# `ForEach`); an empty sequence performs zero calls. The
+/// callback may fail (`fails E`) and the first failure stops the visit and
+/// propagates via `?`; an infallible callback still unifies with no failure row on
+/// the caller.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2])).each({ move _x => () })`.
 pub fn Seq.each<T>(move s: Seq<T>, f: (move T) -> () fails E) fails E {
     for x in move s.items {
         f(x)?

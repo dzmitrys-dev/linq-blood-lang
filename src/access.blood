@@ -4,6 +4,7 @@ namespace linq
 /// Element at the 0-based `u64` index (C# `ElementAt`); fails `std.NotFound`
 /// when the index is out of range, including `std.u64.MAX` and an empty sequence.
 /// Scans by equality without indexing the internal Vec, so out-of-range never traps.
+/// Example: `linq.from_vec(std.slice.to_vec([10u64, 20])).element_at(1)?` -> `20`.
 pub fn Seq.element_at<T>(move s: Seq<T>, index: u64) -> T fails { std.NotFound } {
     let at: u64 = 0
     for x in move s.items {
@@ -17,6 +18,7 @@ pub fn Seq.element_at<T>(move s: Seq<T>, index: u64) -> T fails { std.NotFound }
 
 /// Element at the 0-based `u64` index as `.Some`, or `.None` when the index is
 /// out of range or the sequence is empty (C# `ElementAtOrDefault`); never traps.
+/// Example: `linq.from_vec(std.slice.to_vec([10u64, 20])).element_at_opt(5)` -> `.None`.
 pub fn Seq.element_at_opt<T>(move s: Seq<T>, index: u64) -> Option<T> {
     let at: u64 = 0
     for x in move s.items {
@@ -31,6 +33,7 @@ pub fn Seq.element_at_opt<T>(move s: Seq<T>, index: u64) -> Option<T> {
 /// Exactly one element of the sequence (C# `Single`); fails `std.NotFound` when
 /// empty and `Error.MultipleMatches` when more than one element exists. Stops on
 /// the second element, so it reads at most two elements.
+/// Example: `linq.from_vec(std.slice.to_vec([7u64])).single()?` -> `7`.
 pub fn Seq.single<T>(move s: Seq<T>) -> T fails { std.NotFound, Error } {
     let out: Option<T> = .None
     let count: u64 = 0
@@ -48,6 +51,7 @@ pub fn Seq.single<T>(move s: Seq<T>) -> T fails { std.NotFound, Error } {
 /// Exactly one element as `.Some`, or `.None` when empty (C# `SingleOrDefault`);
 /// fails `Error.MultipleMatches` when more than one element exists and reads at
 /// most two elements.
+/// Example: `linq.from_vec(std.slice.to_vec([7u64])).single_opt()?` -> `.Some(7)`.
 pub fn Seq.single_opt<T>(move s: Seq<T>) -> Option<T> fails { Error } {
     let out: Option<T> = .None
     let count: u64 = 0
@@ -65,6 +69,7 @@ pub fn Seq.single_opt<T>(move s: Seq<T>) -> Option<T> fails { Error } {
 /// True when any element equals `value` under `std.Eq` (C# `Contains`);
 /// short-circuits on the first match and returns `false` on empty. `value` is a
 /// read-borrow needle, so it stays usable after the call.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2])).contains(2)` -> `true`.
 pub fn Seq.contains<T: std.Eq>(move s: Seq<T>, value: T) -> bool {
     for x in move s.items {
         if x == value {
@@ -78,6 +83,7 @@ pub fn Seq.contains<T: std.Eq>(move s: Seq<T>, value: T) -> bool {
 /// True when both sequences have the same length and equal elements in the same
 /// order under `std.Eq` (C# `SequenceEqual`); empty equals empty, order matters,
 /// and elements are compared by borrow without cloning.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2])).sequence_equal(linq.from_vec(std.slice.to_vec([1u64, 2])))` -> `true`.
 pub fn Seq.sequence_equal<T: std.Eq>(move s: Seq<T>, move other: Seq<T>) -> bool {
     let a = s.items
     let b = other.items

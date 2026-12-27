@@ -4,6 +4,7 @@ namespace linq
 /// first `.Err(e)` and returns it, so later items are never processed, and an
 /// empty sequence returns `.Ok` of an empty `Vec`. The `Result`-item counterpart
 /// of `to_vec` (C# `ToList` over a sequence of results) and requires no `T: std.Clone`.
+/// Example: `linq.from_vec(std.slice.to_vec([Result<u64, str>.Ok(1u64), .Ok(2u64)])).collect_result()` -> `.Ok([1, 2])`.
 pub fn Seq.collect_result<T, E>(move s: Seq<Result<T, E>>) -> Result<Vec<T>, E> {
     let out: Vec<T> = []
     for item in move s.items {

@@ -2,6 +2,7 @@ namespace linq
 
 /// Filter a slice without consuming it, copying matching `T: std.Copy` elements into an
 /// owned `Vec` in encounter order (C# `Where(...).ToList()` analogue over `[T]`).
+/// Example: `linq.where_slice_copy([1u64, 2, 3], { x => x > 1 })` -> `[2, 3]`.
 pub fn where_slice_copy<T: std.Copy>(xs: [T], keep: T -> bool) -> Vec<T> {
     let out: Vec<T> = []
     for x in xs {
@@ -14,6 +15,7 @@ pub fn where_slice_copy<T: std.Copy>(xs: [T], keep: T -> bool) -> Vec<T> {
 
 /// Filter a slice without consuming it, cloning matching `T: std.Clone` elements into an
 /// owned `Vec` in encounter order (C# `Where(...).ToList()` analogue over `[T]`).
+/// Example: `linq.where_slice_clone(["a", "bb"], { w: str => w.len() > 1u64 })` -> `["bb"]`.
 pub fn where_slice_clone<T: std.Clone>(xs: [T], keep: T -> bool) -> Vec<T> {
     let out: Vec<T> = []
     for x in xs {
@@ -25,8 +27,10 @@ pub fn where_slice_clone<T: std.Clone>(xs: [T], keep: T -> bool) -> Vec<T> {
 }
 
 /// Project every element of a slice without consuming it into an owned `Vec`, preserving
-/// order. The callback receives each element by borrow (`T -> U from { xs, f }`) and must
-/// return an owned `U` (returning a borrow of the element is rejected by `view_escapes`).
+/// order (C# `Select(...).ToList()` analogue over `[T]`). The callback receives each
+/// element by borrow (`T -> U from { xs, f }`) and must return an owned `U` (returning a
+/// borrow of the element is rejected by `view_escapes`).
+/// Example: `linq.select_slice([1u64, 2, 3], { x => x * 2 })` -> `[2, 4, 6]`.
 pub fn select_slice<T, U>(xs: [T], f: T -> U from { xs, f }) -> Vec<U> {
     let out: Vec<U> = []
     for x in xs {
@@ -37,6 +41,7 @@ pub fn select_slice<T, U>(xs: [T], f: T -> U from { xs, f }) -> Vec<U> {
 
 /// Count elements of a slice satisfying the predicate as `u64` without consuming it
 /// (C# `Count(predicate)` analogue over `[T]`); an empty slice returns `0`.
+/// Example: `linq.count_where_slice([1u64, 2, 3], { x => x > 1 })` -> `2`.
 pub fn count_where_slice<T>(xs: [T], keep: T -> bool) -> u64 {
     let out: u64 = 0
     for x in xs {
@@ -82,7 +87,8 @@ priv fn position_slice<T>(xs: [T], keep: T -> bool) -> Option<u64> {
 }
 
 /// Scalar-only extension trait over `Vec<T>` and `[T]` for non-consuming quantifier and
-/// search helpers. Methods are named `count_where`, `any_where`, `all_where` and `position`
+/// search helpers (C# System.Linq scalar quantifier helper analogue; no direct C# trait
+/// equivalent). Methods are named `count_where`, `any_where`, `all_where` and `position`
 /// so they never collide with `std` inherent `Vec`/`[T]` names (`filter`, `map`, `find`,
 /// `count`, `contains`, `any`, `all`, `sort_by`, `for_each`), and they return scalars only
 /// (`u64`, `bool`, `Option<u64>`), never collections.
