@@ -1,0 +1,210 @@
+namespace linq
+
+/// Table fixture for DELETE golden, guard and SQLite returning tests (table `wusers`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "wusers")
+pub struct DUser {
+    pub id: i64,
+    @sql.Table(unique: true) pub email: str,
+    pub bio: Option<str>,
+    pub age: i64
+}
+
+test "sql write delete golden" {
+    let q1 = linq.sql.delete<DUser>().where_eq(DUser.c().id, 1i64)
+    let (s1, p1) = q1.build(.Sqlite)?
+    std.test.assert_eq("delete sqlite sql", s1, "DELETE FROM \"wusers\" WHERE \"id\" = ?")
+    std.test.assert_eq("delete sqlite params", p1, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let (s1p, p1p) = q1.build(.Postgres)?
+    std.test.assert_eq("delete pg sql", s1p, "DELETE FROM \"wusers\" WHERE \"id\" = $1")
+    std.test.assert_eq("delete pg params", p1p, std.slice.to_vec([sql.Val.Int(1i64)]))
+    std.test.assert_eq("delete to_sql sqlite parity", q1.to_sql(.Sqlite)?, s1)
+    let tq = q1.to_query()
+    let (tqs, tqp) = tq.build(.Sqlite)?
+    std.test.assert_eq("delete to_query sqlite sql parity", tqs, s1)
+    std.test.assert_eq("delete to_query sqlite params parity", tqp, p1)
+
+    let q2 = linq.sql.delete<DUser>()
+        .where_eq(DUser.c().bio, Option<str>.None)
+        .where(linq.sql.gt(DUser.c().age, 10i64))
+    let (s2, p2) = q2.build(.Sqlite)?
+    std.test.assert_eq(
+        "delete multi where sqlite sql",
+        s2,
+        "DELETE FROM \"wusers\" WHERE (\"bio\" IS NULL) AND (\"age\" > ?)"
+    )
+    std.test.assert_eq("delete multi where sqlite params", p2, std.slice.to_vec([sql.Val.Int(10i64)]))
+
+    let q3 = linq.sql.delete<DUser>()
+    assert !q3.to_query().is_ok()
+    let r3: Result<(str, Vec<sql.Val>), sql.Error> = try q3.build(.Sqlite)
+    match move r3 {
+        Result.Err { error } => std.test.assert_eq("delete no where sqlite err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let (s4, p4) = q3.allow_unbounded().build(.Sqlite)?
+    std.test.assert_eq("delete unbounded sqlite sql", s4, "DELETE FROM \"wusers\"")
+    std.test.assert_eq("delete unbounded params len", p4.len(), 0u64)
+
+    let q4r = linq.sql.delete<DUser>().allow_unbounded().returning_star()
+    let (s4r, p4r) = q4r.build(.Sqlite)?
+    std.test.assert_eq(
+        "delete unbounded returning star sqlite sql",
+        s4r,
+        "DELETE FROM \"wusers\" RETURNING *"
+    )
+    std.test.assert_eq("delete unbounded returning star params len", p4r.len(), 0u64)
+    let r4m: Result<(str, Vec<sql.Val>), sql.Error> = try q4r.build(.Mysql)
+    match move r4m {
+        Result.Err { error } => std.test.assert_eq("delete returning mysql gate err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q5 = linq.sql.delete<DUser>().where_eq(DUser.c().id, 1i64).returning_star()
+    let (s5, _p5) = q5.build(.Sqlite)?
+    std.test.assert_eq(
+        "delete where returning star sqlite sql",
+        s5,
+        "DELETE FROM \"wusers\" WHERE \"id\" = ? RETURNING *"
+    )
+}
+
+test "sql write delete guards and errors" {
+    let q_empty = linq.sql.delete<DUser>().where(sql.frag(""))
+    assert !q_empty.to_query().is_ok()
+    let r_empty: Result<(str, Vec<sql.Val>), sql.Error> = try q_empty.build(.Sqlite)
+    match move r_empty {
+        Result.Err { error } => std.test.assert_eq("delete empty where err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_blank = linq.sql.delete<DUser>().where(sql.frag("   "))
+    assert !q_blank.to_query().is_ok()
+    let r_blank: Result<(str, Vec<sql.Val>), sql.Error> = try q_blank.build(.Sqlite)
+    match move r_blank {
+        Result.Err { error } => std.test.assert_eq("delete blank where err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_with_if_false = linq.sql.delete<DUser>()
+        .where_if(false, linq.sql.eq(DUser.c().id, 1i64))
+        .where_eq(DUser.c().age, 2i64)
+    let (s_wf, p_wf) = q_with_if_false.build(.Sqlite)?
+    std.test.assert_eq("delete where_if false ok sqlite sql", s_wf, "DELETE FROM \"wusers\" WHERE \"age\" = ?")
+    std.test.assert_eq("delete where_if false ok sqlite params", p_wf, std.slice.to_vec([sql.Val.Int(2i64)]))
+
+    let q_with_if_err = linq.sql.delete<DUser>()
+        .where_if(false, linq.sql.gt(DUser.c().bio, Option<str>.None))
+    assert !q_with_if_err.to_query().is_ok()
+    let r_wf_err: Result<(str, Vec<sql.Val>), sql.Error> = try q_with_if_err.build(.Sqlite)
+    match move r_wf_err {
+        Result.Err { error } => std.test.assert_eq(
+            "delete where_if false errored err",
+            error,
+            sql.Error.Usage
+        ),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_with_if_true = linq.sql.delete<DUser>().where_if(true, linq.sql.eq(DUser.c().id, 1i64))
+    let (s_wt, p_wt) = q_with_if_true.build(.Sqlite)?
+    std.test.assert_eq("delete where_if true sqlite sql", s_wt, "DELETE FROM \"wusers\" WHERE \"id\" = ?")
+    std.test.assert_eq("delete where_if true sqlite params", p_wt, std.slice.to_vec([sql.Val.Int(1i64)]))
+
+    let q_some = linq.sql.delete<DUser>().where_eq(DUser.c().bio, Option<str>.Some("x"))
+    let (s_some, p_some) = q_some.build(.Sqlite)?
+    std.test.assert_eq("delete where_eq some sqlite sql", s_some, "DELETE FROM \"wusers\" WHERE \"bio\" = ?")
+    std.test.assert_eq("delete where_eq some sqlite params", p_some, std.slice.to_vec([sql.Val.Text("x")]))
+}
+
+test "sql write delete bind limit and prepare" {
+    let many: Vec<i64> = Vec.with_capacity<i64>(32767u64)
+    for i in 0u64..32767u64 {
+        many.push(i.to_i64())
+    }
+    let view: [i64] = many.view_of()
+
+    let at_limit = linq.sql.delete<DUser>().where(linq.sql.in_list(DUser.c().id, view[0..32766u64]))
+    let r_limit: Result<(str, Vec<sql.Val>), sql.Error> = try at_limit.build(.Sqlite)
+    assert r_limit.is_ok()
+
+    let over = linq.sql.delete<DUser>().where(linq.sql.in_list(DUser.c().id, view))
+    let r_over_sqlite: Result<(str, Vec<sql.Val>), sql.Error> = try over.build(.Sqlite)
+    match move r_over_sqlite {
+        Result.Err { error } => std.test.assert_eq("delete bind limit sqlite err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+    let r_over_pg: Result<(str, Vec<sql.Val>), sql.Error> = try over.build(.Postgres)
+    assert r_over_pg.is_ok()
+
+    let qp = linq.sql.delete<DUser>()
+        .where_eq(DUser.c().id, 1i64)
+        .with_prepare(sql.PrepareMode.Always)
+    std.test.assert_eq(
+        "delete prepare mode to_query_for",
+        qp.to_query_for(.Sqlite).prepare_mode(),
+        sql.PrepareMode.Always
+    )
+    std.test.assert_eq(
+        "delete prepare mode to_query",
+        qp.to_query().prepare_mode(),
+        sql.PrepareMode.Always
+    )
+
+    let qbad = linq.sql.delete<DUser>().with_prepare(sql.PrepareMode.Never)
+    assert !qbad.to_query_for(.Sqlite).is_ok()
+    std.test.assert_eq(
+        "delete errored prepare mode",
+        qbad.to_query_for(.Sqlite).prepare_mode(),
+        sql.PrepareMode.Never
+    )
+    let r_bad: Result<(str, Vec<sql.Val>), sql.Error> = try qbad.build(.Sqlite)
+    assert r_bad.is_err()
+}
+
+test "sql write delete sqlite returning" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(DUser.create_table_sql(.Sqlite))?
+        let seed1: i64 = linq.sql.insert<DUser>()
+            .set(DUser.c().id, 1i64)
+            .set(DUser.c().email, "alice@example.com")
+            .set(DUser.c().bio, Option<str>.Some("bio"))
+            .set(DUser.c().age, 30i64)
+            .exec()?
+        std.test.assert_eq("delete sqlite seed1", seed1, 1i64)
+        let seed2: i64 = linq.sql.insert<DUser>()
+            .set(DUser.c().id, 2i64)
+            .set(DUser.c().email, "bob@example.com")
+            .set(DUser.c().bio, Option<str>.None)
+            .set(DUser.c().age, 20i64)
+            .exec()?
+        std.test.assert_eq("delete sqlite seed2", seed2, 1i64)
+
+        let deleted: Vec<DUser> = linq.sql.delete<DUser>()
+            .where_eq(DUser.c().id, 2i64)
+            .returning_all()?
+        std.test.assert_eq("delete sqlite returning all len", deleted.len(), 1u64)
+        std.test.assert_eq("delete sqlite returning all id", deleted[0].id, 2i64)
+
+        let changed: i64 = linq.sql.delete<DUser>()
+            .where_eq(DUser.c().age, 30i64)
+            .exec()?
+        std.test.assert_eq("delete sqlite exec changed", changed, 1i64)
+
+        let no_params: [sql.Val] = []
+        let remaining: i64 = sql.scalar<i64>("SELECT COUNT(*) FROM \"wusers\"", no_params)?
+        std.test.assert_eq("delete sqlite remaining count", remaining, 0i64)
+
+        let none: Option<DUser> = linq.sql.delete<DUser>()
+            .where_eq(DUser.c().id, 99i64)
+            .returning_opt()?
+        assert none is Option.None
+
+        let r_unbounded: Result<i64, sql.Error> = try linq.sql.delete<DUser>().exec()
+        match move r_unbounded {
+            Result.Err { error } => std.test.assert_eq("delete sqlite unbounded err", error, sql.Error.Usage),
+            Result.Ok { .. } => assert false
+        }
+    }
+}
