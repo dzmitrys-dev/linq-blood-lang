@@ -6,7 +6,7 @@ unaudited.
 
 ## Report a problem
 
-Do not put details of a vulnerability into a public issue. Open an issue with the title "Security contact"
-and no details. The maintainer will answer with a private way to continue.
+Do not open a public issue for a vulnerability. Send a
+[private report](https://github.com/dzmitrys-dev/linq-blood-lang/security/advisories/new). Only the maintainer sees it.
 
 Only the newest version gets fixes.
