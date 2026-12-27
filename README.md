@@ -131,8 +131,9 @@ node scripts/check-presentation.mjs
 ```
 
 [`docs/`](docs/) holds the reference: [operators](docs/operators.md), [contract](docs/contract.md),
-[SQL builder](docs/sql-builder.md) and [benchmarks](docs/benchmarks.md). [`site/`](site/README.md) is
-the source of the website.
+[SQL builder](docs/sql-builder.md), [benchmarks](docs/benchmarks.md),
+[comparison with pkg/sql and Spatter](docs/comparison.md) and [0.2.0 release notes](docs/releases/0.2.0.md).
+[`site/`](site/README.md) is the source of the website.
 
 ## A star
 
