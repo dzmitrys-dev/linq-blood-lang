@@ -662,10 +662,13 @@ let inserted = sql.tx_write(|mut tx: sql.Tx| -> i64 {
         linq.sql.insert<User>()
             .set(User.c().id, 1i64)
             .set(User.c().email, "tx@example.com")
-            .exec()
+            .exec()?
     }
 })?;
 ```
+
+The `?` on `.exec()` propagates `sql.Error` out of the `tx_write` body (a body
+error rolls the transaction back); omitting it is an unhandled failure.
 
 In `sql.sqlite.Memory`, `sql.tx_write` renders `BEGIN IMMEDIATE`, the
 builder's `exec` records a `TxExec` on the `sql.Recorder` with the transaction

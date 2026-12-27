@@ -286,7 +286,7 @@ let inserted = sql.tx_write(|mut tx: sql.Tx| -> i64 {
         linq.sql.insert<User>()
             .set(User.c().id, 3i64)
             .set(User.c().email, "c@example.com")
-            .exec()
+            .exec()?
     }
 })?;
 ```
