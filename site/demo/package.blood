@@ -1,0 +1,10 @@
+/// Every sample and recorded result on the site comes from this package.
+Package {
+    name: "demo"
+    version: "0.1.0"
+    src: "src"
+    deps: [
+        Dep { name: "linq", source: .Path { path: "../.." }, caps: [.Clock] }
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+    ]
+}

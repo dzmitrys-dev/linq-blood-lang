@@ -1,0 +1,231 @@
+---
+import '../styles/fonts.css';
+import '../styles/tokens.css';
+import '../styles/landing.css';
+import ThemeProvider from '../components/ThemeProvider.astro';
+import { highlight } from '../data/highlight';
+import { cities, lines, mapping, people, states, traceResult, traces } from '../data/home';
+import { inline } from '../data/inline';
+import { demoCode, origin } from '../data/sources';
+import { defects, planned, works } from '../data/status';
+import recorded from '../recorded/queries.json';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const repo = 'https://github.com/dzmitrys-dev/linq-blood-lang';
+const title = 'linq: LINQ-style queries and typed SQL for Blood';
+const description = 'LINQ-style queries for Blood lists and lazy streams, plus a typed SQL builder for SQLite and PostgreSQL. Pre-alpha, with known defects listed.';
+
+const first = states[15]!;
+const place = (id: number) => (first.rows.includes(id) ? first.rows.indexOf(id) : first.rows.length + people.filter((p) => !first.rows.includes(p.id)).findIndex((p) => p.id === id));
+const marked = (sql: string) => sql.split(/(\?|\$\d+)/).map((part, i) => ({ part, value: i % 2 === 1 }));
+
+const forms = [
+  { id: 'eager', name: 'linq', fn: 'eager_names', out: 'eager_names', when: 'The list is in memory and small. Every step runs at once and gives a new list.' },
+  { id: 'lazy', name: 'linq.iter', fn: 'lazy_names', out: 'lazy_names', when: 'The source is large or you need only a part. Items go through one by one, and streaming steps allocate nothing.' },
+  { id: 'query', name: 'linq.query', fn: 'query_names', out: 'query_names', when: 'You miss C# query syntax. This form adds let_, into and grouping steps to the chain.' },
+  { id: 'sql', name: 'linq.sql', fn: 'sql_people', out: 'sql_people', when: 'The data is in SQLite or PostgreSQL. Columns are typed, and the signature says that the function uses a database.' },
+];
+const samples = recorded.samples as Record<string, string>;
+if (new Set(forms.map((f) => samples[f.out])).size !== 1) throw new Error('the four forms gave different answers');
+
+const install = `blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.1.0 --name linq --caps Clock`;
+const grant = `Grant { via: ["linq", "sql"], caps: [.Clock] }`;
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareSourceCode',
+  name: 'linq',
+  description,
+  url: `${origin}/`,
+  codeRepository: repo,
+  license: 'https://opensource.org/license/mit',
+  programmingLanguage: 'Blood',
+};
+---
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={`${origin}/`} />
+    <link rel="icon" href={`${base}/favicon.svg`} type="image/svg+xml" />
+    <link rel="icon" href={`${base}/favicon.ico`} sizes="32x32" />
+    <link rel="apple-touch-icon" href={`${base}/apple-touch-icon.png`} />
+    <link rel="sitemap" href={`${base}/sitemap-index.xml`} />
+    <link rel="describedby" type="text/plain" href={`${base}/llms.txt`} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={`${origin}/`} />
+    <meta property="og:image" content={`${origin}/og.png`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <ThemeProvider />
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <a class="brand" href={`${base}/`} aria-label="linq home">
+        <svg viewBox="0 0 80 80" aria-hidden="true"><path d="M18 0H62L80 18V71.5L58 49.5V28L52 22H28L22 28V62.5L39.5 80H18L0 62V18Z" /><path class="red" d="M52.2 52.2L80 80H48L36.2 68.2Z" /></svg>
+        <span>linq</span>
+      </a>
+      <nav aria-label="Main">
+        <a href={`${base}/docs/`}>Docs</a>
+        <a class="wide" href={`${base}/docs/csharp/`}>From C#</a>
+        <a class="wide" href="#status">What works</a>
+        <a href={repo}>GitHub</a>
+        <button type="button" id="theme" hidden>Dark</button>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <div class="head">
+          <h1>LINQ for Blood, from lists to SQL</h1>
+          <div class="lead">
+            <p>
+              Write <code>where</code>, <code>order_by</code> and <code>select</code> over a list, a lazy stream or a
+              database table. In SQL, every value is sent separately from the text. For{' '}
+              <a href="https://github.com/anomalyco/blood">Blood</a> 0.0.24, <span class="keep">pre-alpha</span>.
+            </p>
+            <a class="action" href={`${base}/docs/quickstart/`}>Get started</a>
+          </div>
+        </div>
+
+        <div class="bench">
+          <div class="write">
+            <pre class="chain" aria-label="A query in Blood"><code>linq.sql.from&lt;Person&gt;()
+{lines.map((l) => <button type="button" aria-pressed="true" disabled data-bit={l.bit}>{l.code}{l.value && <b class="v">{l.value}</b>}{l.end}</button>)}</code></pre>
+            <fieldset class="city">
+              <legend>city is</legend>
+              {cities.map((c, i) => <label><input type="radio" name="city" value={i} checked={i === 0} disabled /><span>{c}</span></label>)}
+            </fieldset>
+            <p class="tip">Click a line to take it out. Try the last city: it is an attack.</p>
+          </div>
+
+          <div class="read slab">
+            <fieldset class="dialect">
+              <legend class="sr">SQL dialect</legend>
+              {['SQLite', 'PostgreSQL'].map((d, i) => <label><input type="radio" name="dialect" value={i} checked={i === 0} disabled />{d}</label>)}
+            </fieldset>
+            <pre class="sql" tabindex="0" aria-label="The SQL text"><code>{marked(first.sql[0]!).map((m) => (m.value ? <b class="v">{m.part}</b> : m.part))}</code></pre>
+            <p class="apart"><span>Values, sent apart</span> <span class="tray">{first.params.map((p) => <b class="v">{p}</b>)}</span></p>
+          </div>
+
+          <div class="rows">
+            <p class="count" aria-live="polite">{first.rows.length} of {people.length} people match</p>
+            <ol style={`--n:${people.length}`}>
+              {people.map((p) => (
+                <li data-id={p.id} class:list={{ out: !first.rows.includes(p.id) }} style={`--at:${place(p.id)}`}>
+                  <span>{p.name}</span><span>{p.city}</span><span>{p.age}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <section class="forms" aria-labelledby="forms-title">
+        <h2 id="forms-title">The same steps, from lists to SQL</h2>
+        <div class="switch">
+          <fieldset>
+            <legend class="sr">Choose a form</legend>
+            {forms.map((f, i) => <label><input type="radio" name="form" id={`form-${f.id}`} checked={i === 0} /><span>{f.name}</span></label>)}
+          </fieldset>
+          {forms.map((f) => (
+            <div class:list={['form', f.id]}>
+              <div class="code slab" role="region" aria-label={`${f.name} example`} tabindex="0" set:html={highlight(demoCode(f.fn), 'blood')} />
+              <p>{f.when}</p>
+            </div>
+          ))}
+          <p class="same">All four give <code>{samples.eager_names}</code>.</p>
+        </div>
+      </section>
+
+      <section class="trace slab" aria-labelledby="trace-title">
+        <h2 id="trace-title">Two answers wanted, {traces[1]!.calls.length} calls made instead of {traces[0]!.calls.length}</h2>
+        <p class="sub">Both chains look for numbers from 1 to 12 that divide by 3, square them and take two. Each filled box is one call of your code.</p>
+        <div class="tracks">
+          {traces.map((t) => (
+            <figure class={t.id}>
+              <figcaption><code>{t.id === 'eager' ? 'linq' : 'linq.iter'}</code> {t.id === 'eager' ? 'finishes each step before the next one' : 'takes one number through all steps, then stops'}</figcaption>
+              {['where', 'select'].map((step) => (
+                <div class="track">
+                  <span>{step}</span>
+                  <ol aria-label={`${t.id} ${step} calls: ${t.calls.filter((c) => c.step === step).map((c) => c.n).join(', ')}`}>
+                    {Array.from({ length: 12 }, (_, i) => {
+                      const call = t.calls.find((c) => c.step === step && c.n === i + 1);
+                      return <li aria-hidden="true" class:list={{ call }} style={call && `--at:${call.at}`}>{i + 1}</li>;
+                    })}
+                  </ol>
+                </div>
+              ))}
+            </figure>
+          ))}
+        </div>
+        <p class="end">Both return <code>{traceResult}</code>. <button type="button" id="replay" hidden>Replay in order</button></p>
+      </section>
+
+      <section class="names" aria-labelledby="names-title">
+        <div class="intro">
+          <h2 id="names-title">You know these from C#</h2>
+          <p id="find-box" hidden><label for="find">Find a method</label><input id="find" type="search" autocomplete="off" spellcheck="false" placeholder="GroupBy" /></p>
+        </div>
+        <ul>
+          {mapping.map((m) => <li><span>{m.from.map((n, i) => <>{i > 0 && ', '}{n}</>)}</span><code>{m.to.map((n, i) => <>{i > 0 && ' '}<span>{n.split('_').map((part, k) => <>{k > 0 && <>_<wbr /></>}{part}</>)}{i < m.to.length - 1 && ','}</span></>)}</code></li>)}
+        </ul>
+        <p class="none" role="status"></p>
+        <p>Some names differ in more than case. <a href={`${base}/docs/csharp/`}>Read what is different from C#</a></p>
+      </section>
+
+      <section class="status" id="status" aria-labelledby="status-title">
+        <h2 id="status-title">Pre-alpha: four SQL defects are known, and version 0.2.0 will fix them first</h2>
+        <div class="defects">
+          {defects.map((d) => (
+            <div>
+              <h3><code>{d.code}</code></h3>
+              <p set:html={inline(d.what)} />
+              <p class="instead" set:html={inline(d.instead)} />
+            </div>
+          ))}
+        </div>
+        <div class="lists">
+          <div>
+            <h3>Works today</h3>
+            <ul>{works.map((w) => <li set:html={inline(w)} />)}</ul>
+          </div>
+          <div class="later">
+            <h3>Planned</h3>
+            <ul>{planned.map((p) => <li><b>{p.name}.</b> <Fragment set:html={inline(p.what)} /></li>)}</ul>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="slab">
+      <div class="start">
+        <h2>Add it to a package</h2>
+        <p>Put this line in the <code>grants</code> list of your <code>package.blood</code>. A new package has no list yet: <a href={`${base}/docs/quickstart/`}>see the quickstart</a>. It lets the SQL package read the clock.</p>
+        <pre tabindex="0"><code>{grant}</code></pre>
+        <p>Then run:</p>
+        <pre tabindex="0"><code id="install">{install}</code></pre>
+        <button type="button" id="copy" hidden>Copy command</button>
+      </div>
+      <nav aria-label="Footer">
+        <a href={`${base}/docs/`}>Documentation</a>
+        <a href={`${repo}/blob/main/CHANGELOG.md`}>Changelog</a>
+        <a href={`${base}/llms.txt`}>llms.txt for agents</a>
+        <a href={`${repo}/blob/main/LICENSE`}>MIT license</a>
+        <a href="https://github.com/dzmitrys-dev/kardio">Kardio, a web framework for Blood</a>
+      </nav>
+      <svg class="floor" viewBox="0 0 80 80" aria-hidden="true"><path d="M18 0H62L80 18V71.5L58 49.5V28L52 22H28L22 28V62.5L39.5 80H18L0 62V18Z" /><path class="red" d="M52.2 52.2L80 80H48L36.2 68.2Z" /></svg>
+    </footer>
+
+    <script type="application/json" id="states" is:inline set:html={JSON.stringify(states).replace(/</g, '\\u003c')} />
+    <script src="../scripts/landing.ts"></script>
+  </body>
+</html>

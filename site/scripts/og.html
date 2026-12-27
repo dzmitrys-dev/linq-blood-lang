@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- Source of public/og.png. Render at 1200x630, for example:
+     google-chrome --headless=new --window-size=1200,630 --allow-file-access-from-files --screenshot=public/og.png scripts/og.html -->
+<meta charset="utf-8" />
+<style>
+  @font-face { font-family: Plex; src: url(../node_modules/@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-wght-normal.woff2); font-weight: 100 700; }
+  @font-face { font-family: Mono; src: url(../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-600-normal.woff2); font-weight: 600; }
+  * { margin: 0; }
+  body { width: 1200px; height: 630px; overflow: hidden; background: #fff; font-family: Plex; color: #0a0a0a; }
+  h1 { padding: 56px 64px 0; font-size: 76px; line-height: 1; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; }
+  pre { font: 600 24px/1.7 Mono; }
+  .v { color: #cf1733; }
+  .from { position: absolute; left: 64px; top: 196px; }
+  .to { position: absolute; left: 0; right: 0; top: 408px; bottom: 0; background: #0a0a0a; color: #fff; clip-path: polygon(0 0, calc(100% - 96px) 0, 100% 96px, 100% 100%, 0 100%); }
+  .to pre { position: absolute; left: 64px; top: 34px; }
+  .to .v { color: #ff5a6e; }
+  p { position: absolute; left: 64px; bottom: 30px; font-size: 26px; color: #d0d0d0; }
+  svg { position: absolute; right: 64px; top: 56px; width: 190px; }
+</style>
+<h1>LINQ for Blood, from lists to SQL</h1>
+<pre class="from">linq.sql.from&lt;Person&gt;()
+    .where(linq.sql.ge(Person.c().age, <span class="v">18</span>))
+    .order_by(linq.sql.asc(Person.c().name))</pre>
+<svg style="top:206px" viewBox="0 0 80 80"><path d="M18 0H62L80 18V71.5L58 49.5V28L52 22H28L22 28V62.5L39.5 80H18L0 62V18Z" /><path fill="#dc1f3a" d="M52.2 52.2L80 80H48L36.2 68.2Z" /></svg>
+<div class="to"><pre>SELECT "id", "name" FROM "people"
+WHERE "age" &gt;= <span class="v">?</span> ORDER BY "name" ASC NULLS LAST</pre><p>linq, a query library for Blood</p></div>

@@ -1,0 +1,41 @@
+---
+title: "Lazy pipelines with linq.iter"
+description: "Process large or endless sources one item at a time with linq.iter. Streaming steps allocate nothing and stop early."
+sidebar:
+  label: "Lazy pipelines"
+---
+import Show from '../../../components/Show.astro';
+
+Streaming steps of `linq.iter`, such as `where` and `select`, do nothing until you ask for the result. Then
+each item goes through all steps before the next one starts, and the work stops as soon as the answer is
+complete.
+
+<Show code="lazy_names" />
+
+`linq.iter.from` accepts any `std.Iter`, so your own iterator works too. `from_vec`, `from_map`,
+`from_str` and others start from a collection.
+
+## What allocates
+
+| Steps | Memory |
+|---|---|
+| `where`, `select`, `filter_map`, `take`, `skip`, `take_while`, `skip_while`, `zip`, `chain`, `index` | None. Tests in the repository enforce this. |
+| `order_by`, `group_by`, `distinct`, `reverse`, `chunk` | They keep items in memory. `order_by` and `group_by` read the whole source when you call them. |
+
+## Use a value from outside
+
+A stored callback in Blood 0.0.24 cannot capture a variable. When a step needs one, give it a small
+struct:
+
+<Show code="AtLeast impl:AtLeast from_limit" />
+
+`from_limit(7)` gives:
+
+<Show out="from_limit" />
+
+`select_with` and `filter_map_with` work in the same way. Final calls such as `count_where` accept a
+normal closure.
+
+## One pass
+
+A pipeline can be used once. Build it again if you need a second pass.

@@ -1,0 +1,59 @@
+---
+title: "Query lists, maps and sets"
+description: "Filter, sort, group, join and reduce collections in memory with linq. Every step runs at once."
+sidebar:
+  label: "Collections"
+---
+import Show from '../../../components/Show.astro';
+
+`linq.from_vec` takes a `Vec` and gives a sequence. Each step runs at once and gives a new sequence
+to the next step. A final call, such as `to_vec`, `count` or `first`, gives the result.
+
+The samples use `demo.people()`, a list of six people from the
+[sample package](https://github.com/dzmitrys-dev/linq-blood-lang/blob/main/site/demo/src/people.blood):
+
+<Show code="Person" />
+
+## Filter, sort, choose
+
+<Show code="eager_names" />
+<Show out="eager_names" />
+
+Sorting is stable: equal items keep their order. To sort by a second key, call `then_by` after
+`order_by`.
+
+## Group
+
+<Show code="by_city" />
+
+This gives a `Map`. Cities are in the order in which they first appear. Read it with `entries()`:
+
+<Show code="city_lines" />
+
+## One number
+
+<Show code="average_age" />
+<Show out="average_age" />
+
+`average` of an empty list fails with `std.NotFound`, so the signature says so. `sum` of an empty list
+is zero and fails with `std.Overflow` if the total does not fit.
+
+## One item
+
+<Show code="first_visitor" />
+<Show out="first_visitor" />
+
+`find` stops at the first match. If exactly one item must match, use `single()?`: it fails when there
+are none or more than one.
+
+## Other sources
+
+Start from a slice, map, set, option, string or range with `from_slice`, `from_map`, `from_set`,
+`from_option`, `from_str` and `from_range`.
+
+:::note
+A plain `for` loop is faster on very small steps, because each step here makes a new list. If that
+matters, use a [lazy pipeline](/linq-blood-lang/docs/lazy/) and read the [benchmarks](/linq-blood-lang/docs/reference/benchmarks/).
+:::
+
+All operators are listed in the [reference](/linq-blood-lang/docs/reference/operators/).

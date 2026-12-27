@@ -1,0 +1,148 @@
+/// Code samples of the documentation. Every function here has a test in `sample_tests.blood`.
+namespace demo
+
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "visits")
+pub struct Visit {
+    pub id: i64,
+    pub person_id: i64,
+    pub place: str
+}
+
+pub fn by_city() -> Map<str, Vec<demo.Person>> {
+    linq.from_vec(demo.people())
+        .group_by({ p => p.city.clone() })
+}
+
+pub fn average_age() -> f64 fails { std.NotFound } {
+    linq.from_vec(demo.people())
+        .select({ move p => p.age })
+        .average()?
+}
+
+pub fn first_visitor() -> Option<str> {
+    linq.from_vec(demo.people())
+        .find({ p => p.city == "Rome" && p.age >= 18 })
+        .map({ move p => p.name })
+}
+
+@derive(Copy, Show)
+pub struct AtLeast {
+    pub limit: u64
+}
+
+impl linq.Pred<u64> for AtLeast {
+    fn check(p: AtLeast, x: u64) -> bool {
+        x >= p.limit
+    }
+}
+
+pub fn from_limit(limit: u64) -> Vec<u64> {
+    linq.iter.from(0u64..100u64)
+        .where_with(AtLeast { limit })
+        .take(3)
+        .to_vec()
+}
+
+pub fn city_sizes() -> Vec<(str, u64)> {
+    linq.query.from_vec(demo.people())
+        .group_by_into({ p => p.city.clone() }, { move g =>
+            g.select({ move e => (e.0, e.1.len()) })
+        })
+        .to_vec()
+}
+
+pub fn adults_query() -> linq.sql.SelectQ<demo.Person> {
+    linq.sql.from<demo.Person>()
+        .select(demo.Person.c().id)
+        .select(demo.Person.c().name)
+        .where(linq.sql.ge(demo.Person.c().age, 18i64))
+        .order_by(linq.sql.asc(demo.Person.c().name))
+}
+
+/// Leave a filter out when the caller did not give a value.
+pub fn search_query(city: Option<str>) -> linq.sql.SelectQ<demo.Person> {
+    linq.sql.from<demo.Person>()
+        .where(linq.sql.opt(city, { c => linq.sql.eq(demo.Person.c().city, c) }))
+}
+
+pub fn visitors_query() -> linq.sql.SelectQ<demo.Person> {
+    linq.sql.from_as<demo.Person>("p")
+        .select_as(linq.sql.col_as(demo.Person.c().name, "p"), "name")
+        .select_as(linq.sql.col_as(demo.Visit.c().place, "v"), "place")
+        .join(demo.Visit.table(), "v", linq.sql.eq(
+            linq.sql.col_as(demo.Visit.c().person_id, "v"),
+            linq.sql.col_as(demo.Person.c().id, "p")
+        ))
+}
+
+pub fn add_two() -> Vec<demo.Person> needs { sql.Db } fails { sql.Error } {
+    let rows: Vec<demo.Person> = linq.sql.insert<demo.Person>()
+        .set_many(demo.Person.c().id, [7i64, 8i64])
+        .set_many(demo.Person.c().name, ["Nils", "Ada"])
+        .set_many(demo.Person.c().city, ["Oslo", "Rome"])
+        .set_many(demo.Person.c().age, [40i64, 36i64])
+        .returning_all()?
+    rows
+}
+
+pub fn save(p: demo.Person) -> demo.Person needs { sql.Db } fails { sql.Error } {
+    let saved: demo.Person = linq.sql.insert<demo.Person>()
+        .set(demo.Person.c().id, p.id)
+        .set(demo.Person.c().name, p.name.clone())
+        .set(demo.Person.c().city, p.city.clone())
+        .set(demo.Person.c().age, p.age)
+        .on_conflict(demo.Person.c().id)
+        .do_update(demo.Person.c().city, p.city.clone())
+        .returning_one()?
+    saved
+}
+
+pub fn move_to(id: i64, city: str) -> i64 needs { sql.Db } fails { sql.Error } {
+    linq.sql.update<demo.Person>()
+        .set(demo.Person.c().city, city.clone())
+        .where_eq(demo.Person.c().id, id)
+        .exec()?
+}
+
+pub fn remove(id: i64) -> i64 needs { sql.Db } fails { sql.Error } {
+    linq.sql.delete<demo.Person>()
+        .where_eq(demo.Person.c().id, id)
+        .exec()?
+}
+
+/// Every row changes, so the code must say that it is meant.
+pub fn close_everywhere() -> i64 needs { sql.Db } fails { sql.Error } {
+    linq.sql.update<demo.Visit>()
+        .set(demo.Visit.c().place, "closed")
+        .allow_unbounded()
+        .exec()?
+}
+
+pub fn decades() -> Vec<(str, i64)> {
+    linq.query.from_vec(demo.people())
+        .let_({ p => p.age / 10 })
+        .where({ e => e.1 >= 3 })
+        .select({ move e => (e.0.name, e.1) })
+        .to_vec()
+}
+
+@derive(sql.Row, Eq, Show)
+pub struct Visitor {
+    pub name: str,
+    pub place: str
+}
+
+pub fn visitors() -> Vec<demo.Visitor> needs { sql.Db } fails { sql.Error } {
+    let rows: Vec<demo.Visitor> = demo.visitors_query().query_as()?
+    rows
+}
+
+pub fn city_lines() -> Vec<str> {
+    let groups = demo.by_city()
+    let lines: Vec<str> = []
+    for (city, people) in groups.entries() {
+        lines.push("$city: ${people.len()}")
+    }
+    lines
+}

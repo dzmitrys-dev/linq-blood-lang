@@ -1,0 +1,49 @@
+---
+title: "Coming from C# System.Linq"
+description: "What stays the same and what is different when you know LINQ from C#: names, laziness, null, ownership and SQL."
+sidebar:
+  label: "From C#"
+---
+
+Most names are the C# names in lower case with underscores: `GroupBy` is `group_by`, `TakeWhile` is
+`take_while`. The [operator reference](/linq-blood-lang/docs/reference/operators/#c-systemlinq-mapping) has the full table.
+
+These points are different.
+
+## `linq` is not lazy
+
+In C#, `Where` waits until you read the result. In Blood, `linq.from_vec(...)` runs each step at once.
+For the C# behavior use [`linq.iter`](/linq-blood-lang/docs/lazy/). It works for one pass only.
+
+## No null
+
+`FirstOrDefault` can give `null` in C#. Here you choose:
+
+| You want | Call |
+|---|---|
+| An error if there is none | `first()?`, it fails with `std.NotFound` |
+| Maybe a value | `first_opt()`, it returns `Option` |
+| Your own default value | `first_opt() ?? value` |
+| The default of the type, such as 0 | `first_or_default()` |
+
+## `ToList` is `to_vec`
+
+`ToDictionary` is `to_map`, `ToHashSet` is `to_set`, `ForEach` is `each`, and `Concat` in a lazy chain
+is `chain`.
+
+## `GroupBy` gives a map
+
+`group_by` returns `Map<K, Vec<T>>`. Keys keep the order in which they first appeared.
+
+## Callbacks take or borrow
+
+`where` and `order_by` only look at an item: `{ p => p.age >= 18 }`. `select` takes the item, so you
+write `move` and can use its fields without a copy: `{ move p => p.name }`.
+
+## SQL is written with columns, not lambdas
+
+Entity Framework reads your lambda and makes SQL from it. Blood has no expression trees, so linq does
+not try. You name typed columns, and the compiler checks the type of each value. It does not yet check that a
+column belongs to the table of the query. See [SELECT queries](/linq-blood-lang/docs/sql/).
+
+There is no change tracking, no lazy loading and no `Include`.

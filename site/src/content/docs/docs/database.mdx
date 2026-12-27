@@ -1,0 +1,58 @@
+---
+title: "Connect SQLite or PostgreSQL"
+description: "Add a database adapter for linq.sql, run a query against SQLite in memory, and use transactions."
+sidebar:
+  label: "Connect a database"
+---
+
+`linq.sql` can build SQL text with no database at all. To run it, your program provides one of Blood's
+own adapters.
+
+## SQLite
+
+Add this to `package.blood`:
+
+```blood
+Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }
+```
+
+`Dep` goes into `deps` and `Grant` into `grants`. Then run `blood pkg lock`, or the next check fails with
+`the dep has no locked entry`.
+
+Provide the database around your code. This one lives in
+memory. The code is from the
+[sample package](https://github.com/dzmitrys-dev/linq-blood-lang/tree/main/site/demo/src):
+
+```blood
+provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    demo.create()?
+    let adults = demo.sql_people()?
+}
+```
+
+A function that runs a query says so in its signature: `needs { sql.Db }`. For another database
+you change `provide`, not the function. The exceptions are in the [known defects](/linq-blood-lang/docs/status/).
+
+## PostgreSQL
+
+Add these lines in the same way, and run `blood pkg lock` again:
+
+```blood
+Dep { name: "sql.pg", source: .Blood, caps: [.Clock, .Fs, .Net, .Random] }
+Grant { via: ["sql.pg", "pg"], caps: [.Clock, .Fs, .Net, .Random] }
+Grant { via: ["sql.pg", "tls"], caps: [.Fs] }
+Grant { via: ["sql.pg", "pg", "tls.io"], caps: [.Fs, .Net] }
+```
+
+:::caution
+Blood's TLS and cryptography are unaudited. Keep the connection inside a private network or on the same
+machine. The tests of linq 0.1.0 compare PostgreSQL text; they do not run a PostgreSQL server.
+:::
+
+With PgBouncer, set `PoolConfig { stmt_cache: .Off }`.
+
+## Transactions
+
+linq never opens a transaction for you. Use `sql.tx_write` from Blood's `sql` package and provide
+`sql.InTx(tx.id())` inside it. The [SQL reference](/linq-blood-lang/docs/reference/sql-builder/) shows a full example.

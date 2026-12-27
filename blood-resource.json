@@ -10,13 +10,13 @@
     "type": "git",
     "url": "https://github.com/dzmitrys-dev/linq-blood-lang"
   },
-  "documentation": "https://github.com/dzmitrys-dev/linq-blood-lang/blob/main/README.md",
+  "documentation": "https://dzmitrys-dev.github.io/linq-blood-lang/docs/",
   "license": "MIT",
   "blood": {
     "testedVersions": ["0.0.24"],
     "notes": "Targets Blood 0.0.24 pre-alpha with no backward-compatibility guarantee before 1.0."
   },
-  "platforms": ["linux", "macos", "windows"],
+  "platforms": ["linux"],
   "maturity": "experimental",
   "topics": ["linq", "query", "sql", "collections"],
   "maintainers": [

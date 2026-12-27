@@ -1,0 +1,5 @@
+---
+import { planned } from '../data/status';
+import { inline } from '../data/inline';
+---
+<ul>{planned.map((p) => <li><strong>{p.name}.</strong> <Fragment set:html={inline(p.what)} /></li>)}</ul>

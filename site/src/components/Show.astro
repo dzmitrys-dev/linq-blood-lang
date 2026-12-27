@@ -1,0 +1,6 @@
+---
+import { Code } from '@astrojs/starlight/components';
+import { sample } from '../data/sources';
+const { lang, code } = sample(Astro.props as Record<string, string>);
+---
+<Code code={code} lang={lang} />

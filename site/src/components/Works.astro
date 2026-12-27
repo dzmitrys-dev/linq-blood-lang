@@ -1,0 +1,5 @@
+---
+import { works } from '../data/status';
+import { inline } from '../data/inline';
+---
+<ul>{works.map((line) => <li set:html={inline(line)} />)}</ul>

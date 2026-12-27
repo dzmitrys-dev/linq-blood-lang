@@ -1,0 +1,26 @@
+{
+  "name": "linq-site",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "reference": "node scripts/reference.mjs",
+    "predev": "npm run reference",
+    "dev": "astro dev",
+    "prebuild": "npm run reference",
+    "build": "astro build && node scripts/check-dist.mjs",
+    "preview": "astro preview",
+    "record": "node scripts/record.mjs",
+    "record:check": "node scripts/record.mjs --check"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.4",
+    "@fontsource-variable/ibm-plex-sans": "6.0.0",
+    "@fontsource/ibm-plex-mono": "6.0.0",
+    "astro": "7.5.3",
+    "sharp": "0.35.6",
+    "shiki": "4.8.2"
+  }
+}

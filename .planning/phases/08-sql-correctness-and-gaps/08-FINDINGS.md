@@ -54,7 +54,7 @@ Table of 300,000 rows, `ORDER BY id DESC ... LIMIT 10`, `EXPLAIN ANALYZE`, one r
 - **F-05 (SQL-20): no `excluded` in upsert.** `do_update` (`src/sql_insert.blood:191`) takes a constant, so a multi-row upsert writes the same value to every conflicting row.
 - **F-06 (SQL-21): `Option<T>` cannot be compared with `T`.** A join on a nullable foreign key (`orders.user_id: Option<i64>` with `users.id: i64`) does not compile and no helper converts the type.
 - **F-07 (SQL-22): no row locking.** `for_update` with `skip_locked` and `nowait` was deferred as SQLX-01. Job queues and safe read-modify-write need it.
-- **F-08 (SQL-23): a column of another table compiles.** `from<User>().select(Order.c().total)` passes `check` and fails only in the database, while INSERT and UPDATE reject it when built.
+- **F-08 (SQL-23): a column of another table compiles.** `from<User>().select(Order.c().total)` passes `check` and fails only in the database, while INSERT and UPDATE reject it when built. Found later on 2026-12-27: the column is rendered without its table, so `from<Person>().select(Visit.c().id)` succeeds and reads `people.id`. For a missing name SQLite answers `NotFound`, the same as for no rows.
 - **F-09 (QUAL-07): no CI and no live PostgreSQL tests.** F-02 and F-03 were invisible because PostgreSQL is covered only by golden SQL and `sql.Recorder`.
 
 ## Known upstream limit, not for this phase

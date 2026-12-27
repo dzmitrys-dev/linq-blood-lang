@@ -1,0 +1,5 @@
+---
+import { defects } from '../data/status';
+import { inline } from '../data/inline';
+---
+<ul>{defects.map((d) => <li><code>{d.code}</code>: <Fragment set:html={inline(d.what)} /> <Fragment set:html={inline(d.instead)} /></li>)}</ul>

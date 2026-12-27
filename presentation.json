@@ -1,0 +1,61 @@
+{
+  "userVisible": [
+    "src/",
+    "package.blood"
+  ],
+  "status": "site/src/data/status.ts",
+  "readmeMustName": [
+    "defects"
+  ],
+  "compiled": [
+    "site/demo/src",
+    "examples/src"
+  ],
+  "samples": [
+    "README.md",
+    "skills/linq/SKILL.md"
+  ],
+  "install": [
+    "README.md",
+    "site/src/pages/index.astro",
+    "site/src/content/docs/docs/quickstart.mdx"
+  ],
+  "texts": [
+    "README.md",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "AGENTS.md",
+    "skills",
+    "site/README.md",
+    "site/src/content/docs/docs"
+  ],
+  "banned": [
+    "seamless(?:ly)?",
+    "powerful",
+    "blazing(?:ly)?",
+    "robust",
+    "effortless(?:ly)?",
+    "cutting-edge",
+    "supercharge",
+    "elevate",
+    "delve",
+    "leverag(?:e|es|ing)",
+    "game-changer",
+    "feature-complete",
+    "production-ready",
+    "world-class",
+    "unlock(?:s|ing)?"
+  ],
+  "generated": [
+    "site/src/content/docs/docs/reference"
+  ],
+  "verify": [
+    "blood check",
+    "blood lint",
+    "blood test",
+    "python3 scripts/doc_audit.py",
+    "npm run record:check --prefix site",
+    "npm run build --prefix site",
+    "node scripts/check-presentation.mjs origin/main"
+  ]
+}

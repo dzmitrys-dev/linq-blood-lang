@@ -1,0 +1,24 @@
+{
+  "name": "blood",
+  "scopeName": "source.blood",
+  "patterns": [
+    { "name": "comment.line.blood", "match": "//.*$" },
+    { "name": "string.quoted.blood", "match": "\"(?:[^\"\\\\]|\\\\.)*\"" },
+    { "name": "markup.deleted.fails.blood", "match": "\\bfails\\b\\s*\\{[^}]*\\}?" },
+    { "name": "markup.inserted.needs.blood", "match": "\\bneeds\\b\\s*\\{[^}]*\\}?" },
+    { "name": "meta.attribute.blood", "match": "@[A-Za-z_.]+" },
+    {
+      "match": "\\b(fn|struct|service|layer|bundle|type|test|namespace)\\s+(\"[^\"]*\"|[A-Za-z_][\\w.]*)",
+      "captures": {
+        "1": { "name": "keyword.declaration.blood" },
+        "2": { "name": "entity.name.blood" }
+      }
+    },
+    { "name": "markup.deleted.fail.blood", "match": "\\bfail\\b" },
+    {
+      "name": "keyword.control.blood",
+      "match": "(?<!\\.)\\b(pub|priv|let|mut|if|else|for|in|match|try|catch|return|provide|where|assert|defer|with|true|false)\\b"
+    },
+    { "name": "constant.numeric.blood", "match": "\\b\\d[\\w]*\\b" }
+  ]
+}

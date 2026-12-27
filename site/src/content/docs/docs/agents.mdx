@@ -1,0 +1,26 @@
+---
+title: "Use linq with coding agents"
+description: "Skill, llms.txt and Markdown pages that help coding agents write correct linq queries for Blood."
+sidebar:
+  label: "Coding agents"
+---
+
+Blood is young, so a model may guess names from C# or Rust. These files have the real names:
+
+- [`skills/linq/SKILL.md`](https://github.com/dzmitrys-dev/linq-blood-lang/blob/main/skills/linq/SKILL.md)
+  is a short skill with the rules, the traps and tested samples. Copy the folder to `.claude/skills/`
+  or to the skill folder of your agent.
+- [`llms.txt`](https://dzmitrys-dev.github.io/linq-blood-lang/llms.txt) lists every page.
+- [`llms-full.txt`](https://dzmitrys-dev.github.io/linq-blood-lang/llms-full.txt) has all guides in one
+  file.
+- Each page has a Markdown copy: replace the last `/` of its address with `.md`.
+
+After a change, let the agent run:
+
+```sh
+blood check
+blood test
+blood lint
+```
+
+`blood show linq.sql.from --docs` prints the documentation of one function.

@@ -1,0 +1,36 @@
+namespace demo
+
+pub fn eager_names() -> Vec<str> {
+    linq.from_vec(demo.people())
+        .where({ p => p.age >= 18 })
+        .where({ p => p.city == "Oslo" })
+        .order_by({ p => p.age })
+        .select({ move p => p.name })
+        .to_vec()
+}
+
+pub fn lazy_names() -> Vec<str> {
+    linq.iter.from_vec(demo.people())
+        .where({ p => p.age >= 18 })
+        .where({ p => p.city == "Oslo" })
+        .order_by({ p => p.age })
+        .select({ move p => p.name })
+        .to_vec()
+}
+
+pub fn query_names() -> Vec<str> {
+    linq.query.from_vec(demo.people())
+        .where({ p => p.age >= 18 })
+        .where({ p => p.city == "Oslo" })
+        .order_by({ p => p.age })
+        .select({ move p => p.name })
+        .to_vec()
+}
+
+pub fn sql_people() -> Vec<demo.Person> needs { sql.Db } fails { sql.Error } {
+    linq.sql.from<demo.Person>()
+        .where(linq.sql.ge(demo.Person.c().age, 18i64))
+        .where(linq.sql.eq(demo.Person.c().city, "Oslo"))
+        .order_by(linq.sql.asc(demo.Person.c().age))
+        .query_as()?
+}

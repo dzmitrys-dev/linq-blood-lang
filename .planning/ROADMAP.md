@@ -25,7 +25,7 @@
 ### 🚧 v0.2.0 Correct, documented, announced (Planned)
 
 - [ ] **Phase 8: SQL Correctness and Gaps** - Fix wrong counts, slow ordering and failing aggregates on PostgreSQL, and add the SQL that real apps need
-- [ ] **Phase 9: Site, Logo and Docs Discipline** - Give the package a site and a logo, and make docs change in the same commit as code
+- [ ] **Phase 9: Site, Logo and Docs Discipline** - Give the package a site and a logo, and make docs change in the same push as code
 - [ ] **Phase 10: Release and Promotion** - Release v0.2.0, enter the Blood lists and publish an honest technical article
 
 ### 📋 v0.3.0 Rows, relations and paging (Planned)
@@ -61,7 +61,7 @@
 
 ### Phase 9: Site, Logo and Docs Discipline
 **Goal**: A newcomer understands from one page what `linq` does and what does not work yet, and no later change can leave the docs behind.
-**Depends on**: Phase 8
+**Depends on**: nothing; it was built before Phase 8, so the site lists the defects that Phase 8 fixes
 **Requirements**: SITE-01, SITE-02, SITE-03, BRAND-01, DOCS-01, DOCS-02
 **Model**: the Kardio repository (`site/`, `AGENTS.md` "Keep docs in step", `docs/assets/`): reuse its Astro Starlight setup, checks and UI rules instead of inventing new ones.
 **Success Criteria** (what must be TRUE):
@@ -74,7 +74,8 @@
   7. CI fails when recorded samples, the version or the operator list in the docs differ from the code.
   8. A short agent skill shows how to use `linq` and is tested the same way as other samples.
 **UI hint**: yes
-**Plans**: TBD
+**Plans**: done outside GSD on 2026-12-27, before Phase 8, at the owner's request
+**Left**: the owner approves the logo and the site; push; turn on GitHub Pages; set the repository description. Then criteria 1 and 2 can be closed.
 
 ### Phase 10: Release and Promotion
 **Goal**: v0.2.0 is easy to find for Blood developers, and every public claim about it is true.
@@ -153,7 +154,7 @@
 | 6. SQL Writes, Execution & Transactions | 6/6 | Complete | 2026-12-27 |
 | 7. Quality Gates, Docs & Publish Readiness | 6/6 | Complete | 2026-12-27 |
 | 8. SQL Correctness and Gaps | 0/0 | Not started | - |
-| 9. Site, Logo and Docs Discipline | 0/0 | Not started | - |
+| 9. Site, Logo and Docs Discipline | - | Built, waits for the owner | - |
 | 10. Release and Promotion | 0/0 | Not started | - |
 | 11. Rows and Relations | 0/0 | Not started | - |
 | 12. Paging and Safe Writes | 0/0 | Not started | - |

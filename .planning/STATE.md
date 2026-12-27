@@ -222,7 +222,8 @@ Recent decisions affecting current work:
 
 ### Pending Todos
 
-None yet.
+- Phase 9 is built: site, logo, skill, checks. The owner approves the logo and texts, then: push, turn on GitHub Pages, set the repository description.
+- When Phase 8 fixes a defect, the test `known defects of 0.1.0 are as documented` in `site/demo` fails. Update the site, README, skill and changelog then.
 
 ### Blockers/Concerns
 

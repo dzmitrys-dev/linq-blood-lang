@@ -1,0 +1,79 @@
+---
+title: "Typed SELECT queries"
+description: "Build SELECT queries for SQLite and PostgreSQL from typed columns in Blood. Every value is a bound parameter."
+sidebar:
+  label: "SELECT"
+---
+import Show from '../../../components/Show.astro';
+
+Describe the table once:
+
+<Show code="Person" />
+
+`Person.c()` then gives typed columns. If you compare `age` with a string, the code does not compile. The message is
+not clear yet: `this target takes 3 type arguments, but 2 were written`.
+
+## Build a query
+
+<Show code="adults_query" />
+
+This is the SQL it makes, recorded from the sample package:
+
+<Show sql="adults_query" />
+
+`build(.Sqlite)` gives the text and the values. No database is needed for that.
+
+## Run it
+
+| Call | Gives |
+|---|---|
+| `query_as()?` | All rows |
+| `query_one()?` | One row, or a failure |
+| `query_opt()?` | One row or nothing |
+| `scalar()?` | One value |
+
+Write the type you expect: `let rows: Vec<Person> = query.query_as()?`. Blood 0.0.24 needs it.
+
+## Optional filters
+
+`opt` leaves a filter out when there is no value:
+
+<Show code="search_query" />
+
+With `Some("Rome")`:
+
+<Show sql="search_query" />
+
+With `None`:
+
+<Show sql="search_query_all" />
+
+## Join
+
+<Show code="visitors_query" />
+<Show sql="visitors_query" />
+
+To read the rows, write a struct with the same column names:
+
+<Show code="Visitor visitors" />
+
+`left_join` works the same way.
+
+## Values stay values
+
+Every value becomes a parameter, so text from a user cannot change the query. Table and column names
+are checked and quoted. `linq.sql` has no way to paste text into SQL; `sql.frag` and
+`sql.unsafe_raw` from Blood's own package do. Never give them user input.
+
+Two rules are easy to miss:
+
+- `LIKE` patterns are not escaped. `%` from a user works as a wildcard.
+- An empty `in_list` matches nothing, and an empty `not_in_list` matches everything.
+
+:::caution[Known defects in 0.1.0]
+`count()` ignores `distinct`, `limit` and `offset`. `desc()` can be slow on PostgreSQL. `sum` and
+`avg` of integers fail there, and a column of another
+table is not caught. See [the list with workarounds](/linq-blood-lang/docs/status/).
+:::
+
+Grouping, subqueries, `WITH` and set operations are in the [SQL reference](/linq-blood-lang/docs/reference/sql-builder/).

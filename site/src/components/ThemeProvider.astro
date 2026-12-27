@@ -1,0 +1,12 @@
+{/* Light is linq's main theme: a first visit starts light, and the choice is remembered. Inlined to avoid a flash. */}
+<script is:inline>
+  (() => {
+    let theme = 'light';
+    try {
+      const stored = localStorage.getItem('starlight-theme');
+      if (stored === null) localStorage.setItem('starlight-theme', 'light');
+      else theme = stored || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    } catch {}
+    document.documentElement.dataset.theme = theme;
+  })();
+</script>

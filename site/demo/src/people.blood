@@ -1,0 +1,33 @@
+namespace demo
+
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "people")
+pub struct Person {
+    pub id: i64,
+    pub name: str,
+    pub city: str,
+    pub age: i64
+}
+
+pub fn people() -> Vec<Person> {
+    [
+        Person { id: 1, name: "Vera", city: "Oslo", age: 34 },
+        Person { id: 2, name: "Ivo", city: "Rome", age: 17 },
+        Person { id: 3, name: "Anna", city: "Oslo", age: 51 },
+        Person { id: 4, name: "Lars", city: "Oslo", age: 12 },
+        Person { id: 5, name: "Mira", city: "Rome", age: 29 },
+        Person { id: 6, name: "Emil", city: "Oslo", age: 19 }
+    ]
+}
+
+pub fn create() needs { sql.Db } fails { sql.Error } {
+    sql.exec_script(demo.Person.create_table_sql(.Sqlite))?
+    for p in demo.people() {
+        linq.sql.insert<demo.Person>()
+            .set(demo.Person.c().id, p.id)
+            .set(demo.Person.c().name, p.name)
+            .set(demo.Person.c().city, p.city)
+            .set(demo.Person.c().age, p.age)
+            .exec()?
+    }
+}

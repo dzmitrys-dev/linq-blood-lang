@@ -1,0 +1,77 @@
+/// Prints what the site shows: SQL, parameters and rows of every variant of the hero query.
+namespace demo.record
+
+/// One value in the city filter is hostile on purpose: it must stay a parameter.
+fn cities() -> Vec<str> {
+    ["Oslo", "Rome", "' OR 1=1 --"]
+}
+
+fn variant(mask: u64, city: str) -> linq.sql.SelectQ<demo.Person> {
+    let q = linq.sql.from<demo.Person>()
+    if mask & 1 != 0 { q = q.where(linq.sql.ge(demo.Person.c().age, 18i64)) }
+    if mask & 2 != 0 { q = q.where(linq.sql.eq(demo.Person.c().city, city)) }
+    if mask & 4 != 0 { q = q.order_by(linq.sql.asc(demo.Person.c().age)) }
+    if mask & 8 != 0 { q = q.limit(2) }
+    q
+}
+
+fn print_params(params: Vec<sql.Val>) -> str {
+    let out: str = ""
+    for p in params { out.push("|$p") }
+    out
+}
+
+fn sample(name: str, value: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("sample\t$name\t$value\n")?
+}
+
+fn sample_sql(name: str, q: linq.sql.SelectQ<demo.Person>) needs { std.sys.Stdio } fails { sql.Error, std.sys.IoError } {
+    let (lite, params) = q.build(.Sqlite)?
+    let (pg, _) = q.build(.Postgres)?
+    std.sys.Stdio.write_out("sql\t$name\t$lite\t$pg\t${print_params(params)}\n")?
+}
+
+fn samples() needs { sql.Db, std.sys.Stdio } fails { sql.Error, std.NotFound, std.sys.IoError } {
+    sample("eager_names", "${demo.eager_names()}")?
+    sample("lazy_names", "${demo.lazy_names()}")?
+    sample("query_names", "${demo.query_names()}")?
+    let names: Vec<str> = []
+    for p in demo.sql_people()? { names.push(p.name.clone()) }
+    sample("sql_people", "$names")?
+    sample("average_age", "${demo.average_age()?}")?
+    sample("first_visitor", "${demo.first_visitor()}")?
+    sample("from_limit", "${demo.from_limit(7)}")?
+    sample("decades", "${demo.decades()}")?
+    sample("city_sizes", "${demo.city_sizes()}")?
+    for e in linq.from_map(demo.by_city()).to_vec() { sample("by_city", "${e.0}: ${e.1.len()}")? }
+    sample_sql("adults_query", demo.adults_query())?
+    sample_sql("search_query", demo.search_query(Option.Some("Rome")))?
+    sample_sql("search_query_all", demo.search_query(Option<str>.None))?
+    sample_sql("visitors_query", demo.visitors_query())?
+    sample("add_two", "${demo.add_two()?}")?
+    sample("save", "${demo.save(demo.Person { id: 7, name: "Nils", city: "Bergen", age: 40 })?}")?
+    sample("move_to", "${demo.move_to(8, "Oslo")?}")?
+    sample("remove", "${demo.remove(8)?}")?
+    sql.exec_script(demo.Visit.create_table_sql(.Sqlite))?
+    sample("city_lines", "${demo.city_lines()}")?
+    sample("visitors", "${demo.visitors()?}")?
+    sample("close_everywhere", "${demo.close_everywhere()?}")?
+}
+
+pub fn main() needs { std.sys.Stdio } fails { sql.Error, std.NotFound, std.sys.IoError } {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        demo.create()?
+        let names = cities()
+        for c in 0u64..names.len() {
+            for mask in 0u64..16u64 {
+                let (lite, params) = variant(mask, names[c]).build(.Sqlite)?
+                let (pg, _) = variant(mask, names[c]).build(.Postgres)?
+                let rows: Vec<demo.Person> = variant(mask, names[c]).query_as()?
+                let ids: str = ""
+                for r in rows { ids.push(" ${r.id}") }
+                std.sys.Stdio.write_out("hero\t$c\t$mask\t$lite\t$pg\t${print_params(params)}\t$ids\n")?
+            }
+        }
+        samples()?
+    }
+}

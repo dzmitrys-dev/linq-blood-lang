@@ -1,0 +1,51 @@
+---
+title: "linq, a query library for the Blood language"
+description: "linq brings LINQ operators to Blood. Use them on collections, lazy iterators, and SQLite or PostgreSQL tables."
+sidebar:
+  label: "What linq is"
+---
+import Show from '../../../components/Show.astro';
+
+linq is a query library for [Blood](https://github.com/anomalyco/blood). It filters, sorts, groups
+and joins lists in memory, and it builds typed SQL. Most steps have the same names for a list and for a
+table. Conditions differ: a list takes a Blood function, a table takes typed columns.
+
+<Show code="eager_names" />
+
+With the six people of the sample package this returns:
+
+<Show out="eager_names" />
+
+:::caution[Pre-alpha]
+linq 0.1.0 needs Blood 0.0.24, and both are pre-alpha. Four defects of the SQL part are known. Read
+[what works](/linq-blood-lang/docs/status/) before you build on it.
+:::
+
+## Four ways to ask
+
+| Use | When | Runs |
+|---|---|---|
+| [`linq`](/linq-blood-lang/docs/collections/) | The list is in memory and small | At once, step by step |
+| [`linq.iter`](/linq-blood-lang/docs/lazy/) | The source is large, or you need only a part of it | One item at a time, when you ask for the result |
+| [`linq.query`](/linq-blood-lang/docs/query/) | You like C# query syntax: `let`, `into`, joins | At once, like `linq` |
+| [`linq.sql`](/linq-blood-lang/docs/sql/) | The data is in SQLite or PostgreSQL | In the database |
+
+If you are not sure, start with `linq`.
+
+## What it does not do
+
+- It does not turn a Blood function into SQL. Blood has no expression trees, so `linq.sql` uses typed
+  columns: `linq.sql.ge(Person.c().age, 18i64)`.
+- It is not an ORM. It does not track objects or load related rows for you.
+- It does not manage connections or migrations.
+- It has no `from x in list` syntax. Queries are chains of calls.
+
+## When to use something else
+
+- **A plain loop**, when a tiny step runs millions of times. The
+  [benchmarks](/linq-blood-lang/docs/reference/benchmarks/) show the cases that linq loses.
+- **Blood's own `sql` package**, when you prefer to write SQL text yourself.
+- **[Spatter](https://github.com/rvcas/spatter)**, when you need MySQL or migrations. It is a typed SQL
+  builder too, and it does not query collections. Compared on 27 December 2026.
+
+Next: the [quickstart](/linq-blood-lang/docs/quickstart/).

@@ -1,0 +1,90 @@
+---
+name: linq
+description: Write queries with linq, the LINQ-style library for the Blood language (.blood files). Use for filtering, sorting, grouping or joining collections, for lazy std.Iter pipelines, and for typed SQL on SQLite or PostgreSQL in a Blood package that depends on linq.
+---
+
+# linq for Blood
+
+Tested with linq 0.1.0 and Blood 0.0.24. There are no imports: write the full name, such as
+`linq.from_vec`. Look a function up with `blood show linq.sql.from --docs` before you guess.
+
+## Choose a form
+
+| Data | Use |
+|---|---|
+| Small list in memory | `linq.from_vec(v)`, runs at once |
+| Large source, or only a part is needed | `linq.iter.from_vec(v)` or `linq.iter.from(iterator)`, lazy, one pass |
+| Computed values or steps after grouping | `linq.query.from_vec(v)`, runs at once; it has no `take`, `skip` or `sum` |
+| SQLite or PostgreSQL | `linq.sql.from<T>()` |
+
+## Collections
+
+```blood
+pub fn eager_names() -> Vec<str> {
+    linq.from_vec(demo.people())
+        .where({ p => p.age >= 18 })
+        .where({ p => p.city == "Oslo" })
+        .order_by({ p => p.age })
+        .select({ move p => p.name })
+        .to_vec()
+}
+```
+
+- `where`, `order_by` and `group_by` borrow the item. `select` takes it: write `move`.
+- Names are in snake case. `ToList` is `to_vec`, `ToDictionary` is `to_map`, `ForEach` is `each`.
+- `first()?` fails with `std.NotFound`; `first_opt()` returns `Option`. `average()?` fails on an empty
+  list. Add these failures to `fails`.
+- In `linq.iter` a stored callback cannot capture a variable. Use a struct that implements
+  `linq.Pred<T>` with `where_with`, or `linq.MapFn<T, U>` with `select_with`.
+
+## SQL
+
+```blood
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "people")
+pub struct Person {
+    pub id: i64,
+    pub name: str,
+    pub city: str,
+    pub age: i64
+}
+```
+
+```blood
+pub fn sql_people() -> Vec<demo.Person> needs { sql.Db } fails { sql.Error } {
+    linq.sql.from<demo.Person>()
+        .where(linq.sql.ge(demo.Person.c().age, 18i64))
+        .where(linq.sql.eq(demo.Person.c().city, "Oslo"))
+        .order_by(linq.sql.asc(demo.Person.c().age))
+        .query_as()?
+}
+```
+
+- Give the result a type: `let rows: Vec<Person> = q.query_as()?`.
+- Results: `query_as` (all), `query_one`, `query_opt`, `scalar`. Writes: `exec`, `returning_one`,
+  `returning_all`.
+- `update` and `delete` need `where`. For every row on purpose, call `allow_unbounded()`.
+- An optional filter: `linq.sql.opt(value, { v => linq.sql.eq(col, v) })`.
+- See the text without a database: `q.build(.Sqlite)?` or `q.build(.Postgres)?`.
+- Never build SQL text by hand, and never pass user input to `sql.frag` or `sql.unsafe_raw`.
+- To run SQL you need an adapter in `package.blood`. After you add it, run `blood pkg lock`.
+
+## Known defects in 0.1.0: avoid these
+
+- `count()` ignores `distinct`, `limit` and `offset`, and is wrong or fails with `group_by`.
+- `desc(col)` is slow on PostgreSQL. Use `linq.sql.order(col, sql.Dir.Desc, sql.Nulls.First)`.
+- On PostgreSQL, `sum` of `i64` and `avg` of integers fail to decode. Decode the result as `str`
+  there. On SQLite keep the number type.
+- A column of another table compiles. SQLite then fails with `NotFound`, or reads the column with the same
+  name. Test each new query with real rows.
+- There is no `age = age + 1` in updates, no `excluded` in upserts, and no loading of related rows.
+
+## Before you finish
+
+```sh
+blood check
+blood test
+blood lint
+```
+
+More: <https://dzmitrys-dev.github.io/linq-blood-lang/llms.txt>

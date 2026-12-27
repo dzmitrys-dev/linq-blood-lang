@@ -1,0 +1,26 @@
+/// Shows which numbers each step looks at. `dbg` prints from inside the callbacks.
+namespace demo.trace
+
+pub fn eager_run() -> Vec<u64> {
+    linq.from_range(1..13)
+        .where({ x => { let _ = dbg("where $x"); x % 3 == 0 } })
+        .select({ move x => { let _ = dbg("select $x"); x * x } })
+        .take(2)
+        .to_vec()
+}
+
+pub fn lazy_run() -> Vec<u64> {
+    linq.iter.from(1u64..13u64)
+        .where({ x => { let _ = dbg("where $x"); x % 3 == 0 } })
+        .select({ move x => { let _ = dbg("select $x"); x * x } })
+        .take(2)
+        .to_vec()
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let _ = dbg("eager")
+    let a = eager_run()
+    let _ = dbg("lazy")
+    let b = lazy_run()
+    std.sys.Stdio.write_out("$a\n$b\n")?
+}

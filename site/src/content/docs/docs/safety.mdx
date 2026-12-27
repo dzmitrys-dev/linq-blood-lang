@@ -1,0 +1,34 @@
+---
+title: "Safety and untrusted input"
+description: "What linq protects you from, what it does not, and which limits come from Blood itself."
+sidebar:
+  label: "Safety"
+---
+
+## What linq does
+
+- Every value in `linq.sql` is a bound parameter.
+- Names of tables and columns are checked and quoted.
+- `UPDATE` and `DELETE` without a filter are refused.
+- `sum` fails on overflow instead of giving a wrong number.
+
+## What you must do
+
+- **Keys from strangers.** `group_by`, `distinct`, `to_map` and joins use Blood's normal `Map` and
+  `Set`. Their hash has no secret seed. An attacker can choose keys that all land in one place, and each
+  lookup becomes slow. Limit
+  the size of such input first.
+- **`LIKE` patterns.** `%` and `_` from a user work as wildcards.
+- **Large results.** `query_as` loads every row. Set a `limit`.
+- **`sql.frag` and `sql.unsafe_raw`.** They belong to Blood's `sql` package and paste text as it is. Never
+  give them user input.
+
+## What comes from Blood
+
+Blood 0.0.24 is pre-alpha, and its TLS and cryptography are unaudited. This matters when you connect
+to PostgreSQL over a network.
+
+## Report a problem
+
+Open an [issue](https://github.com/dzmitrys-dev/linq-blood-lang/issues). For a security problem, read the
+[security policy](https://github.com/dzmitrys-dev/linq-blood-lang/blob/main/SECURITY.md) first.

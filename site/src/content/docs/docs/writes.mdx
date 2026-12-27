@@ -1,0 +1,45 @@
+---
+title: "Insert, update and delete rows"
+description: "Typed INSERT, upsert, UPDATE and DELETE for SQLite and PostgreSQL in Blood, with returned rows and a guard against missing filters."
+sidebar:
+  label: "Writes"
+---
+import Show from '../../../components/Show.astro';
+
+## Insert
+
+<Show code="add_two" />
+
+`set_many` takes one list for each column. Use `set` for one row. `returning_all` gives the stored rows
+back; `exec` gives their number.
+
+## Insert or update
+
+<Show code="save" />
+
+If the id exists, only the columns in `do_update` change. The new value must be passed again, because
+0.1.0 has no `excluded`.
+
+## Update
+
+<Show code="move_to" />
+
+`exec` returns the number of changed rows. Zero means that no row had this id.
+
+## Delete
+
+<Show code="remove" />
+
+## The guard
+
+`update` and `delete` without a filter are refused, so a forgotten `where` cannot change the whole
+table. The guard does not stop a
+filter that matches everything, such as an empty `not_in_list`. If you do mean every row, say so:
+
+<Show code="close_everywhere" />
+
+## Limits in 0.1.0
+
+- `age = age + 1` cannot be written with the typed builder. It is planned for 0.2.0.
+- One statement can hold 32,766 values in SQLite and 32,767 in PostgreSQL. linq reports an error above
+  that and does not split the statement.

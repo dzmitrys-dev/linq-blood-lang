@@ -1,0 +1,14 @@
+{
+  "name": "sqltext",
+  "scopeName": "source.sqltext",
+  "patterns": [
+    {
+      "name": "comment.line.sql",
+      "match": "--.*$"
+    },
+    {
+      "name": "constant.numeric.sql",
+      "match": "\\?|\\$\\d+"
+    }
+  ]
+}

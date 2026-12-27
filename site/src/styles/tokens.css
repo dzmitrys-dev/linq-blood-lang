@@ -1,0 +1,30 @@
+:root {
+  --paper: #ffffff;
+  --ink: #0a0a0a;
+  --soft: #3d3d3d;
+  --quiet: #5f5f5f;
+  --value: #cf1733;
+  --mark-red: #dc1f3a;
+  /* The slab is the page turned inside out. */
+  --slab: #0a0a0a;
+  --slab-ink: #ffffff;
+  --slab-soft: #d0d0d0;
+  --slab-quiet: #a3a3a3;
+  --slab-value: #ff5a6e;
+  --slab-raise: #1f1f1f;
+  --sans: 'IBM Plex Sans Variable', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+:root[data-theme='dark'] {
+  --paper: #0a0a0a;
+  --ink: #ffffff;
+  --soft: #d0d0d0;
+  --quiet: #a3a3a3;
+  --value: #ff5a6e;
+  --slab: #ffffff;
+  --slab-ink: #0a0a0a;
+  --slab-soft: #3d3d3d;
+  --slab-quiet: #5f5f5f;
+  --slab-value: #cf1733;
+  --slab-raise: #ececec;
+}

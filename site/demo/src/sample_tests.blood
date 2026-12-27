@@ -1,0 +1,99 @@
+namespace demo.tests
+
+test "the four forms give the same answer" {
+    let want: Vec<str> = ["Emil", "Vera", "Anna"]
+    std.test.assert_eq("eager", demo.eager_names(), want.clone())
+    std.test.assert_eq("lazy", demo.lazy_names(), want.clone())
+    std.test.assert_eq("query", demo.query_names(), want.clone())
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        demo.create()?
+        let names: Vec<str> = []
+        for p in demo.sql_people()? { names.push(p.name.clone()) }
+        std.test.assert_eq("sql", names, want)
+    }
+}
+
+test "collection samples" {
+    std.test.assert_eq("cities", demo.by_city().len(), 2u64)
+    std.test.assert_eq("average", demo.average_age()?, 27.0)
+    std.test.assert_eq("find", demo.first_visitor(), Option.Some("Mira"))
+    std.test.assert_eq("policy", demo.from_limit(7), std.slice.to_vec([7u64, 8, 9]))
+    std.test.assert_eq("sizes", demo.city_sizes(), std.slice.to_vec([("Oslo", 4u64), ("Rome", 2u64)]))
+    std.test.assert_eq("trace", demo.trace.eager_run(), demo.trace.lazy_run())
+}
+
+test "sql samples" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        demo.create()?
+        sql.exec_script(demo.Visit.create_table_sql(.Sqlite))?
+        std.test.assert_eq("two rows", demo.add_two()?.len(), 2u64)
+        let moved = demo.save(demo.Person { id: 7, name: "Nils", city: "Bergen", age: 40 })?
+        std.test.assert_eq("upsert", moved.city, "Bergen")
+        std.test.assert_eq("update", demo.move_to(8, "Oslo")?, 1i64)
+        std.test.assert_eq("delete", demo.remove(8)?, 1i64)
+        let all: Vec<demo.Person> = demo.search_query(Option<str>.None).query_as()?
+        std.test.assert_eq("no filter", all.len(), 7u64)
+        let rome: Vec<demo.Person> = demo.search_query(Option.Some("Rome")).query_as()?
+        std.test.assert_eq("one filter", rome.len(), 2u64)
+    }
+}
+
+test "a hostile value stays a parameter" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        demo.create()?
+        let rows: Vec<demo.Person> = demo.search_query(Option.Some("' OR 1=1 --")).query_as()?
+        std.test.assert_eq("rows", rows.len(), 0u64)
+    }
+}
+
+test "computed values and whole-table updates" {
+    assert demo.decades() == [("Vera", 3i64), ("Anna", 5i64)]
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(demo.Visit.create_table_sql(.Sqlite))?
+        let _ = linq.sql.insert<demo.Visit>()
+            .set(demo.Visit.c().id, 1i64)
+            .set(demo.Visit.c().person_id, 1i64)
+            .set(demo.Visit.c().place, "museum")
+            .exec()?
+        assert demo.close_everywhere()? == 1
+    }
+}
+
+test "a join loads into a struct, and a group map can be read in order" {
+    assert demo.city_lines() == ["Oslo: 4", "Rome: 2"]
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        demo.create()?
+        sql.exec_script(demo.Visit.create_table_sql(.Sqlite))?
+        let _ = linq.sql.insert<demo.Visit>()
+            .set(demo.Visit.c().id, 1i64)
+            .set(demo.Visit.c().person_id, 1i64)
+            .set(demo.Visit.c().place, "museum")
+            .exec()?
+        let rows = demo.visitors()?
+        assert rows.len() == 1
+        assert rows[0].place == "museum"
+    }
+}
+
+/// The site, README and skill describe these defects. When a fix makes this test fail, update them.
+test "known defects of 0.1.0 are as documented" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        demo.create()?
+        let cities: u64 = linq.sql.from<demo.Person>().select(demo.Person.c().city).distinct().count().scalar()?
+        assert cities == 6
+        let one_group: u64 = linq.sql.from<demo.Person>()
+            .where(linq.sql.eq(demo.Person.c().city, "Oslo"))
+            .group_by(demo.Person.c().city)
+            .count().scalar()?
+        assert one_group == 4
+        let answer = try {
+            let place: str = linq.sql.from<demo.Person>().select(demo.Visit.c().place).limit(1u64).scalar()?
+            place
+        } catch { e => "$e" }
+        std.test.assert_eq("a foreign column", answer, "Error.NotFound")
+        let wrong_table: i64 = linq.sql.from<demo.Person>().select(demo.Visit.c().id).limit(1u64).scalar()?
+        assert wrong_table > 0
+    }
+    let (text, _) = linq.sql.from<demo.Person>().order_by(linq.sql.desc(demo.Person.c().age)).build(.Postgres)?
+    assert text.contains("NULLS LAST")
+}

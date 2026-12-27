@@ -1,0 +1,35 @@
+---
+title: "Query chains with linq.query"
+description: "linq.query follows C# query syntax in Blood, with let_, into, joins and grouping steps in one chain."
+sidebar:
+  label: "Query chains"
+---
+import Show from '../../../components/Show.astro';
+
+`linq.query` has the main operators of [`linq`](/linq-blood-lang/docs/collections/), such as `where`, `select`, `join`,
+`group_by` and `order_by`. It adds steps that C# has only in its query syntax. It has no `take`, `skip` or
+`sum`: call `to_vec` and continue with `linq`.
+
+<Show code="query_names" />
+
+## Continue after grouping
+
+`group_by_into` passes the groups on, like `group ... by ... into g` in C#:
+
+<Show code="city_sizes" />
+<Show out="city_sizes" />
+
+## Keep a computed value
+
+`let_` puts a computed value next to the item. Each item becomes a pair:
+
+<Show code="decades" />
+<Show out="decades" />
+
+The name ends with an underscore because `let` is a Blood keyword.
+
+## Know this
+
+- It runs at once, like `linq`. It is not a plan that runs later.
+- `group_by` without `_into` returns a `Map` and ends the chain.
+- After `order_by` only `then_by` keeps the sort keys. Any other step gives a plain query.

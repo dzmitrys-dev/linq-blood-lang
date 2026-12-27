@@ -18,5 +18,8 @@
 # Built binaries
 /linq-blood-lang
 
+# Python cache
+__pycache__/
+
 # GSD research cache
 .planning/research/.cache/

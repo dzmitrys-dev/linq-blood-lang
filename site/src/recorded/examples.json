@@ -1,0 +1,6 @@
+{
+ "eager": "eager sum: 6",
+ "lazy": "lazy total: 60",
+ "query": "query evens: 2",
+ "sql": "sql rows: 1"
+}

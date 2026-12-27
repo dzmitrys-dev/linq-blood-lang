@@ -28,11 +28,11 @@
 ### Сайт, логотип и документация
 
 - [ ] **SITE-01**: Сайт на бесплатном GitHub Pages: главная, быстрый старт, четыре формы API, SQL, соответствие C#, замеры, ограничения и статус
-- [ ] **SITE-02**: Примеры кода на сайте и в README проходят `blood check` в CI, показанный SQL записан из реального запуска
-- [ ] **SITE-03**: Сборка создаёт `llms.txt`, sitemap, canonical и описания страниц и падает на битых ссылках
+- [x] **SITE-02**: Примеры кода на сайте и в README проходят `blood check` в CI, показанный SQL записан из реального запуска
+- [x] **SITE-03**: Сборка создаёт `llms.txt`, sitemap, canonical и описания страниц и падает на битых ссылках
 - [ ] **BRAND-01**: Логотип в одном стиле с Kardio, выбранный владельцем: SVG для светлого и тёмного фона, favicon, картинка для соцсетей
-- [ ] **DOCS-01**: В `AGENTS.md` есть таблица «изменение → что обновить»; код и документация меняются одним коммитом
-- [ ] **DOCS-02**: CI падает, если примеры, версия или список операторов в документации расходятся с кодом
+- [x] **DOCS-01**: В `AGENTS.md` есть таблица «изменение → что обновить»; код и документация уходят одним пушем
+- [x] **DOCS-02**: CI падает, если примеры, версия или список операторов в документации расходятся с кодом
 
 ### Продвижение
 
@@ -80,12 +80,12 @@
 | SQL-22 | Phase 8 | Pending |
 | SQL-23 | Phase 8 | Pending |
 | QUAL-07 | Phase 8 | Pending |
-| SITE-01 | Phase 9 | Pending |
-| SITE-02 | Phase 9 | Pending |
-| SITE-03 | Phase 9 | Pending |
-| BRAND-01 | Phase 9 | Pending |
-| DOCS-01 | Phase 9 | Pending |
-| DOCS-02 | Phase 9 | Pending |
+| SITE-01 | Phase 9 | Waits for the owner |
+| SITE-02 | Phase 9 | Complete |
+| SITE-03 | Phase 9 | Complete |
+| BRAND-01 | Phase 9 | Waits for the owner |
+| DOCS-01 | Phase 9 | Complete |
+| DOCS-02 | Phase 9 | Complete |
 | PROMO-01 | Phase 10 | Pending |
 | PROMO-02 | Phase 10 | Pending |
 | PROMO-03 | Phase 10 | Pending |

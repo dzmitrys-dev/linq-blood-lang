@@ -1,0 +1,66 @@
+---
+title: "Install linq and write a first query"
+description: "Add the linq package to a Blood project and run a first query over a list. You need Blood 0.0.24."
+sidebar:
+  label: "Quickstart"
+---
+
+You need [Blood 0.0.24](https://github.com/anomalyco/blood) and Clang 16 or newer.
+
+## 1. Make a package
+
+```sh
+blood new people
+cd people
+```
+
+## 2. Allow the clock
+
+linq depends on Blood's own `sql` package, which reads the clock. Blood asks you to allow that in
+`package.blood`.
+
+A new package has no `grants` yet, so write the whole list before the last `}`:
+
+```blood
+grants: [
+    Grant { via: ["linq", "sql"], caps: [.Clock] }
+]
+```
+
+## 3. Add linq
+
+```sh
+blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.1.0 --name linq --caps Clock
+```
+
+Without the line from step 2, the command stops with `authority approval required`, prints the line,
+and changes nothing.
+
+## 4. Ask a question
+
+Add this to `main.blood`:
+
+```blood
+pub fn big(numbers: Vec<u64>) -> Vec<u64> {
+    linq.from_vec(numbers.clone())
+        .where({ x => x > 10 })
+        .order_by({ x => x })
+        .to_vec()
+}
+
+test "keeps and sorts the big ones" {
+    assert big([30, 4, 12]) == [12, 30]
+}
+```
+
+```sh
+blood test
+```
+
+You do not import anything. Blood finds `linq` by its name.
+
+## Next
+
+- [Collections](/linq-blood-lang/docs/collections/): sort, group, join, and get one value.
+- [Lazy pipelines](/linq-blood-lang/docs/lazy/): stop early and allocate nothing.
+- [Connect a database](/linq-blood-lang/docs/database/): run typed SQL.
