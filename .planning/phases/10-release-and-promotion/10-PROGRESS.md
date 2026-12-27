@@ -4,8 +4,8 @@
 - GitHub repository metadata: description, homepage, topics (`blood`, `blood-lang`, `linq`, `postgresql`, `query-builder`, `sql`, `sqlite`); Pages configured and deployed (`https://dzmitrys-dev.github.io/linq-blood-lang/`).
 - `v0.2.0` annotated tag created and pushed with `main`; `v0.1.0` untouched.
 - GitHub Release draft created from `docs/releases/0.2.0.md` with `docs/upgrade/0.2.md` and `docs/upgrade/0.2.blood` attachments; **owner publishes**.
-- Technical article with reproducible script/plans/7-run measurements: `docs/articles/nulls-last.md` + `docs/articles/nulls-last.sql`.
-- Fair comparison page: `docs/comparison.md` (pkg/sql, linq.sql, Spatter).
+- Technical article with reproducible script/plans/7-run measurements: `docs/articles/nulls-last.md` + `docs/articles/nulls-last.sql` (published on the site as `/docs/reference/nulls-last/`).
+- Fair comparison page: `docs/comparison.md` (pkg/sql, linq.sql, Spatter; published on the site as `/docs/reference/comparison/`).
 - CI (`.github/workflows/ci.yml`) runs check/lint/doc_audit/api-snapshot/tests/test --release with PostgreSQL 18 and shared query suite; CI green on main.
 - Local release evidence: `docs/releases/0.2.0.md`.
 
