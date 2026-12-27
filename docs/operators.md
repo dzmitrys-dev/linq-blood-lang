@@ -2,14 +2,15 @@
 
 This document freezes the Phase 2 eager Form E operator vocabulary (`Seq<T>`), the
 Phase 3 Form L lazy `linq.iter` vocabulary, the Phase 4 Form Q method-chain query
-DSL `linq.query` vocabulary and the Phase 5 Form S typed SQL builder `linq.sql`
-vocabulary, plus the C# System.Linq mapping table, for the `linq` package on
-Blood 0.0.24. All four surfaces are part of the shipped surface. Semantic
-details — ownership, empty sequences, ties/ordering/NaN, errors, numeric policy,
-untrusted keys, borrowed-slice helpers, the lazy one-shot/buffering rules, the
-Form Q eager/immediate rules and the Form S build-only SQL semantics — live in
-the semantic contract at [docs/contract.md](contract.md); the rules below
-reference it.
+DSL `linq.query` vocabulary and the Form S typed SQL surface `linq.sql`
+(builder, write builders, execution helpers and transaction interop), plus the
+C# System.Linq mapping table, for the `linq` package on Blood 0.0.24. All four
+surfaces are part of the shipped surface. Semantic details — ownership, empty
+sequences, ties/ordering/NaN, errors, numeric policy, untrusted keys,
+borrowed-slice helpers, the lazy one-shot/buffering rules, the Form Q
+eager/immediate rules and the Form S build/write/execution/transaction
+semantics — live in the semantic contract at
+[docs/contract.md](contract.md); the rules below reference it.
 
 ## Canonical vocabulary (Phase 2 eager surface)
 
@@ -112,8 +113,9 @@ inherent names are reused.
 > `linq.Num`/`sum`/`average`, fallible callbacks with `collect_result`, and the
 > borrowed `[T]` helpers with `CountExt<T>` are part of the Phase 2 eager surface. The
 > Form L lazy (`linq.iter`) surface, the Form Q method-chain query DSL
-> (`linq.query`) surface and the Form S typed SQL builder (`linq.sql`) build-path
-> surface are documented below and are part of the shipped surface.
+> (`linq.query`) surface and the Form S typed SQL surface (`linq.sql` — typed
+> builder, write builders, execution helpers and transaction interop) are
+> documented below and are part of the shipped surface.
 
 ## Form L lazy vocabulary (linq.iter)
 
@@ -374,11 +376,13 @@ propagate implicit `fails E` via `?`; there is no predicate-less `all()`.
 
 ## Form S typed SQL vocabulary (linq.sql)
 
-The Form S typed SQL builder lives in namespace `linq.sql` and builds
-`sql.Query` values over `pkg/sql` without a database; writes, execution and
-transactions belong to Phase 6. The full guide is
-[docs/sql-builder.md](sql-builder.md) and the semantic contract is
-[docs/contract.md](contract.md#typed-sql-builder-form-s).
+The Form S typed SQL surface lives in namespace `linq.sql` over `pkg/sql`: the
+typed build path (`sql.Query` values built without a database), write builders
+(INSERT/upsert, UPDATE/patch and DELETE with guards and `RETURNING`),
+execution helpers and `pkg/sql` transaction interop. The full guide is
+[docs/sql-builder.md](sql-builder.md); semantic rules live in
+[docs/contract.md](contract.md#typed-sql-builder-form-s) and
+[docs/contract.md](contract.md#typed-sql-writes-execution-and-transactions-form-s).
 
 ### Typed model handles
 
@@ -424,6 +428,61 @@ transactions belong to Phase 6. The full guide is
 `case_when` with `.when` / `.else_` / `.end()` and `Expr.to_query` /
 `Expr.build` / `Expr.to_sql`.
 
+### Write builders
+
+- `linq.sql.insert<T>()` -> `InsertQ<T>`: `set`, `set_many`, `default_values`,
+  `on_conflict`, `do_nothing`, `do_update`, `returning_star`, `with_prepare`,
+  `to_query`, `to_query_for`, `build`, `to_sql`, `exec`, `returning_one`,
+  `returning_opt`, `returning_all`.
+- `linq.sql.update<T>()` -> `UpdateQ<T>`: `set`, `set_null`, `set_default`,
+  `set_if_some`, `set_patch`, `apply_patch`, `where`, `where_if`, `where_eq`,
+  `allow_unbounded`, `returning_star`, `to_query`, `to_query_for`, `build`,
+  `to_sql`, `exec`, `returning_one`, `returning_opt`, `returning_all`
+  (no `with_prepare`, no explicit `returning_cols`).
+- `linq.sql.delete<T>()` -> `DeleteQ<T>`: `where`, `where_if`, `where_eq`,
+  `allow_unbounded`, `returning_star`, `with_prepare`, `to_query`,
+  `to_query_for`, `build`, `to_sql`, `exec`, `returning_one`, `returning_opt`,
+  `returning_all`.
+
+Write builders share the deferred first-error-wins model, bind every value as
+`sql.Val`, gate `RETURNING` on `has_returning`, upsert on `has_on_conflict`,
+`set_default`/patch `.Default` on `has_set_default`, and reject exceedance of
+`max_bind_params`. `returning_one`/`returning_opt`/`returning_all<R: sql.Row>`
+default to `RETURNING <R.columns()>` unless `returning_star()` was called. See
+[docs/sql-builder.md](sql-builder.md#write-builders) and
+[docs/contract.md](contract.md#typed-sql-writes-execution-and-transactions-form-s).
+
+### Execution helpers
+
+- `SelectQ`: `query_as`, `query_one`, `query_opt`, `scalar`, `scalar_opt`.
+- Write builders: `exec` (affected rows `i64`) and `returning_one`,
+  `returning_opt`, `returning_all`.
+- Every helper declares `needs { sql.Db } fails { sql.Error }`, propagates with
+  `?`, renders through `to_query_for(sql.Db.dialect())` before running and
+  fails deferred builder errors before any SQL executes.
+- Call with annotated bindings (`let rows: Vec<T> = q.query_as()?`,
+  `let one: T = q.query_one()?`) because Blood 0.0.24 requires all type
+  arguments on generic-receiver methods (`q.query_as<T>()` is invalid).
+- There are no free execution functions in `linq.sql` (no free `exec`,
+  `query_as`, `query_one`, `query_opt`, `scalar`, `scalar_opt`) and no
+  `SelectQ.exec`.
+
+### Transactions interop
+
+- No implicit transaction: execution helpers outside a transaction auto-commit.
+  Transactions are `pkg/sql` APIs: `sql.tx` (Deferred), `sql.tx_write`
+  (Immediate), `sql.tx_with(mode, body)`, `sql.InTx(tx.id())`, `sql.Tx.*`
+  (direct `exec`/`query_*`/`scalar*`/`returning_*`/`patch_one`),
+  `sql.savepoint`, `sql.tx_retry` / `sql.tx_retry_write` / `sql.tx_retry_with`.
+- Pattern A: `provide { sql.InTx(tx.id()) } { ... }` inside a `sql.tx` /
+  `sql.tx_write` / `sql.tx_with` body rebinds `sql.Db` so `needs { sql.Db }`
+  helpers run in the transaction (call them from a `needs { sql.Db }` helper).
+- Pattern B: direct `sql.Tx.*` calls take `q.to_query_for(sql.Db.dialect())`.
+- Nested `sql.tx*` without `InTx` starts a second transaction (SQLite
+  `sql.Error.Busy`, PostgreSQL another connection); under `InTx`, nested
+  transaction calls become savepoints, and `sql.exec_script` fails
+  `sql.Error.Usage`.
+
 ### Rendering
 
 `to_query`, `to_query_for`, `with_prepare`, `build`, `to_sql`.
@@ -442,8 +501,23 @@ transactions belong to Phase 6. The full guide is
   projecting `COUNT(*) AS "count"` and clearing distinct/order/limit/offset.
 - `first()` is the `LIMIT 1` helper; `val` / `col` / `col_as` are the typed
   expression entries.
-- No aliases beyond the frozen set: no `inner_join`, `right_join`,
-  `full_join`, `fetch` or SQL-specific suffix aliases exist.
+- Write entries are free functions `insert`, `update` and `delete`; they return
+  move-chain builders (`InsertQ`, `UpdateQ`, `DeleteQ`).
+- Write WHERE methods are canonical `.where`, `.where_if` and `.where_eq`
+  (`.where` is the `pkg/sql` `Update.where_query` analogue; there is no
+  `where_query` alias).
+- Upsert chain methods are `.on_conflict(col)` followed by `.do_nothing()` or
+  `.do_update(col, value)`; upsert v1 has no `excluded` reference or target
+  filter/partial-index/filter forms.
+- Write execution methods are `.exec()` and `.returning_one` /
+  `.returning_opt` / `.returning_all`; `SelectQ` execution methods are
+  `.query_as` / `.query_one` / `.query_opt` / `.scalar` / `.scalar_opt` only —
+  there is no `SelectQ.exec` and no free `exec` / `query_*` / `scalar*`
+  function in `linq.sql` (namespace shadowing).
+- No aliases beyond the frozen set: no `inner_join`, `right_join`, `full_join`,
+  `fetch`, `where_query` or SQL-specific suffix aliases exist; `UpdateQ` has
+  no `with_prepare` and no explicit `returning_cols`, and there is no
+  `SelectQ.exec`.
 
 ## Naming rules
 
@@ -489,7 +563,8 @@ transactions belong to Phase 6. The full guide is
 
 The table covers the Phase 1 and Phase 2 eager Form E surface; the Form L lazy rows
 follow in [Form L mapping](#form-l-mapping), the Form Q query-DSL rows follow in
-[Form Q mapping](#form-q-mapping) and the Form S typed SQL builder rows follow in
+[Form Q mapping](#form-q-mapping) and the Form S typed SQL surface rows (builder,
+writes, execution and transaction interop) follow in
 [Form S mapping](#form-s-mapping). The `Notes` column records differences from
 System.Linq; semantics are frozen in [docs/contract.md](contract.md).
 
@@ -610,12 +685,13 @@ limitation.
 
 ### Form S mapping
 
-The Form S typed SQL builder maps C# query concepts to build-only SQL
-constructs over `pkg/sql` (`namespace linq.sql`); writes and execution belong
-to Phase 6. Notes record the build-only status, canonical `join` =
+The Form S typed SQL surface maps C# query concepts to typed SQL constructs
+over `pkg/sql` (`namespace linq.sql`), including write builders, execution
+helpers and `pkg/sql` transaction interop. Notes record canonical `join` =
 `INNER JOIN` with no second alias, strict `Option` typing, empty `IN`/`NOT IN`
-semantics and SQL `NULL` differences; semantic rules are frozen in
-[docs/contract.md](contract.md#typed-sql-builder-form-s).
+semantics, guards/`RETURNING` and SQL `NULL` differences; semantic rules are
+frozen in [docs/contract.md](contract.md#typed-sql-builder-form-s) and
+[docs/contract.md](contract.md#typed-sql-writes-execution-and-transactions-form-s).
 
 | C# System.Linq query syntax / operator | linq Form S (`linq.sql`) | Notes |
 |---|---|---|
@@ -631,13 +707,23 @@ semantics and SQL `NULL` differences; semantic rules are frozen in
 | `Take` / `Skip` | `limit` / `offset` | `u64` bound parameters; offset-only dialect forms (`LIMIT -1 OFFSET ?` SQLite, `OFFSET $n` PostgreSQL) |
 | `First` | `first()` | sets/overrides `LIMIT 1` as a bound parameter |
 | `Count` | `count()` / `count_all()` / `count(col)` | query helper projects `COUNT(*) AS "count"` and clears distinct/order/limit/offset; aggregates are typed `Expr` values (`COUNT(*)` counts rows, `COUNT(col)` ignores NULLs) |
-| `Sum` / `Average` / `Min` / `Max` | `sum` / `avg` / `min` / `max` | aggregate expressions; ignore NULLs and return SQL NULL on empty/all-NULL input; PostgreSQL `SUM`/`AVG` result type follows the argument (`INTEGER` -> `SUM` `BIGINT` (`Val.Int`), `AVG` `NUMERIC` (`Val.Text`); `BIGINT` -> `NUMERIC` (`Val.Text`); `REAL`/`DOUBLE PRECISION` -> `Val.Real`, with `SUM(REAL)` `REAL`, `AVG(REAL)` `DOUBLE PRECISION`); `MIN`/`MAX` preserve argument type (Phase 6 decode caveat) |
+| `Sum` / `Average` / `Min` / `Max` | `sum` / `avg` / `min` / `max` | aggregate expressions; ignore NULLs and return SQL NULL on empty/all-NULL input; PostgreSQL `SUM`/`AVG` result type follows the argument (`INTEGER` -> `SUM` `BIGINT` (`Val.Int`), `AVG` `NUMERIC` (`Val.Text`); `BIGINT` -> `NUMERIC` (`Val.Text`); `REAL`/`DOUBLE PRECISION` -> `Val.Real`, with `SUM(REAL)` `REAL`, `AVG(REAL)` `DOUBLE PRECISION`); `MIN`/`MAX` preserve argument type; `sql.pg` decodes `NUMERIC` results as `Val.Text` |
 | `Any` | `exists(sub)` | SQL `EXISTS` subquery (correlated via `col_as` outer alias) |
 | `Contains` | `in_list` / `in_subquery` | values bind as parameters; empty `in_list` -> `1 = 0`; `NULL` elements follow 3VL |
 | `Concat` / `Union` | `union` / `union_all` | compound arms; outer tail applies to the whole compound; `UNION ALL` works on both dialects |
 | `Intersect` / `Except` | `intersect` / `except` (+ `intersect_all` / `except_all`) | SQLite `INTERSECT ALL`/`EXCEPT ALL` gated (`sql.Error.Usage`); PostgreSQL renders; mixed set-op precedence differs (wrap in subquery) |
 | `DefaultIfEmpty` / `SelectMany` | join / subquery caveats | no direct SQL equivalent; use `left_join`, `from_subquery`, `exists`, `in_subquery` or explicit compound arms |
-| *(no C# analogue)* | `to_query` / `to_query_for` / `with_prepare` / `build` / `to_sql` | build-only (execution Phase 6); dialect-aware rendering; bind limit gate (`32,766` SQLite, `32,767` PostgreSQL) |
+| `Add` / `Insert` | `insert` / `set` / `set_many` / `default_values` | typed `InsertQ<T>`; single-row `set` or multi-row `set_many` (row-major params); values bound as `sql.Val`; deferred first-error-wins; `RETURNING` gated by `has_returning` |
+| `AddRange` / bulk | `set_many` / `sql.insert_many_chunked` | `set_many` is one multi-row statement (bind-limit gated); large batches use multiple statements or pkg/sql `sql.insert_many_chunked` (Db-coupled, no `RETURNING`/upsert/defaults) |
+| `AddOrUpdate` / upsert | `on_conflict` / `do_nothing` / `do_update` | conflict target required; `has_on_conflict` gate; v1 has no `excluded`, conflict `WHERE`, target filter/partial index or multi-row chunking |
+| `Update` / `ExecuteUpdate` | `update` / `set` / `set_null` / `set_default` / `set_if_some` / `apply_patch` | move-chain `UpdateQ<T>` over `sql.Update`; unbounded guard (`allow_unbounded`); patch via `sql.FieldPatch`/`std.FieldPatch`/`@derive(sql.Patch)`; no `with_prepare`; `to_query` re-encoding caveat |
+| `ExecuteDelete` / `Remove` | `delete` / `where_eq` / `allow_unbounded` | mandatory WHERE guard (blank/empty predicate fails `Usage`); `returning_star` gated; `exec` returns affected rows |
+| `ToList` / `ToArray` (SQL) | `query_as` | `needs { sql.Db } fails { sql.Error }`; annotated binding (`let rows: Vec<T> = q.query_as()?`); no `ToArray` and no `SelectQ.exec` |
+| `First` / `Single` / `FirstOrDefault` / `SingleOrDefault` (SQL) | `query_one` / `query_opt` | `query_one` fails `NotFound` on 0 rows and `Decode` on >1; `query_opt` returns `Option` (`None` on 0 rows, `Decode` on >1) |
+| `Count` / `Sum` / `Any` (scalar SQL) | `scalar` / `scalar_opt` | `FromVal` single-column decode; `scalar_opt` maps 0 rows or SQL `NULL` to `None`; `exists(sub)` covers SQL `EXISTS` |
+| `SaveChanges` / transaction | `sql.tx` / `sql.tx_write` / `sql.tx_with` + `sql.InTx` | pkg/sql transactions, no implicit transaction; Pattern A `provide { sql.InTx(tx.id()) }`, Pattern B direct `sql.Tx.*(to_query_for(Db.dialect()))`; `sql.savepoint`/`sql.tx_retry*` from pkg/sql |
+| `ExecuteSqlRaw` / raw SQL | not ported | typed builders only; no raw SQL entry; `sql.frag`/`sql.unsafe_raw` are fixed-fragment escape hatches, never user input |
+| *(no C# analogue)* | `to_query` / `to_query_for` / `with_prepare` / `build` / `to_sql` | `to_query` preview (no dialect gates/bind limit); `to_query_for`/`build` apply dialect gates, native forms and the bind limit (`32,766` SQLite, `32,767` PostgreSQL); `with_prepare` on `SelectQ`/`InsertQ`/`DeleteQ` |
 
 ## Explicit omissions
 
@@ -675,13 +761,18 @@ semantics and SQL `NULL` differences; semantic rules are frozen in
 | fallible continuation variant | `into` / `group_by_into` are infallible; forwarding failures from a continuation is rejected by the compiler |
 | `Query` associated constructors | Entry is the free `linq.query.from*` function family only; there is no `q.from(...)` attached constructor |
 | `then_by` after a non-ordering clause | Non-ordering `OrderedQuery` clauses return `Query` and drop tie metadata; re-order with `order_by*` first |
-| Form S INSERT/UPDATE/DELETE/upsert/returning/execution/transactions | Phase 6 scope; Phase 5 is the build path only |
+| Form S upsert `excluded` / conflict filter / partial-index target / multi-row chunking | v1 upsert limits: no `excluded` column references, no conflict `WHERE` or partial-index target filter, no multi-row chunking (single-statement `on_conflict`; split batches at the caller) |
+| Form S auto-chunked insert exec | Builders emit one statement and fail `sql.Error.Usage` above `max_bind_params`; use multiple statements or pkg/sql `sql.insert_many_chunked`; no implicit transaction around `exec` |
+| Form S `UpdateQ.with_prepare` / explicit `returning_cols([str])` | pkg/sql `sql.Update` auto-caches static-shape statements, so `UpdateQ` has no `with_prepare`; typed `returning_*<R>` defaults to `RETURNING <R.columns()>` (and `returning_star` emits `*`) |
+| Form S `SelectQ.exec` | SELECT execution uses `query_as` / `query_one` / `query_opt` / `scalar` / `scalar_opt`; there is no `SelectQ.exec` |
+| Form S free execution functions (`exec`/`query_as`/`query_one`/`query_opt`/`scalar`/`scalar_opt`) | Would shadow `pkg/sql` in `namespace linq`; only builder methods exist |
+| Form S live PostgreSQL in default suite | No server in the dev environment; PostgreSQL is covered by golden `.Postgres`, `sql.Recorder(.Postgres)` and test-only `sql.pg` compile smoke; live PG is optional/CI with the unaudited crypto/TLS caveat |
 | Form S right/full joins | Out of v1 (SQLX-01); only `join` (`INNER JOIN`) and `left_join` (`LEFT JOIN`) exist |
-| Form S `distinct_on` / `ilike` / `for_update` / JSON / MySQL/DuckDB support | Out of v1 (SQLX-01, FUT-02); MySQL/DuckDB rendering is best-effort and untested in Phase 5 |
+| Form S `distinct_on` / `ilike` / `for_update` / JSON / MySQL/DuckDB support | Out of v1 (SQLX-01, FUT-02); MySQL/DuckDB rendering is best-effort and untested in v1 |
 | Form S typed projection structs / compile-time dialect markers / `sql.Batch` / `sql.Template` | Deferred (SQLX-02) |
 | Form S `WITH RECURSIVE` / CTE column lists | Not supported in v1 |
 | Form S second inner-join alias | No `inner_join` alias; `join` is the single canonical inner join |
-| Form S LIKE escaping helpers (`contains` / `starts_with` / `ends_with`) | Not in Phase 5; `%`/`_` in bound patterns are not escaped; no `ilike` |
-| Form S in-query IN chunking | No fake chunking; bind-limit overflow fails at build, larger sets need Phase 6 chunked execution or multiple queries |
-| Form S MySQL/DuckDB runtime testing | Untested in Phase 5; rendering is best-effort only |
+| Form S LIKE escaping helpers (`contains` / `starts_with` / `ends_with`) | Not in v1; `%`/`_` in bound patterns are not escaped; no `ilike` |
+| Form S in-query IN chunking | No fake chunking; bind-limit overflow fails at build, larger sets need multiple statements or pkg/sql `sql.insert_many_chunked` |
+| Form S MySQL/DuckDB runtime testing | Untested in v1; rendering is best-effort only |
 | Form S lambda-to-SQL / expression trees | Blood has no expression trees; Form S is a typed builder, not lambda translation |

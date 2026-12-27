@@ -15,16 +15,17 @@ vocabulary, naming rules and C# System.Linq mapping live in
 
 ## Overview
 
-Phase 5 ships the **build path** only: a typed table/column model plus a
-complete SELECT builder rendered to `(str, Vec<sql.Val>)` through
-`build(dialect)`, `to_sql(dialect)`, `to_query()`, `to_query_for(dialect)` and
-`with_prepare(mode)`. Building a query never opens a connection and never
-requires a database server. The builder is fully usable for golden-SQL checks,
-query composition, previews and prepared-statement planning.
-
-Writes, execution and transactions (`INSERT`/`UPDATE`/`DELETE`/upsert/returning,
-`sql.Db` helpers, `sql.tx*`, `sql.Patch`/`sql.FieldPatch`) belong to Phase 6;
-`linq.sql` does not execute queries in Phase 5.
+Form S covers the complete SQL lifecycle on Blood 0.0.24: the typed
+table/column model, the SELECT builder rendered to `(str, Vec<sql.Val>)`
+through `build(dialect)`, `to_sql(dialect)`, `to_query()`,
+`to_query_for(dialect)` and `with_prepare(mode)`, the typed write builders
+(`InsertQ<T>`, `UpdateQ<T>`, `DeleteQ<T>`, including upsert and `RETURNING`),
+execution helpers (`exec`, `query_as`, `query_one`, `query_opt`, `scalar`,
+`scalar_opt`) and transaction interop through `pkg/sql`. Building a query
+never opens a connection and never requires a database server; execution uses
+the ambient `sql.Db` and transactions are explicit `pkg/sql` transactions
+(there is no implicit transaction magic). The builder is usable for golden-SQL
+checks, query composition, previews and prepared-statement planning.
 
 The runtime dependency of `linq` is `pkg/sql` only (`.Clock` capability). Test
 code uses the test-only `pkg/sql.sqlite` (`sql.sqlite.Memory`) and
@@ -114,7 +115,7 @@ mapping explicitly.
 or `_` wildcards; caller-supplied values containing wildcard characters change
 the match semantics. SQLite `LIKE` is ASCII case-insensitive while PostgreSQL
 `LIKE` is case-sensitive, and `ilike`, `contains`, `starts_with` and
-`ends_with` helpers do not exist in Phase 5.
+`ends_with` helpers do not exist in v1.
 
 ## SELECT builder
 
@@ -247,7 +248,10 @@ SQL NULL and empty-set semantics differ from in-memory sequence aggregates:
     `DOUBLE PRECISION` (`Val.Real`).
   `Option<T>` columns use the same underlying type; `MIN`/`MAX` preserve the
   argument type (`INTEGER`/`BIGINT` → `Val.Int`, `REAL`/`DOUBLE PRECISION` →
-  `Val.Real`). Decoding aggregate results on PostgreSQL is a Phase 6 caveat.
+  `Val.Real`). PostgreSQL `NUMERIC` (`SUM(BIGINT)`, `AVG(INTEGER/BIGINT)`)
+  decodes as `Val.Text` through `sql.pg`; decode those results as
+  `str`/`Option<str>` or cast in SQL (see
+  [PostgreSQL backend and live integration](#postgresql-backend-and-live-integration)).
 
 ## Extended SQL
 
@@ -357,9 +361,10 @@ Restrictions (recorded as deferred `sql.Error.Usage`):
 
 Large `IN` sets above the limit are rejected at build; there is no fake
 in-query chunking (chunking an `IN` list inside one statement does not reduce
-the statement's total bind-parameter count). Larger sets require Phase 6
-chunked execution (multiple statements/queries) or explicit partitioning by
-the caller.
+the statement's total bind-parameter count). Larger sets require multiple
+statements/queries (for example several builder statements, or `pkg/sql`
+`sql.insert_many_chunked` for bulk inserts) or explicit partitioning by the
+caller.
 
 ### `to_query` vs `to_query_for`
 
@@ -370,8 +375,8 @@ the caller.
   OFFSET ?`, PostgreSQL `OFFSET $n`), applies the same gates and bind-limit
   check as `build`, and returns an errored `sql.Query` (preserving
   `PrepareMode`) when they fail.
-- Phase 6 execution must use `to_query_for(Db.dialect())` or `build(dialect)`
-  so dialect-native offset forms, gates and bind limits apply.
+- Execution must use `to_query_for(Db.dialect())` or `build(dialect)` so
+  dialect-native offset forms, gates and bind limits apply.
 
 ### Static vs dynamic query shape and caching
 
@@ -390,22 +395,440 @@ Use `with_prepare(sql.PrepareMode.Always)` to force prepared-statement caching
 for dynamic-shape queries, or `with_prepare(sql.PrepareMode.Never)` to disable
 preparation.
 
+## Write builders
+
+The write builders live in `namespace linq.sql` alongside `SelectQ<T>` and
+share the same deferred-error model: mutating methods are infallible, the
+first `sql.Error` wins, and it surfaces at `build`/`to_sql`/`to_query_for` or
+at an execution method (`exec`/`returning_*`). Values always bind as
+`sql.Val` parameters through `pkg/sql`; identifiers come from
+`@derive(sql.Table)` / `sql.Col<T>` handles and are quoted by `pkg/sql`.
+`to_query()` is a dialect-neutral preview (no dialect gates and no bind-limit
+check); `to_query_for(dialect)` applies dialect capabilities and the bind
+limit and returns an errored `sql.Query` preserving the builder's
+`PrepareMode` on failure.
+
+### INSERT and upsert — `InsertQ<T>`
+
+`linq.sql.insert<T>()` starts from `T.table()` and returns `InsertQ<T>`.
+
+- `set(col, value)` binds one typed column value for a single-row insert
+  (`sql.Col<U>`, `U: sql.ToVal`).
+- `set_many(col, values)` binds one value per row for a multi-row insert
+  (`values: [U]`, non-empty; every column must carry the same row count).
+  Columns are rendered in call order and parameters are bound row-major
+  (row 0 column 0, column 1, ..., row 1 column 0, ...).
+- `default_values()` renders `INSERT INTO <table> DEFAULT VALUES`.
+- `on_conflict(col)` appends a typed conflict-target column (repeat for a
+  multi-column target), followed by `do_nothing()` or
+  `do_update(col, value)` (repeat for each assignment).
+- `returning_star()` appends `RETURNING *`.
+- `with_prepare(mode)` attaches a `sql.PrepareMode` (`Auto`/`Always`/`Never`).
+- `to_query()` / `to_query_for(dialect)` / `build(dialect)` / `to_sql(dialect)`
+  render the statement; `exec()` returns the affected row count (`i64`).
+- `returning_one<R: sql.Row>()`, `returning_opt<R: sql.Row>()` and
+  `returning_all<R: sql.Row>()` execute the insert and decode the result;
+  unless `returning_star()` was called they default to
+  `RETURNING <R.columns()>` (each name validated through `push_ident`). An
+  empty `R.columns()` fails `sql.Error.Usage`.
+
+Deferred errors (`sql.Error.Usage`, first error wins) are recorded for:
+duplicate column, `set` mixing with a multi-row `set_many` count other than 1,
+`set_many` row-count mismatch, empty `set_many` list, mixing `set`/`set_many`
+with `default_values()`, and `sql.ToVal` failures such as a `u64` above
+`i64::MAX`. An insert with no column and no `default_values` records
+`sql.Error.Usage` at render time. `do_nothing` requires a conflict target and
+rejects a prior `do_update`; `do_update` requires a target, rejects a prior
+`do_nothing`, rejects duplicate assignment columns and binds every value as a
+`sql.Val` parameter.
+
+Dialect gates in `to_query_for`/`build`/`exec`/`returning_*`:
+
+- any upsert mode (`on_conflict`/`do_nothing`/`do_update`) requires
+  `DialectCaps.has_on_conflict`; unsupported dialects fail
+  `sql.Error.Usage` (no silent fallback);
+- `returning_star()` or a `returning_*` default column list requires
+  `DialectCaps.has_returning`;
+- the rendered statement must have `param_count() <= max_bind_params`.
+
+v1 upsert limits: there are no `excluded` column references, no conflict
+`WHERE`, no partial-index / target filter, and no multi-row chunking; a
+conflicting upsert either succeeds or fails with the dialect's deferred
+`sql.Error`, and large batches must be split by the caller.
+
+```blood
+let q = linq.sql.insert<User>()
+    .set(User.c().id, 1i64)
+    .set(User.c().email, "alice@example.com")
+    .on_conflict(User.c().email)
+    .do_update(User.c().age, 31i64)
+    .returning_one()
+// PostgreSQL: INSERT INTO "users" ("id", "email") VALUES ($1, $2)
+//   ON CONFLICT ("email") DO UPDATE SET "age" = $3 RETURNING "id", "email", "bio", "age"
+// SQLite: same with ? placeholders
+```
+
+Multi-row `set_many` (columns `id`, `email`, two rows) renders
+`INSERT INTO "users" ("id", "email") VALUES (?, ?), (?, ?)` with parameters
+`[1, "a", 2, "b"]`.
+
+### UPDATE and patch — `UpdateQ<T>`
+
+`linq.sql.update<T>()` returns `UpdateQ<T>`, a move-chain wrapper around
+`pkg/sql` `sql.Update` that delegates its guards and patch semantics.
+
+- `set(col, value)` assigns a bound value, `set_null(col)` assigns SQL `NULL`,
+  `set_default(col)` renders `col = DEFAULT` (gated by
+  `DialectCaps.has_set_default`: SQLite fails `sql.Error.Usage`, PostgreSQL
+  renders `DEFAULT`), and `set_if_some(col, opt)` drops the assignment on
+  `Option.None` while `Option.Some(v)` assigns `v`. For a nullable
+  `sql.Col<Option<U>>` the option is `Option<Option<U>>`:
+  `.Some(Option.Some(v))` sets, `.Some(Option.None)` sets `NULL`, `.None`
+  skips; use `set_null` or `set(col, Option.None)` to clear a nullable column.
+- `set_patch(col, patch, not_null: bool = false)` applies one
+  `sql.FieldPatch<T>` or `std.FieldPatch<T>` through `sql.PatchField`;
+  `apply_patch<P: sql.Patch>(patch)` applies a `@derive(sql.Patch)` struct via
+  `P.apply(patch, mut u)`. Patch semantics are `pkg/sql`'s: `.Unchanged` skips
+  the column, `.Clear` renders `"col" = NULL` (or fails `sql.Error.Constraint`
+  when `not_null` is true), `.Default` renders `"col" = DEFAULT` (gated by
+  `has_set_default`), and `.Set(v)` binds `v` as a `sql.Val` parameter. Field
+  order is SET order; duplicate resolved columns are rejected by the derive.
+  An all-`Unchanged` patch leaves zero SET columns, so building fails
+  `sql.Error.Usage`. Nullary variants need a typed local:
+  `let p: sql.FieldPatch<Option<str>> = sql.FieldPatch.Clear`.
+- WHERE support is canonical `where(pred)`, `where_eq(col, value)` (delegates
+  to `linq.sql.eq`, so `Option.None` renders `IS NULL`) and
+  `where_if(cond, pred)`; `where` is the documented analogue of `pkg/sql`
+  `sql.Update.where_query` and there is **no** `where_query` alias.
+  Predicates combine with `AND` and are parenthesized; an empty, blank or
+  errored predicate records deferred `sql.Error` (never silently dropped);
+  `where_if(false, ok)` drops the predicate while an errored predicate is
+  preserved.
+- **Unbounded guard:** building or executing an UPDATE with zero WHERE
+  predicates fails `sql.Error.Usage` unless `allow_unbounded()` was called
+  explicitly (mirrors `sql.Update`).
+- `returning_star()` appends `RETURNING *`; there is no explicit
+  `returning_cols([str])` method (`returning_*<R>` covers column lists).
+  `UpdateQ` has **no** `with_prepare`: `pkg/sql` `sql.Update` keeps its
+  auto-caching behavior.
+- `to_query()` / `to_query_for(dialect)` / `build(dialect)` / `to_sql(dialect)`;
+  `exec()` returns affected rows; `returning_one/opt/all<R: sql.Row>()` decode
+  the returned rows.
+
+`UpdateQ.to_query()` and `to_query_for(dialect)` are a re-encoding bridge:
+they render through `sql.Update.build` and split `?` or `$n` placeholders back
+into `lit` chunks + bound `push_val` holes. `to_query()` tries `.Sqlite`,
+falls back to `.Postgres` when the SQLite render fails (for example `DEFAULT`
+gated on SQLite), applies only the structural guards (deferred error,
+non-empty SET, WHERE/unbounded) and does **not** apply dialect capability
+gates or the bind-limit check. `to_query_for(dialect)` renders the requested
+dialect, applies gates and the bind limit, and returns an errored `sql.Query`
+(with `PrepareMode.Auto`) on failure. **Caveat:** the re-encoding assumes
+rendered SQL contains no literal `?` or `$n` outside placeholders; typed
+predicates bind every value, but a raw `sql.frag` containing literal `?`/`$n`
+in a `where` predicate can be misread. Execution methods
+(`exec`/`returning_*`) delegate to `sql.Update` directly and are unaffected;
+`build`/`to_sql` are also direct. `UpdateQ.build` adds the dialect
+bind-parameter limit check (`params.len() > max_bind_params` ->
+`sql.Error.Usage`) on top of `sql.Update.build`.
+
+### DELETE — `DeleteQ<T>`
+
+`linq.sql.delete<T>()` returns `DeleteQ<T>` with its own SQL render.
+
+- `where(pred)`, `where_eq(col, value)` and `where_if(cond, pred)` append
+  WHERE predicates (combined with `AND`). An empty, blank or errored predicate
+  records deferred `sql.Error.Usage` instead of being silently dropped;
+  `where_if(false, ok)` drops the predicate while an errored predicate
+  preserves its error.
+- **Mandatory WHERE guard:** building or executing without any WHERE predicate
+  fails `sql.Error.Usage` unless `allow_unbounded()` was called explicitly.
+- `returning_star()` appends `RETURNING *` (gated by `has_returning`);
+  `with_prepare(mode)` attaches `sql.PrepareMode`.
+- `to_query()` / `to_query_for(dialect)` / `build(dialect)` / `to_sql(dialect)`;
+  `exec()` returns the affected row count; `returning_one/opt/all<R: sql.Row>()`
+  decode returned rows (defaulting to `RETURNING <R.columns()>` unless
+  `returning_star()` was called; an empty `R.columns()` fails
+  `sql.Error.Usage`).
+
+`DeleteQ.to_query()` applies only the structural mandatory-WHERE guard (no
+dialect gates or bind limit); `to_query_for(dialect)` applies `has_returning`
+and the bind limit and returns an errored `sql.Query` preserving
+`PrepareMode` on failure.
+
+## Execution
+
+Execution helpers live on the builders and require the ambient `sql.Db`;
+every one declares `needs { sql.Db } fails { sql.Error }` and propagates
+errors with `?`:
+
+- `InsertQ.exec` / `UpdateQ.exec` / `DeleteQ.exec` return the affected row
+  count (`i64`).
+- `InsertQ/UpdateQ/DeleteQ.returning_one<R: sql.Row>()` decodes the single
+  returned row as `R`; `returning_opt<...>()` returns `Option<R>`;
+  `returning_all<...>()` returns `Vec<R>`.
+- `SelectQ.query_as<T, R: sql.Row>()` returns `Vec<R>`;
+  `query_one<T, R>()` returns `R`; `query_opt<T, R>()` returns `Option<R>`;
+  `scalar<T, U: sql.FromVal>()` returns `U`; `scalar_opt<T, U>()` returns
+  `Option<U>`.
+
+Every helper renders the builder through `q.to_query_for(sql.Db.dialect())`
+before calling the matching `pkg/sql` `Query` runner. Dialect gates,
+dialect-native offset forms and the bind-limit check therefore apply before
+execution, and deferred builder errors fail before any SQL runs. `Query`
+runner semantics are `pkg/sql`'s: `query_one` fails `sql.Error.NotFound` on
+zero rows and `sql.Error.Decode` on more than one row; `query_opt` returns
+`Option.None` on zero rows and fails `sql.Error.Decode` on more than one row;
+`scalar` fails `sql.Error.NotFound` on zero rows and `sql.Error.Decode` when
+the result shape is not one column or the value does not decode; `scalar_opt`
+returns `Option.None` for zero rows or a SQL `NULL` cell and fails
+`sql.Error.Decode` on more than one row, a non-single-column shape or a decode
+error. `returning_one`/`returning_opt`/`returning_all` delegate to the same
+`pkg/sql` returning runners.
+
+There are **no free execution functions** (`exec`, `query_as`, `query_one`,
+`query_opt`, `scalar`, `scalar_opt`) in `linq.sql` — free functions with those
+names would shadow `pkg/sql` in `namespace linq` — and there is no
+`SelectQ.exec`. Use the builder methods only.
+
+**Annotated binding inference (Blood 0.0.24).** Generic-receiver methods with
+their own `R`/`U` type parameter cannot be called with a partial type-argument
+list (`q.query_as<User>()` fails to compile: the compiler requires all type
+arguments on generic-receiver methods). Bind the result to a typed local
+instead:
+
+```blood
+let rows: Vec<User> = linq.sql.from<User>().query_as()?;
+let one: User = linq.sql.from<User>().first().query_one()?;
+let maybe: Option<User> = linq.sql.from<User>()
+    .where(linq.sql.eq(User.c().email, "a@example.com")).query_opt()?;
+let n: i64 = linq.sql.from<User>().count().scalar()?;
+let maybe_n: Option<i64> = linq.sql.from<User>().count().scalar_opt()?;
+let inserted: User = linq.sql.insert<User>()
+    .set(User.c().id, 7i64).set(User.c().email, "g@example.com")
+    .returning_one()?;
+let deleted: Vec<User> = linq.sql.delete<User>()
+    .where_eq(User.c().id, 7i64).returning_all()?;
+```
+
+## Transactions
+
+`linq` wraps no transactions and adds no implicit transaction magic: outside
+an explicit transaction each `exec`/`returning_*`/`query_*` runs as a single
+auto-commit operation. Transactions, savepoints and retries are the `pkg/sql`
+APIs:
+
+- `sql.tx(body)` starts a `TxMode.Deferred` transaction, `sql.tx_write(body)`
+  a `TxMode.Immediate` transaction, and `sql.tx_with(mode, body)` an explicit
+  mode (`Deferred`/`Immediate`/`Exclusive`/`ReadOnly`). The body receives
+  `mut tx: sql.Tx`; the transaction commits on normal return and rolls back
+  on a body error or commit failure. `sql.Tx` is linear (it cannot be
+  dropped).
+- **Pattern A — `provide { sql.InTx(tx.id()) }`** rebinds the ambient
+  `sql.Db` to the transaction, so ordinary `needs { sql.Db }` helpers
+  (`InsertQ.exec`, `SelectQ.query_as`, `UpdateQ.exec`, `DeleteQ.exec`, ...)
+  execute inside it. Invoke `needs { sql.Db }` helpers (including
+  `sql.savepoint` and nested `sql.tx*`) from a regular helper function while
+  `InTx` is provided, not directly in a stacked stateful closure. Under
+  `InTx`, nested `begin`/`commit`/`rollback` become savepoints (`sp_1`,
+  `sp_2`, ...), and `sql.exec_script` fails `sql.Error.Usage`.
+- **Pattern B — direct `sql.Tx.*`.** `sql.Tx` runners (`tx.exec(q)`,
+  `tx.query_as/query_one/query_opt/scalar/scalar_opt`, `tx.returning_*`,
+  `sql.Tx.patch_one`) take a rendered `sql.Query`; render builders with
+  `to_query_for(sql.Db.dialect())` (or `build` for previews) and pass the
+  result:
+  `tx.exec(linq.sql.insert<User>()...to_query_for(sql.Db.dialect()))?`.
+- **Savepoints:** `sql.savepoint(body)` runs a nested savepoint inside an
+  active transaction (under `InTx` it opens `sp_N`); a failing savepoint body
+  rolls back only that nested scope while outer work stays intact.
+- **Nested transactions:** a `sql.tx*` started directly inside another
+  transaction without `InTx` starts a second transaction — SQLite fails with
+  `sql.Error.Busy`, while PostgreSQL runs it on another connection. Inside
+  `InTx`, nested `sql.tx*` becomes a savepoint.
+- **Retries:** `sql.tx_retry`, `sql.tx_retry_write` and
+  `sql.tx_retry_with(mode, attempts, body)` retry only `sql.Error.Busy` and
+  `sql.Error.Timeout` (immediate, no backoff). `attempts` is the total attempt
+  count (`0` fails `sql.Error.Usage` without touching `Db`). The body returns
+  `Result<T, E>` (wrap it in `try`) because Blood cannot catch a forwarded
+  failure inside `try`; a commit `Timeout` repeats the body, so the body must
+  be idempotent.
+- Calling a builder helper inside a `sql.tx` body **without** `InTx` or
+  `Tx.*` runs in `sql.TxScope.Auto` (a separate auto-commit operation, or an
+  SQLite writer `Busy`); there is no implicit transaction rebinding.
+
+```blood
+let inserted = sql.tx_write(|mut tx: sql.Tx| -> i64 {
+    provide { sql.InTx(tx.id()) } {
+        linq.sql.insert<User>()
+            .set(User.c().id, 1i64)
+            .set(User.c().email, "tx@example.com")
+            .exec()
+    }
+})?;
+```
+
+In `sql.sqlite.Memory`, `sql.tx_write` renders `BEGIN IMMEDIATE`, the
+builder's `exec` records a `TxExec` on the `sql.Recorder` with the transaction
+id, and a normal return records `Commit`; a failing body records `Rollback`
+and the row is not persisted.
+
+## PostgreSQL backend and live integration
+
+Both SQLite and PostgreSQL are supported `sql.Dialect` values with runtime
+`DialectCaps` gating. SQLite has in-process execution coverage through
+`sql.sqlite.Memory`; PostgreSQL is a supported backend whose SQL, bound
+parameters and call sequences are covered in the test suite without a server:
+
+- golden `build(.Postgres)` / `to_sql(.Postgres)` output with `$1`, `$2`, ...
+  placeholders and PostgreSQL quoting;
+- `sql.Recorder(.Postgres)` assertions over recorded
+  `Dialect`/`Exec`/`Returning`/`Begin`/`TxExec`/`Commit`/`Rollback` calls, SQL
+  text and bound `sql.Val` parameters;
+- a test-only `sql.pg` compile smoke check (`DEFAULT_MAX_SIZE`,
+  `DEFAULT_STMT_CACHE_CAP`, `PoolConfig`).
+
+Live PostgreSQL is optional and CI-only: there is no PostgreSQL server in the
+default development environment, so the required suite never connects to a
+server. When a server is available, run the same builders against a
+consumer-provided `sql.pg` adapter (`sql.pg.Open`/`Pooled`); create the schema
+with `T.create_table_sql(.Postgres)` or `sql.migrate`, then exercise the same
+builders and execution helpers through `provide { sql.pg... }`. `sql.pg` is
+**consumer-supplied** and test-only in this repository: its `pg`/`tls`/
+`tls.io` stack carries pre-alpha, **unaudited** cryptography/TLS and is never a
+runtime dependency of `linq`.
+
+PostgreSQL decoding caveats:
+
+- `sql.pg` decodes `NUMERIC` (and other non-builtin OIDs) as `Val.Text`.
+  `SUM(BIGINT)` and `AVG(INTEGER)`/`AVG(BIGINT)` return `NUMERIC`, so decode
+  them as `str`/`Option<str>` (or cast in SQL) rather than `i64`/`f64`;
+  `SUM(INTEGER)` returns `BIGINT` (`Val.Int`) and `SUM`/`AVG` over `REAL`/
+  `DOUBLE PRECISION` return `Val.Real`.
+- When pooling through PgBouncer in transaction mode, configure the `sql.pg`
+  pool with `PoolConfig { stmt_cache: .Off }` so prepared statements are not
+  pinned to backend connections; prepared-statement caching relies on session
+  affinity otherwise.
+
+MySQL and DuckDB dialects have `DialectCaps` entries but are not runtime
+tested in v1.
+
+## Consumer manifest
+
+`linq`'s `package.blood` keeps `pkg/sql` as its only runtime dependency and
+deliberately **omits** a `caps` ceiling: a ceiling listing all test
+capabilities would force every consumer to request `.Fs`, `.Net`, `.Random`
+and `.Stdio` in addition to `.Clock`. With the ceiling omitted, the build-only
+consumer manifest is:
+
+```text
+Dep { name: "linq", caps: [.Clock] }
+```
+
+```text
+Grant { via: ["linq", "sql"], caps: [.Clock] }
+```
+
+The `.Clock` capability covers the transitive `pkg/sql` dependency; a fresh
+Git consumer (`Dep { name: "linq", source: .Git { ... }, caps: [.Clock] }`
+plus the grant above) resolves `pkg: 2 verified dependencies` (`linq` and
+`sql`) and passes `blood check`. The build path (`linq.sql` builders and
+`build`/`to_sql`/`to_query`/`to_query_for`) needs only these two lines — no
+database adapter and no extra capability.
+
+**Execution adapter manifest.** Execution helpers require an ambient `sql.Db`,
+which a consumer supplies by adding an adapter:
+
+- **SQLite adapter** (`sql.sqlite` is test-only inside the `linq` repository;
+  consumers adding runtime SQLite declare it themselves):
+
+  ```text
+  Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+  ```
+
+  ```text
+  Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }
+  ```
+
+  and provide `provide { std.sys.Clock.Fixed, sql.sqlite.Memory }` (or
+  `sql.sqlite.MemoryWith(MemoryOptions { migrations })`) when running the
+  SQLite `sql.Db` layer.
+
+- **PostgreSQL adapter** (`sql.pg`, consumer-supplied; never a `linq` runtime
+  dependency):
+
+  ```text
+  Dep { name: "sql.pg", source: .Blood, caps: [.Clock, .Fs, .Net, .Random] }
+  ```
+
+  ```text
+  Grant { via: ["sql.pg", "pg"], caps: [.Clock, .Fs, .Net, .Random] }
+  Grant { via: ["sql.pg", "tls"], caps: [.Fs] }
+  Grant { via: ["sql.pg", "pg", "tls.io"], caps: [.Fs, .Net] }
+  ```
+
+  Its `pg`/`tls`/`tls.io` stack carries pre-alpha **unaudited** crypto/TLS —
+  do not use in production.
+
+The repository's own test manifest adds `pkg/verify`, `pkg/sql.sqlite` and
+`pkg/sql.pg` as `test_deps` (with the grants above) and locks 9 verified
+dependencies; runtime `deps` stays `pkg/sql` only.
+
 ## pkg/sql interop and boundaries
 
-- `@derive(sql.Table)` and `@derive(sql.Row)` remain the only schema and row
-  decode sources; `sql.migrate` remains the migration surface and is not
-  duplicated by `linq`.
-- Use explicit column aliases for reliable `sql.Row` decoding; `count()`
-  projects `COUNT(*) AS "count"` so the column name is portable.
-- `sql.Recorder(dialect)` / `sql.RecorderCtrl` is the in-memory `sql.Db` test
-  double: recorded `RecordedCall.Query { sql, params }` values equal
-  `build(dialect)` for non-offset-only queries.
-- `sql.Patch`, `sql.FieldPatch`, `sql.Tx` and writes/execution belong to
-  Phase 6; `SelectQ` produces `sql.Query` values compatible with the Phase 6
-  execution helpers.
-- `sql.pg` is a **test-only** dependency: its `pg`/`tls`/`tls.io` stack carries
-  `unaudited` crypto/TLS and is never a runtime dependency; `pkg/sql` is the
-  only runtime dependency.
+`linq.sql` is a typed layer over `pkg/sql`; it adds no second schema, row
+decode, patch, transaction or migration system.
+
+- **Schema and migrations.** `@derive(sql.Table)` (`T.table()`, `T.cols()`,
+  `T.cols_as(alias)`, `T.create_table_sql(dialect)`) and `@derive(sql.Row)`
+  remain the only schema/row sources. `sql.migrate` is the migration surface
+  (forward-only, SHA-256 checksums) and is not duplicated.
+  `sql.sqlite.MemoryWith(MemoryOptions { migrations })` applies migrations
+  before entering the scope. Derived table CRUD (`T.insert`, `T.find`,
+  `T.update`, `T.delete`) coexists with `linq.sql` builders on the same
+  database; derived CRUD is single-row/full-struct and PK-oriented, while
+  `linq.sql` builders cover subsets, multi-row inserts, upserts, guards and
+  `RETURNING`.
+- **`sql.Row` decode.** `@derive(sql.Row)` matches columns by name and
+  `@sql.Row(column: "...")` renames a field's source column. Requested
+  duplicate or missing columns fail `sql.Error.Decode`; extra returned
+  columns are ignored; `Option<T>` maps SQL `NULL` to `None`; `FromVal` typing
+  is strict (`SELECT 1` decoded as `f64` or `str` fails `Decode`, `SELECT 1.5`
+  as `i64` fails, `SELECT -1` as `u64` fails, `SELECT 1` as `bool` is `Ok`).
+  Use explicit column aliases for reliable decoding.
+- **Patches.** `sql.FieldPatch<T>` (with `Unchanged`/`Clear`/`Default`/`Set`)
+  and `std.FieldPatch<T>` interop through `UpdateQ.set_patch` and
+  `@derive(sql.Patch)` through `UpdateQ.apply_patch`; `sql.patch_one`/
+  `sql.patch_opt`/`sql.Tx.patch_one` remain the pkg/sql patch entry points and
+  produce the same UPDATE SQL for the same patch + key predicate. Field order
+  is SET order; `.Clear` on a `not_null` field fails `sql.Error.Constraint`;
+  `.Default` on a dialect without `has_set_default` (SQLite) fails
+  `sql.Error.Usage`; an all-`Unchanged` patch makes `patch_one` issue a
+  SELECT while an all-`Unchanged` `UpdateQ.apply_patch` has zero SET and fails
+  `sql.Error.Usage`.
+- **`sql.Recorder`.** `sql.Recorder(dialect)` with `sql.RecorderCtrl` is the
+  in-memory `sql.Db` test double for exact SQL/parameter/call-sequence
+  assertions (`Dialect`, `Exec`, `Returning`, `Begin`, `TxExec`, `Commit`,
+  `Rollback`; ordered responses and errors via `push_rows`/`push_exec`/
+  `push_rows_err`/`push_exec_err`/`push_begin`, `clear_calls`/`reset`).
+  Recorded `Query` text/params equal `build(dialect)` for non-offset-only
+  statements.
+- **Transactions.** `sql.Tx`/`sql.InTx`/`sql.tx`/`tx_write`/`tx_with`/
+  `savepoint`/`tx_retry*` are used directly (see Transactions above);
+  `linq.sql` wraps none of them and adds no implicit transaction.
+- **Large batches.** `pkg/sql` exposes `sql.insert_many` and
+  `sql.insert_many_chunked` free functions for Db-coupled bulk inserts. They
+  take `(table: str, cols: [str], rows: [R], encode)` (column names as
+  `[str]`, an encoder to `sql.Val`), return the affected row count, validate
+  identifiers/schema even for empty rows (0 rows returns 0 without `Db`
+  calls), and split rows across the bind limit with an implicit
+  `TxMode.Immediate` transaction for multi-chunk batches (rolling back on any
+  error; under `InTx` they use a savepoint). They support no `RETURNING`,
+  upsert, `default_values` or typed column selection — use `linq.sql` builders
+  for those and `insert_many_chunked` (or several statements) when a batch
+  exceeds `max_bind_params`.
+- `sql.pg` is a **test-only** dependency: its `pg`/`tls`/`tls.io` stack
+  carries `unaudited` crypto/TLS and is never a runtime dependency; `pkg/sql`
+  is the only runtime dependency.
 
 ## Dialect differences
 
@@ -416,13 +839,17 @@ preparation.
 | DEFAULT NULL ordering (ASC) | NULLs first | NULLs last | `asc`/`desc` always emit explicit `NULLS LAST`; `order(...)` selects explicit placement |
 | Explicit `NULLS FIRST/LAST` | supported | supported | not supported by MySQL |
 | `LIKE` case sensitivity | ASCII case-insensitive | case-sensitive | no `ilike` in v1 |
-| `has_set_default` | `false` | `true` | Phase 6 update caveat |
-| `has_returning` | `true` | `true` | Phase 6 writes |
+| `has_returning` | `true` | `true` | `RETURNING *` / `returning_*`; MySQL fails `sql.Error.Usage` |
+| `has_on_conflict` | `true` | `true` | upsert `ON CONFLICT`; MySQL fails `sql.Error.Usage` |
+| `has_set_default` | `false` | `true` | `set_default` / patch `.Default`: SQLite fails `sql.Error.Usage`, PostgreSQL renders `DEFAULT` |
+| `DEFAULT VALUES` | supported | supported | `InsertQ.default_values()` |
+| Transaction modes | `BEGIN DEFERRED` / `BEGIN IMMEDIATE` / `BEGIN EXCLUSIVE` | `BEGIN` / `READ COMMITTED` / `SERIALIZABLE` | `sql.tx` (Deferred), `sql.tx_write` (Immediate), `sql.tx_with(mode)`; `ReadOnly` = `READ COMMITTED READ ONLY` on PostgreSQL |
 | `INTERSECT ALL` / `EXCEPT ALL` | rejected (`sql.Error.Usage`) | rendered | `UNION ALL` works on both |
 | Offset only | `LIMIT -1 OFFSET ?` | `OFFSET $n` | `to_query()` neutral sentinel |
 
 MySQL and DuckDB dialects can be built on a best-effort basis but are untested
-in Phase 5; no runtime support or testing claims are made for them.
+in v1; no runtime support or testing claims are made for them (MySQL lacks
+`has_returning` and `has_on_conflict`, so gated writes fail `sql.Error.Usage`).
 
 ## Worked examples
 
@@ -553,19 +980,37 @@ test "recorder postgres matches build" {
 
 ## Limitations and out of scope
 
-- Writes, execution and transactions (INSERT/UPDATE/DELETE/upsert/returning,
-  `exec`/`query_as`/`scalar`, `sql.tx*`) arrive in Phase 6; Phase 5 is
-  build-only.
+- v1 writes do not support upsert `excluded` column references, conflict
+  `WHERE`, partial-index/target filters or multi-row chunking; a multi-row
+  upsert is a single statement (the caller splits batches).
+- There is no auto-chunked insert execution: builders emit one statement and
+  fail `sql.Error.Usage` above `max_bind_params`; large batches require
+  multiple statements or the Db-coupled `pkg/sql` `sql.insert_many_chunked`.
+- `UpdateQ` has no `with_prepare` (`pkg/sql` `sql.Update` auto-caches
+  static-shape statements) and no explicit `returning_cols([str])`; typed
+  `returning_one/opt/all<R>` default to `RETURNING <R.columns()>`.
+- `UpdateQ.to_query`/`to_query_for` re-encode rendered SQL placeholders back
+  into `sql.Query`; a raw `sql.frag` containing literal `?`/`$n` inside a
+  `where` predicate can be misread. Prefer `build`/`to_sql` or direct
+  execution methods, which delegate to `sql.Update` without re-encoding.
+- There is no `SelectQ.exec`: SELECT execution is `query_as`, `query_one`,
+  `query_opt`, `scalar` and `scalar_opt`; there are no free execution
+  functions in `linq.sql` (namespace shadowing).
+- Live PostgreSQL is not part of the required test suite (no server in the
+  dev environment); PostgreSQL is covered by golden `.Postgres`,
+  `sql.Recorder` and a test-only `sql.pg` compile smoke. `sql.pg`/`pg`/`tls`/
+  `tls.io` carry unaudited pre-alpha crypto/TLS.
+- MySQL and DuckDB runtime support is untested in v1 (best-effort rendering
+  only; MySQL gates `RETURNING` and `ON CONFLICT`).
 - Right and full joins are out of v1; `join` is the only inner join and there
   is no second inner-join alias.
 - `distinct_on`, `ilike`, `for_update`, JSON operations, typed projection
   structs, compile-time dialect markers and `sql.Batch`/`sql.Template`
   integration are out of v1 (SQLX-01/SQLX-02).
-- MySQL and DuckDB runtime support is untested in Phase 5.
 - `WITH RECURSIVE` and CTE column lists are not supported.
 - `Option` operands are strict: nullable columns require `Option` operands and
   there is no automatic unwrapping.
 - There are no LIKE escaping helpers (`contains`/`starts_with`/`ends_with`) in
-  Phase 5; `%`/`_` in patterns are not escaped.
+  v1; `%`/`_` in patterns are not escaped.
 - There is no in-query bind chunking: bind-limit overflow fails at build, and
-  larger batches are a Phase 6 chunked-execution concern.
+  larger batches require multiple statements or `sql.insert_many_chunked`.
