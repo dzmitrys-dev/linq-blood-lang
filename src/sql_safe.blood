@@ -1,0 +1,1060 @@
+/// Keyset paging, versioned updates, chunked writes, required filters and safe text
+/// search helpers over the typed SQL builders (namespace `linq.sql`).
+namespace linq.sql
+
+/// One keyset ordering key: rendered column query, direction and validated metadata.
+priv struct KeysetKey {
+    priv name: str,
+    priv col: sql.Query,
+    priv ascending: bool,
+    priv unique: bool,
+    priv validated: bool
+}
+
+/// Keyset-paged SELECT builder over a `SelectQ<T>` (C# `Keyset`/seek pagination
+/// builder analogue; wraps a typed SELECT, adds ordered keys and a cursor predicate).
+/// Keys must be unique and non-nullable at the last key; the builder renders `ORDER BY` in
+/// key order and adds a bound-parameter cursor predicate for `.after(cursor)` (forward) or
+/// `.before(cursor)` (backward). Backward execution fetches the nearest preceding rows in
+/// reversed SQL order and reverses the decoded page back to canonical key order. Key
+/// metadata (`nullable`/`primary_key`/`unique`) is validated through `T.column_defs()` when
+/// the SELECT source is the main table without joins; for joined or opaque
+/// (`from_query`/`from_cte`/`from_subquery`) sources metadata validation is skipped and keys
+/// are rendered unqualified, so key columns must be unambiguous and projected.
+pub struct KeysetQ<T> {
+    priv inner: SelectQ<T>,
+    priv keys: Vec<KeysetKey>,
+    priv cursor: Option<Vec<sql.Val>>,
+    priv backward: bool,
+    priv err: Option<sql.Error>
+}
+
+priv fn keyset_note_err<T>(move q: KeysetQ<T>, e: sql.Error) -> KeysetQ<T> {
+    let out: KeysetQ<T> = move q
+    if out.err is Option.None {
+        out.err = Option.Some { value: e }
+    }
+    out
+}
+
+priv fn keyset_clone_slice(xs: [sql.Val]) -> Vec<sql.Val> {
+    let out: Vec<sql.Val> = Vec.with_capacity<sql.Val>(xs.len())
+    for i in 0u64..xs.len() {
+        out.push(xs[i].clone())
+    }
+    out
+}
+
+priv fn keyset_opt_vals_clone(o: Option<Vec<sql.Val>>) -> Option<Vec<sql.Val>> {
+    match o {
+        Option.None => Option<Vec<sql.Val>>.None,
+        Option.Some { value } => {
+            let out: Vec<sql.Val> = Vec.with_capacity<sql.Val>(value.len())
+            for i in 0u64..value.len() {
+                out.push(value[i].clone())
+            }
+            Option<Vec<sql.Val>>.Some { value: out }
+        }
+    }
+}
+
+priv fn keyset_set_cursor<T>(move q: KeysetQ<T>, cursor: [sql.Val], backward: bool) -> KeysetQ<T> {
+    let out: KeysetQ<T> = move q
+    if out.err is Option.Some { .. } {
+        return out
+    }
+    let vals: Vec<sql.Val> = keyset_clone_slice(cursor)
+    out.cursor = Option.Some { value: vals }
+    out.backward = backward
+    out
+}
+
+/// Convert a typed SELECT into a keyset paging builder (C# seek/keyset pagination entry
+/// analogue); existing filters and projections are preserved. Queries with an explicit
+/// `order_by` or a set operation record deferred `sql.Error.Usage` because keyset paging
+/// supplies its own ordering. Add keys with `key_asc`/`key_desc` and a cursor with
+/// `after`/`before`; without a cursor the first page is returned.
+/// Example: `linq.sql.from<User>().keyset().key_desc(User.c().created_at).key_asc(User.c().id).limit(20)`.
+pub fn SelectQ.keyset<T>(move q: SelectQ<T>) -> KeysetQ<T> {
+    let bad: bool = q.orders.len() > 0u64 || q.first_arm is Option.Some { .. }
+    let out: KeysetQ<T> = KeysetQ {
+        inner: q,
+        keys: Vec.new<KeysetKey>(),
+        cursor: Option<Vec<sql.Val>>.None,
+        backward: false,
+        err: Option<sql.Error>.None
+    }
+    if bad && out.inner.err is Option.None {
+        out.err = Option.Some { value: sql.Error.Usage }
+    }
+    out
+}
+
+priv fn keyset_add_key<T: sql.Table, U>(
+    move q: KeysetQ<T>,
+    col: sql.Col<U>,
+    ascending: bool
+) -> KeysetQ<T> {
+    let out: KeysetQ<T> = move q
+    if out.err is Option.Some { .. } {
+        return out
+    }
+    if sql.Col.table(col) != T.table_name() {
+        return keyset_note_err(out, sql.Error.Usage)
+    }
+    let col_name: str = sql.Col.name(col)
+    for i in 0u64..out.keys.len() {
+        if out.keys[i].name == col_name {
+            return keyset_note_err(out, sql.Error.Usage)
+        }
+    }
+    let main_source: bool = !out.inner.unknown_source
+        && out.inner.joins.len() == 0u64
+        && out.inner.source_tables.len() == 1u64
+        && out.inner.source_tables[0] == T.table_name()
+    let unique: bool = false
+    if main_source {
+        let defs: Vec<sql.ColumnDef> = T.column_defs()
+        let found: bool = false
+        for i in 0u64..defs.len() {
+            if defs[i].name == col_name {
+                found = true
+                if defs[i].nullable {
+                    return keyset_note_err(out, sql.Error.Usage)
+                }
+                unique = defs[i].primary_key || defs[i].unique
+            }
+        }
+        if !found {
+            return keyset_note_err(out, sql.Error.Usage)
+        }
+    }
+    out.keys.push(KeysetKey {
+        name: col_name,
+        col: column_query(col),
+        ascending,
+        unique,
+        validated: main_source
+    })
+    out
+}
+
+/// Add an ascending keyset ordering key (C# `OrderBy` key in a seek page); the column must
+/// belong to the main table `T`, and when the source is the plain `T` table it must be
+/// non-nullable per `T.column_defs()` (otherwise deferred `sql.Error.Usage`). Add a unique
+/// non-nullable key last so the sort order is total. Keys render as `col ASC NULLS LAST`
+/// (or `col DESC` for `key_desc`) and values bind as parameters.
+/// Example: `linq.sql.from<User>().keyset().key_asc(User.c().id).limit(10)`.
+pub fn KeysetQ.key_asc<T: sql.Table, U>(move q: KeysetQ<T>, col: sql.Col<U>) -> KeysetQ<T> {
+    keyset_add_key<T, U>(move q, col, true)
+}
+
+/// Add a descending keyset ordering key (C# `OrderByDescending` key in a seek page); the
+/// column must belong to the main table `T`, and when the source is the plain `T` table it
+/// must be non-nullable per `T.column_defs()` (otherwise deferred `sql.Error.Usage`). The
+/// last key must be unique in `T.column_defs()`; nullable or non-unique last keys fail
+/// `sql.Error.Usage` before the database is reached.
+/// Example: `linq.sql.from<User>().keyset().key_desc(User.c().created_at).key_asc(User.c().id)`.
+pub fn KeysetQ.key_desc<T: sql.Table, U>(move q: KeysetQ<T>, col: sql.Col<U>) -> KeysetQ<T> {
+    keyset_add_key<T, U>(move q, col, false)
+}
+
+/// Set the forward cursor (`after` keyset) using bound cursor values in key order (C# seek
+/// cursor predicate analogue); renders the rows strictly after the cursor in key order.
+/// The cursor length must equal the key count and no value may be SQL `NULL` (otherwise
+/// deferred `sql.Error.Usage` before the database is reached); values bind as parameters.
+/// Example: `linq.sql.from<User>().keyset().key_asc(User.c().id).after([sql.Val.Int(10i64)]).limit(20)`.
+pub fn KeysetQ.after<T>(move q: KeysetQ<T>, cursor: [sql.Val]) -> KeysetQ<T> {
+    keyset_set_cursor<T>(move q, cursor, false)
+}
+
+/// Set the backward cursor (`before` keyset) using bound cursor values in key order (C# seek
+/// previous-page predicate analogue); fetches the rows strictly before the cursor with the
+/// reversed ordering and limit so the nearest predecessors are selected, and reverses the
+/// decoded page back into canonical key order. Cursor length and NULL values are validated
+/// with deferred `sql.Error.Usage` before the database is reached.
+/// Example: `linq.sql.from<User>().keyset().key_asc(User.c().id).before([sql.Val.Int(20i64)]).limit(20)`.
+pub fn KeysetQ.before<T>(move q: KeysetQ<T>, cursor: [sql.Val]) -> KeysetQ<T> {
+    keyset_set_cursor<T>(move q, cursor, true)
+}
+
+/// Append a WHERE predicate to the wrapped keyset SELECT (C# `Where` filter combined with
+/// keyset paging); existing filters are preserved and the cursor predicate is added at render.
+/// An errored predicate is preserved; an empty ok predicate is ignored like `SelectQ.where`.
+/// Example: `linq.sql.from<User>().keyset().key_asc(User.c().id).where(linq.sql.eq(User.c().active, true))`.
+pub fn KeysetQ.where<T>(move q: KeysetQ<T>, move pred: sql.Query) -> KeysetQ<T> {
+    let KeysetQ { inner, keys, cursor, backward, err } = move q
+    let inner2: SelectQ<T> = inner.where(move pred)
+    KeysetQ { inner: inner2, keys, cursor, backward, err }
+}
+
+/// Limit the keyset page to at most `n` rows (C# `Take` on a seek query); overrides any
+/// earlier `SelectQ.limit`. `n` binds as a parameter; values above `i64::MAX` surface
+/// deferred `sql.Error.Usage` at build.
+/// Example: `linq.sql.from<User>().keyset().key_asc(User.c().id).limit(25)`.
+pub fn KeysetQ.limit<T>(move q: KeysetQ<T>, n: u64) -> KeysetQ<T> {
+    let KeysetQ { inner, keys, cursor, backward, err } = move q
+    let inner2: SelectQ<T> = inner.limit(n)
+    KeysetQ { inner: inner2, keys, cursor, backward, err }
+}
+
+priv fn keyset_error<T>(q: KeysetQ<T>) -> Option<sql.Error> {
+    match q.err {
+        Option.Some { value } => { return Option.Some { value: value } },
+        Option.None => ()
+    }
+    match q.inner.err {
+        Option.Some { value } => { return Option.Some { value: value } },
+        Option.None => ()
+    }
+    match source_table_error(q.inner) {
+        Option.Some { value } => { return Option.Some { value: value } },
+        Option.None => ()
+    }
+    if q.inner.first_arm is Option.Some { .. } {
+        return Option.Some { value: sql.Error.Usage }
+    }
+    if q.inner.orders.len() > 0u64 {
+        return Option.Some { value: sql.Error.Usage }
+    }
+    if q.keys.len() == 0u64 {
+        return Option.Some { value: sql.Error.Usage }
+    }
+    let last_i: u64 = q.keys.len() - 1u64
+    if q.keys[last_i].validated && !q.keys[last_i].unique {
+        return Option.Some { value: sql.Error.Usage }
+    }
+    match q.cursor {
+        Option.Some { value: vals } => {
+            if vals.len() != q.keys.len() {
+                return Option.Some { value: sql.Error.Usage }
+            }
+            for i in 0u64..vals.len() {
+                if vals[i] is sql.Val.Null {
+                    return Option.Some { value: sql.Error.Usage }
+                }
+            }
+        },
+        Option.None => ()
+    }
+    Option<sql.Error>.None
+}
+
+priv fn keyset_gate_error<T>(q: KeysetQ<T>, dialect: sql.Dialect) -> Option<sql.Error> {
+    match keyset_error(q) {
+        Option.Some { value } => { return Option.Some { value: value } },
+        Option.None => ()
+    }
+    gate_error(q.inner, dialect)
+}
+
+priv fn keyset_predicate(
+    keys: Vec<KeysetKey>,
+    vals: Vec<sql.Val>,
+    backward: bool
+) -> sql.Query {
+    let n: u64 = keys.len()
+    let b = sql.begin(8u64 + n * 4u64, 32u64 + n * 24u64)
+    for i in 0u64..n {
+        if i > 0u64 { b.lit(" OR ") }
+        b.lit("(")
+        for j in 0u64..i {
+            if j > 0u64 { b.lit(" AND ") }
+            b.push_query(keys[j].col)
+            b.lit(" = ")
+            b.push_val(vals[j].clone())
+        }
+        if i > 0u64 { b.lit(" AND ") }
+        b.push_query(keys[i].col)
+        let use_gt: bool = if backward { !keys[i].ascending } else { keys[i].ascending }
+        if use_gt { b.lit(" > ") } else { b.lit(" < ") }
+        b.push_val(vals[i].clone())
+        b.lit(")")
+    }
+    b.finish()
+}
+
+priv fn render_keyset_page<T>(
+    q: KeysetQ<T>,
+    move cursor: Option<Vec<sql.Val>>,
+    backward: bool,
+    limit_override: Option<u64>,
+    dialect: Option<sql.Dialect>
+) -> sql.Query {
+    match keyset_error(q) {
+        Option.Some { value } => {
+            let eb = sql.begin(0u64, 0u64)
+            eb.record_error(value)
+            return eb.finish().with_prepare(q.inner.prepare_mode)
+        },
+        Option.None => ()
+    }
+    let b = sql.begin(24u64, 160u64)
+    if q.inner.ctes.len() > 0u64 {
+        b.lit("WITH ")
+        for i in 0u64..q.inner.ctes.len() {
+            if i > 0u64 { b.lit(", ") }
+            b.push_ident(q.inner.ctes[i].name)
+            b.lit(" AS (")
+            b.push_query(q.inner.ctes[i].body)
+            b.lit(")")
+        }
+        b.lit(" ")
+    }
+    b.lit("SELECT ")
+    if q.inner.distinct_flag { b.lit("DISTINCT ") }
+    if q.inner.projs.len() > 0u64 {
+        for i in 0u64..q.inner.projs.len() {
+            if i > 0u64 { b.lit(", ") }
+            b.push_query(q.inner.projs[i])
+        }
+    } else {
+        b.push_query(q.inner.default_projs)
+    }
+    b.lit(" FROM ")
+    b.push_query(q.inner.from)
+    for i in 0u64..q.inner.joins.len() {
+        b.lit(" ")
+        b.push_query(q.inner.joins[i])
+    }
+    let has_cursor: bool = cursor is Option.Some { .. }
+    let nw: u64 = q.inner.wheres.len()
+    if nw > 0u64 || has_cursor {
+        let ws: Vec<sql.Query> = Vec.with_capacity<sql.Query>(nw + if has_cursor { 1u64 } else { 0u64 })
+        for i in 0u64..nw {
+            ws.push(q.inner.wheres[i].clone())
+        }
+        match move cursor {
+            Option.Some { value: vals } => {
+                ws.push(keyset_predicate(q.keys, vals, backward))
+            },
+            Option.None => ()
+        }
+        let w: sql.Query = sql.where_all(ws)
+        if !w.is_empty() {
+            b.lit(" ")
+            b.push_query(w)
+        }
+    }
+    if q.inner.groups.len() > 0u64 {
+        let g: sql.Query = sql.join_queries(q.inner.groups, ", ")
+        if !g.is_empty() {
+            b.lit(" GROUP BY ")
+            b.push_query(g)
+        }
+    }
+    if q.inner.havings.len() > 0u64 {
+        let h: sql.Query = sql.and_all(q.inner.havings)
+        if !h.is_empty() {
+            b.lit(" HAVING ")
+            b.push_query(h)
+        }
+    }
+    b.lit(" ORDER BY ")
+    let nk: u64 = q.keys.len()
+    for i in 0u64..nk {
+        if i > 0u64 { b.lit(", ") }
+        b.push_query(q.keys[i].col)
+        let asc: bool = if backward { !q.keys[i].ascending } else { q.keys[i].ascending }
+        if asc {
+            b.lit(" ASC NULLS LAST")
+        } else {
+            b.lit(" DESC")
+        }
+    }
+    let lim: Option<u64> = match limit_override {
+        Option.Some { value } => Option.Some { value: value },
+        Option.None => q.inner.limit_n
+    }
+    push_limit_offset(mut b, lim, q.inner.offset_n, dialect)
+    match q.inner.lock_mode {
+        Option.Some { value: mode } => match mode {
+            .ForUpdate => b.lit(" FOR UPDATE"),
+            .SkipLocked => b.lit(" FOR UPDATE SKIP LOCKED"),
+            .NoWait => b.lit(" FOR UPDATE NOWAIT")
+        },
+        Option.None => ()
+    }
+    b.finish().with_prepare(q.inner.prepare_mode)
+}
+
+priv fn keyset_query_for<T>(
+    q: KeysetQ<T>,
+    move cursor: Option<Vec<sql.Val>>,
+    backward: bool,
+    dialect: sql.Dialect
+) -> sql.Query {
+    match keyset_gate_error(q, dialect) {
+        Option.Some { value } => {
+            return error_query(value, q.inner.prepare_mode)
+        },
+        Option.None => ()
+    }
+    let rendered: sql.Query = render_keyset_page(q, cursor, backward, Option<u64>.None, Option<sql.Dialect>.Some { value: dialect })
+    let caps: sql.DialectCaps = dialect.caps()
+    if rendered.param_count() > caps.max_bind_params {
+        return error_query(sql.Error.Usage, q.inner.prepare_mode)
+    }
+    match dialect {
+        .Sqlite => {
+            let rendered_res: Result<(str, Vec<sql.Val>), sql.Error> = try rendered.build(.Sqlite)
+            match move rendered_res {
+                Result.Ok { value } => {
+                    let (sql_text, _params) = value
+                    if sqlite_set_op_all_in_sql(sql_text) {
+                        return error_query(sql.Error.Usage, q.inner.prepare_mode)
+                    }
+                },
+                Result.Err { .. } => ()
+            }
+        },
+        _ => ()
+    }
+    rendered
+}
+
+/// Render the keyset SELECT into a dialect-neutral `sql.Query` (C# `ToQuery` preview
+/// analogue); read-borrows `q`. Applies keyset validation (key count, last unique key,
+/// cursor length/NULL values) and preserves static/dynamic query shape; dialect gates and
+/// the bind limit are applied by `to_query_for`/`build`.
+/// Example: `linq.sql.from<User>().keyset().key_asc(User.c().id).after([sql.Val.Int(10i64)]).to_query()`.
+pub fn KeysetQ.to_query<T>(q: KeysetQ<T>) -> sql.Query {
+    match keyset_error(q) {
+        Option.Some { value } => { return error_query(value, q.inner.prepare_mode) },
+        Option.None => ()
+    }
+    let cursor: Option<Vec<sql.Val>> = keyset_opt_vals_clone(q.cursor)
+    let backward: bool = q.backward
+    render_keyset_page(q, cursor, backward, Option<u64>.None, Option<sql.Dialect>.None)
+}
+
+/// Render the keyset SELECT for `dialect` as a `sql.Query` (C# dialect-specific query
+/// build analogue); read-borrows `q`, applies keyset validation, dialect gates and the
+/// bind-parameter limit, and returns an errored `sql.Query` preserving `PrepareMode` on
+/// failure.
+/// Example: `linq.sql.from<User>().keyset().key_asc(User.c().id).to_query_for(.Postgres)`.
+pub fn KeysetQ.to_query_for<T>(q: KeysetQ<T>, dialect: sql.Dialect) -> sql.Query {
+    let cursor: Option<Vec<sql.Val>> = keyset_opt_vals_clone(q.cursor)
+    let backward: bool = q.backward
+    keyset_query_for(q, cursor, backward, dialect)
+}
+
+/// Build the keyset SELECT for `dialect` returning SQL text and bound `sql.Val` parameters
+/// (C# `Build` analogue); read-borrows `q` and applies keyset validation, dialect gates and
+/// the bind limit. Cursor values and limits bind as parameters; a missing key, non-unique
+/// or nullable last key, NULL cursor value or wrong cursor length fails `sql.Error.Usage`
+/// before the database is reached.
+/// fails `sql.Error` (keyset validation, deferred builder errors, dialect gates and bind-limit failures).
+/// Example: `linq.sql.from<User>().keyset().key_asc(User.c().id).limit(2).build(.Sqlite)`.
+pub fn KeysetQ.build<T>(q: KeysetQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error } {
+    let cursor: Option<Vec<sql.Val>> = keyset_opt_vals_clone(q.cursor)
+    let backward: bool = q.backward
+    let rendered: sql.Query = keyset_query_for(q, cursor, backward, dialect)
+    let (s, params) = rendered.build(dialect)?
+    if params.len() > dialect.caps().max_bind_params {
+        fail sql.Error.Usage
+    }
+    (s, params)
+}
+
+/// Render the keyset SELECT for `dialect` as SQL text only (C# preview/`ToSql` analogue);
+/// read-borrows `q` and applies the same validation, gates and bind limit as `build`.
+/// fails `sql.Error` (same validation, dialect gates and bind-limit check as `KeysetQ.build`).
+/// Example: `linq.sql.from<User>().keyset().key_asc(User.c().id).to_sql(.Sqlite)`.
+pub fn KeysetQ.to_sql<T>(q: KeysetQ<T>, dialect: sql.Dialect) -> str fails { sql.Error } {
+    let (s, _params) = q.build(dialect)?
+    s
+}
+
+/// Execute the keyset page against the active `sql.Db` dialect and decode every row as
+/// `R: sql.Row` (C# seek page execution analogue); keyset validation fails before any `Db`
+/// call, keyset SQL uses bound cursor/limit values, and a `before` page is reversed back
+/// into canonical key order. Annotate the binding (`let page: Vec<T> = ...query_as()?`).
+/// fails `sql.Error` (keyset validation before `Db`, deferred builder errors, dialect gates, bind limit and row decode errors).
+/// Example: `let page: Vec<User> = linq.sql.from<User>().keyset().key_asc(User.c().id).limit(10).query_as()?;`.
+pub fn KeysetQ.query_as<T, R: sql.Row>(q: KeysetQ<T>) -> Vec<R> needs { sql.Db } fails { sql.Error } {
+    match keyset_error(q) {
+        Option.Some { value } => { fail value },
+        Option.None => ()
+    }
+    let dialect: sql.Dialect = sql.Db.dialect()
+    let cursor: Option<Vec<sql.Val>> = keyset_opt_vals_clone(q.cursor)
+    let backward: bool = q.backward
+    let query: sql.Query = keyset_query_for(q, cursor, backward, dialect)
+    let rows: Vec<R> = query.query_as<R>()?
+    if backward {
+        rows.reverse()
+    }
+    rows
+}
+
+/// Stream a keyset SELECT in batches of at most `batch_size` rows through `f` without
+/// materializing the whole result (C# batched/streaming read analogue; `find_each`-style).
+/// Each page is a separate keyset query with a bound LIMIT, so memory stays proportional to
+/// one batch; key values are read from the returned columns (default `T.cols()` projection
+/// projects them; custom projections must keep the key columns under their own names).
+/// Returns the total number of rows visited. The builder must not be backward and must not
+/// already carry a limit/offset; `batch_size == 0` fails `sql.Error.Usage`. The callback
+/// receives each batch and may fail with `E`; `f` is executed inline and never stored.
+/// fails `sql.Error` (keyset validation, deferred builder errors, dialect gates, bind limit and decode errors) and `E` from the callback.
+/// Example: `let n: u64 = linq.sql.from<User>().keyset().key_asc(User.c().id).each_batch(500, { move batch: Vec<User> => () })?;`.
+pub fn KeysetQ.each_batch<T, R: sql.Row, E>(
+    q: KeysetQ<T>,
+    batch_size: u64,
+    f: (move Vec<R>) -> () fails E
+) -> u64 needs { sql.Db } fails { sql.Error, E } {
+    match keyset_error(q) {
+        Option.Some { value } => { fail value },
+        Option.None => ()
+    }
+    if batch_size == 0u64 { fail sql.Error.Usage }
+    if q.backward { fail sql.Error.Usage }
+    if q.inner.limit_n is Option.Some { .. } || q.inner.offset_n is Option.Some { .. } {
+        fail sql.Error.Usage
+    }
+    let dialect: sql.Dialect = sql.Db.dialect()
+    match keyset_gate_error(q, dialect) {
+        Option.Some { value } => { fail value },
+        Option.None => ()
+    }
+    let caps: sql.DialectCaps = dialect.caps()
+    let key_names: Vec<str> = Vec.with_capacity<str>(q.keys.len())
+    for i in 0u64..q.keys.len() {
+        key_names.push(q.keys[i].name.clone())
+    }
+    let cursor: Option<Vec<sql.Val>> = keyset_opt_vals_clone(q.cursor)
+    let total: u64 = 0u64
+    loop {
+        let page_cursor: Option<Vec<sql.Val>> = keyset_opt_vals_clone(cursor)
+        let page: sql.Query = render_keyset_page(
+            q,
+            page_cursor,
+            false,
+            Option<u64>.Some { value: batch_size },
+            Option<sql.Dialect>.Some { value: dialect }
+        )
+        if page.param_count() > caps.max_bind_params {
+            fail sql.Error.Usage
+        }
+        let (s, params) = page.build(dialect)?
+        match dialect {
+            .Sqlite => {
+                if sqlite_set_op_all_in_sql(s) {
+                    fail sql.Error.Usage
+                }
+            },
+            _ => ()
+        }
+        let rows: sql.Rows = match sql.Db.run(sql.TxScope.Auto, sql.BatchKind.Query, s, params.view_of(), 0u64)? {
+            sql.BatchOut.Rows { rows } => rows,
+            sql.BatchOut.Exec { .. } => fail sql.Error.Internal
+        }
+        let nrows: u64 = rows.items.len()
+        if nrows == 0u64 { break }
+        let key_map: Vec<u32> = sql.resolve_columns(key_names.view_of(), rows.columns.view_of())?
+        let cols: Vec<str> = R.columns()
+        let row_map: Vec<u32> = sql.resolve_columns(cols.view_of(), rows.columns.view_of())?
+        let row_map_view: [u32] = row_map.view_of()
+        let batch: Vec<R> = Vec.with_capacity<R>(nrows)
+        for i in 0u64..nrows {
+            batch.push(R.from_indexed(rows.items[i], row_map_view)?)
+        }
+        let next_cursor: Vec<sql.Val> = Vec.with_capacity<sql.Val>(key_map.len())
+        for i in 0u64..key_map.len() {
+            let idx: u64 = key_map[i].to_u64()
+            if idx >= rows.items[nrows - 1u64].vals.len() {
+                fail sql.Error.Decode
+            }
+            let v: sql.Val = rows.items[nrows - 1u64].vals[idx].clone()
+            if v is sql.Val.Null {
+                fail sql.Error.Decode
+            }
+            next_cursor.push(v)
+        }
+        f(batch)?
+        total += nrows
+        if nrows < batch_size { break }
+        cursor = Option.Some { value: next_cursor }
+    }
+    total
+}
+
+/// Result of a versioned UPDATE (C# optimistic-concurrency update result analogue): zero
+/// affected rows are checked against the row's existence using the non-version WHERE
+/// predicates so a stale row is reported separately from a missing one.
+@derive(Copy, Eq, Show)
+pub enum UpdateOutcome {
+    /// One or more rows matched the version predicate and were updated.
+    Updated { rows: i64 },
+    /// Zero rows changed because the row exists but its version value differs from the expected value.
+    Stale,
+    /// Zero rows changed because the row does not exist under the non-version WHERE predicates.
+    NotFound
+}
+
+/// Versioned UPDATE wrapper built by `UpdateQ.versioned` (C# optimistic-lock update builder
+/// analogue): holds the original UPDATE plus the atomic `version = expected` predicate.
+/// Render with `to_query`/`to_query_for`/`build`/`to_sql`; execute with `exec_versioned`
+/// which reports `Updated`/`Stale`/`NotFound`. The caller sets or increments the version
+/// column in the same UPDATE (`set`/`set_expr`) so a successful update advances it.
+pub struct VersionedUpdateQ<T> {
+    priv inner: UpdateQ<T>,
+    priv base_wheres: u64
+}
+
+/// Append an atomic optimistic-lock version predicate (`version_col = seen`) to an UPDATE
+/// (C# optimistic-concurrency `WHERE version = @expected` analogue) and return a
+/// `VersionedUpdateQ<T>`. The caller's existing WHERE predicates remain in place and the
+/// version predicate is combined with them in the same UPDATE statement; the caller also
+/// sets/increments the version column in the SET list. Requires at least one user WHERE
+/// predicate unless `allow_unbounded()` was called explicitly, rejects `returning_star()`,
+/// and records deferred `sql.Error.Usage` for a foreign column or a missing user filter.
+/// Example: `linq.sql.update<User>().set(User.c().title, "t").set_expr(User.c().version, linq.sql.add(User.c().version, 1i64)).where_eq(User.c().id, 1i64).versioned(User.c().version, 0i64)`.
+pub fn UpdateQ.versioned<T: sql.Table, U, X: Operand<U>>(
+    move q: UpdateQ<T>,
+    col: sql.Col<U>,
+    seen: X
+) -> VersionedUpdateQ<T> {
+    let out: UpdateQ<T> = move q
+    let base: u64 = out.wheres.len()
+    if out.err is Option.Some { .. } {
+        return VersionedUpdateQ { inner: out, base_wheres: base }
+    }
+    if out.returning {
+        let rejected: UpdateQ<T> = update_note_err(out, sql.Error.Usage)
+        return VersionedUpdateQ { inner: rejected, base_wheres: base }
+    }
+    if base == 0u64 && !out.unbounded {
+        let rejected: UpdateQ<T> = update_note_err(out, sql.Error.Usage)
+        return VersionedUpdateQ { inner: rejected, base_wheres: base }
+    }
+    let with_version: UpdateQ<T> = out.where_eq(col, seen)
+    VersionedUpdateQ { inner: with_version, base_wheres: base }
+}
+
+/// Render the versioned UPDATE into a dialect-neutral `sql.Query` (C# `ToQuery` preview
+/// analogue); read-borrows `q` and applies structural guards (deferred errors, non-empty
+/// SET, WHERE/version predicate) without dialect gates or the bind limit.
+/// Example: `linq.sql.update<User>().set(User.c().version, 1i64).where_eq(User.c().id, 1i64).versioned(User.c().version, 0i64).to_query()`.
+pub fn VersionedUpdateQ.to_query<T>(q: VersionedUpdateQ<T>) -> sql.Query {
+    render_update(q.inner, Option<sql.Dialect>.None, Option<Vec<str>>.None)
+}
+
+/// Render the versioned UPDATE for `dialect` as a `sql.Query` (C# dialect-specific update
+/// build analogue); read-borrows `q` and applies the same guards, capability gates and
+/// bind-parameter limit as `UpdateQ.to_query_for`.
+/// Example: `linq.sql.update<User>().set(User.c().version, 1i64).where_eq(User.c().id, 1i64).versioned(User.c().version, 0i64).to_query_for(.Postgres)`.
+pub fn VersionedUpdateQ.to_query_for<T>(q: VersionedUpdateQ<T>, dialect: sql.Dialect) -> sql.Query {
+    update_query_for(q.inner, dialect, Option<Vec<str>>.None)
+}
+
+/// Build the versioned UPDATE statement for `dialect` returning SQL text and bound
+/// `sql.Val` parameters (C# `Build` analogue); read-borrows `q` and applies the same
+/// structural guards, capability gates and bind limit as `UpdateQ.build`. The version
+/// predicate is included in the single UPDATE statement atomically.
+/// fails `sql.Error` (deferred builder errors, missing SET/WHERE, capability gates and bind-limit failures).
+/// Example: `linq.sql.update<User>().set(User.c().version, 1i64).where_eq(User.c().id, 1i64).versioned(User.c().version, 0i64).build(.Sqlite)`.
+pub fn VersionedUpdateQ.build<T>(q: VersionedUpdateQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error } {
+    let query: sql.Query = update_query_for(q.inner, dialect, Option<Vec<str>>.None)
+    query.build(dialect)?
+}
+
+/// Render the versioned UPDATE for `dialect` as SQL text only (C# preview/`ToSql`
+/// analogue); read-borrows `q` and applies the same guards, gates and bind limit as `build`.
+/// fails `sql.Error` (same guards, capability gates and bind-limit check as `VersionedUpdateQ.build`).
+/// Example: `linq.sql.update<User>().set(User.c().version, 1i64).where_eq(User.c().id, 1i64).versioned(User.c().version, 0i64).to_sql(.Sqlite)`.
+pub fn VersionedUpdateQ.to_sql<T>(q: VersionedUpdateQ<T>, dialect: sql.Dialect) -> str fails { sql.Error } {
+    let (s, _params) = q.build(dialect)?
+    s
+}
+
+priv fn versioned_exists_query<T>(inner: UpdateQ<T>, base_wheres: u64) -> sql.Query {
+    let b = sql.begin(8u64, 64u64)
+    b.lit("SELECT 1 FROM ")
+    b.push_query(inner.table)
+    if base_wheres > 0u64 {
+        let ws: Vec<sql.Query> = Vec.with_capacity<sql.Query>(base_wheres)
+        for i in 0u64..base_wheres {
+            ws.push(inner.wheres[i].clone())
+        }
+        let w: sql.Query = sql.where_all(ws)
+        if !w.is_empty() {
+            b.lit(" ")
+            b.push_query(w)
+        }
+    }
+    b.lit(" LIMIT 1")
+    b.finish()
+}
+
+/// Execute the versioned UPDATE against the active `sql.Db` dialect (C# optimistic-lock
+/// update execution analogue) and report `Updated { rows }` when the version predicate
+/// matched, or `Stale` when the row exists but the version did not match, or `NotFound`
+/// when no row matches the non-version WHERE predicates. The UPDATE statement includes the
+/// version predicate atomically, so of two concurrent writers with the same expected version
+/// exactly one succeeds and the loser sees `Stale` (if the row still exists). A successful
+/// update issues one UPDATE statement; on zero affected rows one bounded
+/// `SELECT 1 ... LIMIT 1` over the non-version WHERE predicates distinguishes `Stale` from
+/// `NotFound`. Deferred builder errors fail before any `Db` call; database errors propagate
+/// through `?`.
+/// fails `sql.Error` (deferred builder errors, UPDATE execution errors and existence-check decode errors).
+/// Example: `let outcome: linq.sql.UpdateOutcome = linq.sql.update<User>().set(User.c().version, 1i64).where_eq(User.c().id, 1i64).versioned(User.c().version, 0i64).exec_versioned()?;`.
+pub fn VersionedUpdateQ.exec_versioned<T>(q: VersionedUpdateQ<T>) -> UpdateOutcome needs { sql.Db } fails { sql.Error } {
+    match q.inner.err {
+        Option.Some { value } => { fail value },
+        Option.None => ()
+    }
+    let dialect: sql.Dialect = sql.Db.dialect()
+    let query: sql.Query = update_query_for(q.inner, dialect, Option<Vec<str>>.None)
+    let changed: i64 = query.exec()?
+    if changed > 0i64 {
+        return UpdateOutcome.Updated { rows: changed }
+    }
+    let exists_query: sql.Query = versioned_exists_query(q.inner, q.base_wheres)
+    let found: Option<i64> = exists_query.scalar_opt<i64>()?
+    match found {
+        Option.Some { .. } => UpdateOutcome.Stale,
+        Option.None => UpdateOutcome.NotFound
+    }
+}
+
+priv fn insert_add_changes(total: i64, changed: i64) -> i64 fails { sql.Error } {
+    if changed > 0i64 && total > std.i64.MAX - changed { fail sql.Error.Internal }
+    if changed < 0i64 && total < std.i64.MIN - changed { fail sql.Error.Internal }
+    total + changed
+}
+
+priv fn orm_append_conflict_val(mut buf: str, v: sql.Val) {
+    match v {
+        sql.Val.Null => { std.text.push(mut buf, "n;") },
+        sql.Val.Bool(b) => {
+            if b { std.text.push(mut buf, "b1;") } else { std.text.push(mut buf, "b0;") }
+        },
+        sql.Val.Int(i) => {
+            std.text.push(mut buf, "i")
+            std.text.push_i64(mut buf, i)
+            std.text.push(mut buf, ";")
+        },
+        sql.Val.Real(r) => {
+            std.text.push(mut buf, "r")
+            std.text.push_u64(mut buf, std.f64.to_bits(r))
+            std.text.push(mut buf, ";")
+        },
+        sql.Val.Text(s) => {
+            std.text.push(mut buf, "t")
+            std.text.push_u64(mut buf, s.len())
+            std.text.push(mut buf, ":")
+            std.text.push(mut buf, s)
+            std.text.push(mut buf, ";")
+        },
+        sql.Val.Bytes(b) => {
+            std.text.push(mut buf, "y")
+            std.text.push_u64(mut buf, b.len())
+            std.text.push(mut buf, ":")
+            std.enc.push_hex(mut buf, b.view_of(), b.len())
+            std.text.push(mut buf, ";")
+        },
+        sql.Val.Ext { dialect, tag, binary, bytes } => {
+            std.text.push(mut buf, "x")
+            match dialect {
+                .Sqlite => std.text.push(mut buf, "s"),
+                .Postgres => std.text.push(mut buf, "p"),
+                .Mysql => std.text.push(mut buf, "m"),
+                .Duckdb => std.text.push(mut buf, "d")
+            }
+            std.text.push_u64(mut buf, tag.to_u64())
+            if binary { std.text.push(mut buf, "1:") } else { std.text.push(mut buf, "0:") }
+            std.text.push_u64(mut buf, bytes.len())
+            std.text.push(mut buf, ":")
+            std.enc.push_hex(mut buf, bytes.view_of(), bytes.len())
+            std.text.push(mut buf, ";")
+        }
+    }
+}
+
+priv fn insert_chunk_builder<T>(q: InsertQ<T>, start: u64, count: u64) -> InsertQ<T> {
+    let cols: Vec<(sql.Query, Vec<sql.Val>)> = Vec.with_capacity<(sql.Query, Vec<sql.Val>)>(q.cols.len())
+    for c in 0u64..q.cols.len() {
+        let vals: Vec<sql.Val> = Vec.with_capacity<sql.Val>(count)
+        for r in 0u64..count {
+            vals.push(q.cols[c].1[start + r].clone())
+        }
+        cols.push((q.cols[c].0.clone(), vals))
+    }
+    InsertQ<T> {
+        table: q.table.clone(),
+        cols: cols,
+        col_names: q.col_names.clone(),
+        row_count: Option<u64>.Some { value: count },
+        default_values: false,
+        conflict_cols: q.conflict_cols.clone(),
+        conflict_names: q.conflict_names.clone(),
+        conflict_mode: q.conflict_mode,
+        upsert_assigns: q.upsert_assigns.clone(),
+        assign_names: q.assign_names.clone(),
+        returning: false,
+        prepare_mode: q.prepare_mode,
+        err: q.err
+    }
+}
+
+priv fn insert_chunk_plan<T>(
+    q: InsertQ<T>,
+    dialect: sql.Dialect,
+    max_params: u64
+) -> (u64, u64) fails { sql.Error } {
+    match q.err {
+        Option.Some { value } => { fail value },
+        Option.None => ()
+    }
+    if q.returning { fail sql.Error.Usage }
+    if max_params == 0u64 { fail sql.Error.Usage }
+    let cap: u64 = dialect.caps().max_bind_params
+    let limit: u64 = if max_params < cap { max_params } else { cap }
+    if q.default_values {
+        if !(q.conflict_mode is ConflictMode.None) { fail sql.Error.Usage }
+        return (1u64, 1u64)
+    }
+    let ncols: u64 = q.cols.len()
+    if ncols == 0u64 || ncols > limit { fail sql.Error.Usage }
+    let total_rows: u64 = match q.row_count {
+        Option.Some { value } => value,
+        Option.None => { fail sql.Error.Usage }
+    }
+    if total_rows == 0u64 { fail sql.Error.Usage }
+    for c in 0u64..ncols {
+        if q.cols[c].1.len() != total_rows { fail sql.Error.Usage }
+    }
+    if !(q.conflict_mode is ConflictMode.None) && !dialect.caps().has_on_conflict {
+        fail sql.Error.Usage
+    }
+    let rows_per_chunk: u64 = limit / ncols
+    if rows_per_chunk == 0u64 { fail sql.Error.Usage }
+    if q.conflict_mode is ConflictMode.DoUpdate {
+        let target_idx: Vec<u64> = Vec.with_capacity<u64>(q.conflict_names.len())
+        let all_found: bool = true
+        for t in 0u64..q.conflict_names.len() {
+            let target_name: str = q.conflict_names[t].clone()
+            let found: bool = for c in 0u64..ncols {
+                if q.col_names[c] == target_name {
+                    target_idx.push(c)
+                    break true
+                }
+            } else {
+                false
+            }
+            if !found { all_found = false }
+        }
+        if all_found && target_idx.len() > 0u64 {
+            let seen: Set<str> = Set.with_capacity<str>(rows_per_chunk)
+            let start: u64 = 0u64
+            while start < total_rows {
+                seen.clear()
+                let rem: u64 = total_rows - start
+                let count: u64 = if rem < rows_per_chunk { rem } else { rows_per_chunk }
+                for r in 0u64..count {
+                    let key_buf: str = std.text.with_capacity(32u64)
+                    for t in 0u64..target_idx.len() {
+                        let col_idx: u64 = target_idx[t]
+                        orm_append_conflict_val(mut key_buf, q.cols[col_idx].1[start + r].clone())
+                    }
+                    if seen.contains_str(key_buf) {
+                        fail sql.Error.Constraint
+                    }
+                    let _ = seen.insert(move key_buf)
+                }
+                start += count
+            }
+        }
+    }
+    (total_rows, rows_per_chunk)
+}
+
+priv fn insert_exec_chunked<T>(
+    q: InsertQ<T>,
+    dialect: sql.Dialect,
+    max_params: u64
+) -> i64 needs { sql.Db } fails { sql.Error } {
+    let plan: (u64, u64) = insert_chunk_plan(q, dialect, max_params)?
+    let total_rows: u64 = plan.0
+    let rows_per_chunk: u64 = plan.1
+    let multi: bool = total_rows > rows_per_chunk
+    let tx_id: u64 = if multi { sql.Db.begin(sql.TxMode.Immediate)? } else { 0u64 }
+    let committed: bool = !multi
+    defer {
+        if !committed { let _ = (try sql.Db.rollback(tx_id)).ok() }
+    }
+    let total_changed: i64 = 0i64
+    let start: u64 = 0u64
+    while start < total_rows {
+        let rem: u64 = total_rows - start
+        let count: u64 = if rem < rows_per_chunk { rem } else { rows_per_chunk }
+        let chunk_query: sql.Query = if q.default_values {
+            insert_query_for(q, dialect, Option<Vec<str>>.None)
+        } else {
+            let chunk_q: InsertQ<T> = insert_chunk_builder(q, start, count)
+            insert_query_for(chunk_q, dialect, Option<Vec<str>>.None)
+        }
+        let (s, params) = chunk_query.build(dialect)?
+        if params.len() > dialect.caps().max_bind_params {
+            fail sql.Error.Usage
+        }
+        let scope: sql.TxScope = if multi { sql.TxScope.In(tx_id) } else { sql.TxScope.Auto }
+        match sql.Db.run(scope, sql.BatchKind.Exec, s, params.view_of(), 0u64)? {
+            sql.BatchOut.Exec { changes } => {
+                total_changed = insert_add_changes(total_changed, changes)?
+            },
+            sql.BatchOut.Rows { .. } => fail sql.Error.Internal
+        }
+        start += count
+    }
+    if multi {
+        sql.Db.commit(tx_id)?
+        committed = true
+    }
+    total_changed
+}
+
+/// Execute a multi-row INSERT or upsert in chunks that fit the active dialect bind-parameter
+/// limit (C# chunked bulk insert/upsert execution analogue; `ON CONFLICT` aware). Rows are
+/// split into chunks of at most `dialect.caps().max_bind_params / columns` rows; multi-chunk
+/// execution runs inside one `TxMode.Immediate` transaction (a nested savepoint under
+/// `sql.InTx`) and rolls back on any chunk, build or commit error while preserving the
+/// primary error; a single chunk runs without opening a transaction. Duplicate conflict-target
+/// keys within one `DO UPDATE` chunk fail `sql.Error.Constraint` before any statement runs
+/// when every conflict-target column is among the inserted columns (a target column defaulted
+/// by the database is left to the database). No `RETURNING`; returns the total affected row
+/// count.
+/// fails `sql.Error` (deferred builder errors, duplicate in-chunk upsert keys, transaction and statement errors).
+/// Example: `let n: i64 = linq.sql.insert<User>().set_many(User.c().id, ids).set_many(User.c().name, names).on_conflict(User.c().id).do_update_excluded(User.c().name).exec_chunked()?;`.
+pub fn InsertQ.exec_chunked<T>(q: InsertQ<T>) -> i64 needs { sql.Db } fails { sql.Error } {
+    let dialect: sql.Dialect = sql.Db.dialect()
+    let cap: u64 = dialect.caps().max_bind_params
+    insert_exec_chunked(q, dialect, cap)?
+}
+
+/// Like `exec_chunked`, but cap each statement to at most `max_params` bind parameters
+/// (C# chunked bulk execution with a per-statement parameter cap analogue; clamped to the
+/// active dialect limit; `0` or fewer params than columns fails `sql.Error.Usage`). Useful
+/// for explicitly small chunks and tests; atomic transaction and duplicate conflict-target
+/// validation follow `exec_chunked`.
+/// fails `sql.Error` (deferred builder errors, invalid `max_params`, duplicate in-chunk upsert keys, transaction and statement errors).
+/// Example: `let n: i64 = linq.sql.insert<User>().set_many(User.c().id, ids).set_many(User.c().name, names).exec_chunked_with(8)?;`.
+pub fn InsertQ.exec_chunked_with<T>(q: InsertQ<T>, max_params: u64) -> i64 needs { sql.Db } fails { sql.Error } {
+    let dialect: sql.Dialect = sql.Db.dialect()
+    insert_exec_chunked(q, dialect, max_params)?
+}
+
+/// Append a required WHERE predicate to a SELECT (C# fail-closed `Where` for access rules
+/// analogue): unlike `SelectQ.where`, an empty or blank ok predicate is NOT dropped; it
+/// records deferred `sql.Error.Usage`, and an errored predicate preserves its original
+/// deferred error. A valid predicate is appended like `where`. Use for tenant/access rules
+/// so a broken filter never yields an unbounded SELECT. Existing `where` semantics stay
+/// unchanged.
+/// Example: `linq.sql.from<User>().where_required(linq.sql.opt(tenant, { t => linq.sql.eq(User.c().tenant_id, t) }))`.
+pub fn SelectQ.where_required<T>(move q: SelectQ<T>, move pred: sql.Query) -> SelectQ<T> {
+    let out: SelectQ<T> = reject_if_compound(move q)
+    if out.first_arm is Option.Some { .. } {
+        return out
+    }
+    if out.err is Option.Some { .. } {
+        return out
+    }
+    match query_deferred_error(pred) {
+        Option.Some { value } => { return note_err(out, value) },
+        Option.None => ()
+    }
+    if pred.is_empty() {
+        return note_err(out, sql.Error.Usage)
+    }
+    match (try pred.build(.Sqlite)) {
+        Result.Ok { value } => {
+            let (s, params) = value
+            if s.trim().len() == 0u64 && params.len() == 0u64 && pred.param_count() == 0u64 {
+                return note_err(out, sql.Error.Usage)
+            }
+        },
+        Result.Err { .. } => ()
+    }
+    out.wheres.push(pred)
+    out
+}
+
+/// Append a required WHERE predicate to an UPDATE (C# fail-closed `Where` for writes
+/// analogue); empty, blank and errored predicates are refused with deferred
+/// `sql.Error` (same fail-closed semantics as `UpdateQ.where`, named explicitly for access
+/// rules) so a broken predicate never updates without a filter.
+/// Example: `linq.sql.update<User>().set(User.c().age, 1i64).where_required(linq.sql.eq(User.c().id, 1i64))`.
+pub fn UpdateQ.where_required<T>(move q: UpdateQ<T>, pred: sql.Query) -> UpdateQ<T> {
+    q.where(pred)
+}
+
+/// Append a required WHERE predicate to a DELETE (C# fail-closed `Where` for deletes
+/// analogue); empty, blank and errored predicates record deferred `sql.Error` (same
+/// fail-closed semantics as `DeleteQ.where`, named explicitly for access rules) so a broken
+/// predicate never deletes without a filter.
+/// Example: `linq.sql.delete<User>().where_required(linq.sql.eq(User.c().id, 1i64))`.
+pub fn DeleteQ.where_required<T>(move q: DeleteQ<T>, move pred: sql.Query) -> DeleteQ<T> {
+    q.where(move pred)
+}
+
+priv fn escape_like_fragment(s: str) -> str {
+    let out: str = std.text.with_capacity(s.len() * 2u64 + 1u64)
+    for c in s.chars() {
+        if c == 37u32 || c == 95u32 || c == 92u32 {
+            std.text.push_byte(mut out, 92u8)
+        }
+        std.text.push_scalar(mut out, c)
+    }
+    out
+}
+
+priv fn safe_like_pattern<T: TextKind, C: ColumnRef<T>>(col: C, pattern: str) -> sql.Query {
+    let b = sql.begin(2u64, 32u64)
+    col.write_column(mut b)
+    b.lit(" LIKE ")
+    b.push_val(sql.Val.Text(pattern.clone()))
+    b.lit(r" ESCAPE '\'")
+    b.finish()
+}
+
+/// SQL `LIKE` containment predicate with user text escaped (C# `string.Contains`
+/// translation analogue): binds `%<escaped needle>%` as a parameter, escaping `%`, `_` and
+/// `\` with `LIKE ... ESCAPE '\'` so wildcard characters in user input match literally.
+/// Case sensitivity is the dialect's `LIKE` behavior (SQLite ASCII case-insensitive,
+/// PostgreSQL case-sensitive); a NULL column does not match. Values never appear in SQL text.
+/// Example: `linq.sql.contains(User.c().email, "a_b%")` matches literal `a_b%` (not wildcards).
+pub fn contains<T: TextKind, C: ColumnRef<T>>(col: C, needle: str) -> sql.Query {
+    let esc: str = escape_like_fragment(needle)
+    let pat: str = std.text.with_capacity(esc.len() + 2u64)
+    std.text.push_byte(mut pat, 37u8)
+    std.text.push(mut pat, esc)
+    std.text.push_byte(mut pat, 37u8)
+    safe_like_pattern(col, pat)
+}
+
+/// SQL `LIKE` prefix predicate with user text escaped (C# `string.StartsWith` translation
+/// analogue): binds `<escaped prefix>%` as a parameter, escaping `%`, `_` and `\` with
+/// `LIKE ... ESCAPE '\'` so wildcard characters in user input match literally. Uses the
+/// dialect's `LIKE` case sensitivity and never places the value in SQL text.
+/// Example: `linq.sql.starts_with(User.c().email, "a_b")` matches literal prefix `a_b`.
+pub fn starts_with<T: TextKind, C: ColumnRef<T>>(col: C, prefix: str) -> sql.Query {
+    let esc: str = escape_like_fragment(prefix)
+    let pat: str = std.text.with_capacity(esc.len() + 1u64)
+    std.text.push(mut pat, esc)
+    std.text.push_byte(mut pat, 37u8)
+    safe_like_pattern(col, pat)
+}
+
+/// SQL `LIKE` suffix predicate with user text escaped (C# `string.EndsWith` translation
+/// analogue): binds `%<escaped suffix>` as a parameter, escaping `%`, `_` and `\` with
+/// `LIKE ... ESCAPE '\'` so wildcard characters in user input match literally. Uses the
+/// dialect's `LIKE` case sensitivity and never places the value in SQL text.
+/// Example: `linq.sql.ends_with(User.c().email, "@_test.com")` matches literal suffix `@_test.com`.
+pub fn ends_with<T: TextKind, C: ColumnRef<T>>(col: C, suffix: str) -> sql.Query {
+    let esc: str = escape_like_fragment(suffix)
+    let pat: str = std.text.with_capacity(esc.len() + 1u64)
+    std.text.push_byte(mut pat, 37u8)
+    std.text.push(mut pat, esc)
+    safe_like_pattern(col, pat)
+}
