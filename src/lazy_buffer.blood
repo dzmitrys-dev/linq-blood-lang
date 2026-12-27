@@ -245,7 +245,7 @@ pub fn Lazy.order_by_with<I: std.Iter<T>, P: linq.MapFn<T, K>, T: std.Storable, 
 /// supply finite sources. Keys inherit the `std.Map` limitation (`NaN != NaN`
 /// inserts separately; unseeded hashing). Multi-key grouping uses a
 /// tuple/struct key selector (e.g. `group_by({ p => (p.0, p.1) })`).
-/// Example: `linq.iter.from_vec(std.slice.to_vec([1u64, 2, 3, 4])).group_by({ x => x % 2 }).to_vec()` -> `[(0, [2, 4]), (1, [1, 3])]`.
+/// Example: `linq.iter.from_vec(std.slice.to_vec([1u64, 2, 3, 4])).group_by({ x => x % 2 }).to_vec()` -> `[(1, [1, 3]), (0, [2, 4])]`.
 pub fn Lazy.group_by<I: std.Iter<T>, T: std.Storable, K: std.Eq + std.Hash + std.Storable>(move s: Lazy<I, T>, key: fn(T) -> K) -> Lazy<VecIter<(K, Vec<T>)>, (K, Vec<T>)> {
     let out: Map<K, Vec<T>> = Map.new()
     loop {
