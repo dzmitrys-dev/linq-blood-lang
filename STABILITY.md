@@ -63,15 +63,16 @@ One person maintains linq, with AI agents.
 
 ## When 1.0 comes
 
-All of these, not a date:
+All of these, not a date (each has a linked proof in
+[production-proof.md](docs/production-proof.md#when-10-comes-stabilitymd)):
 
-- Blood is 1.0 or gives a written compatibility promise.
+- Blood is 1.0 or gives a written compatibility promise ([check](https://github.com/anomalyco/blood)).
 - CI fails when a public signature changes without a line in the upgrade guide, and tests pin the documented
-  behavior.
-- Two minor releases in a row, over at least 90 days, break nothing stable.
-- The known SQL defects are fixed.
-- The SQL builder is tested on a live PostgreSQL.
-- Two projects of other people use linq, or one and Kardio.
+  behavior ([CI](.github/workflows/ci.yml), [API baseline](api/public.txt)).
+- Two minor releases in a row, over at least 90 days, break nothing stable ([CHANGELOG](CHANGELOG.md)).
+- The known SQL defects are fixed ([0.2 fixes](docs/upgrade/0.2.md)).
+- The SQL builder is tested on a live PostgreSQL ([live suite](src/sql_live_pg_tests.blood)).
+- Two projects of other people use linq, or one and Kardio ([proof table](docs/production-proof.md#when-10-comes-stabilitymd)).
 
 ## Is a break worth it?
 
