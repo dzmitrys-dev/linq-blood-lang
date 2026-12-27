@@ -1,0 +1,314 @@
+/// Typed UPDATE builder delegating to `pkg/sql` `sql.Update` (namespace `linq.sql`).
+namespace linq.sql
+
+/// Typed UPDATE builder over `@derive(sql.Table)` metadata (C# `Update`/`Where` patch analogue):
+/// move-chain `set`/`set_null`/`set_default`/`set_if_some`, typed WHERE (`where`/`where_if`/
+/// `where_eq`), `allow_unbounded`, `returning_star`, read-borrow `build`/`to_sql` and execution
+/// `exec`/`returning_*` delegating to `pkg/sql` `sql.Update`. Values bind as `sql.Val` parameters
+/// and errors are deferred (first error wins), surfacing at `build`/`exec`/`returning_*`. Building
+/// or executing with zero WHERE predicates fails `sql.Error.Usage` unless `allow_unbounded()` is
+/// called explicitly.
+pub struct UpdateQ<T> {
+    priv u: Option<sql.Update>,
+    priv err: Option<sql.Error>
+}
+
+/// Start a typed UPDATE builder for the derived table `T` (C# `Update` builder analogue): calls
+/// `sql.Update.new(T.table_name())` and turns a constructor failure into a deferred `sql.Error`
+/// with no underlying update. All subsequent errors are deferred (first error wins).
+pub fn update<T: sql.Table>() -> UpdateQ<T> {
+    match (try sql.Update.new(T.table_name())) {
+        Result.Ok { value } => UpdateQ<T> {
+            u: Option<sql.Update>.Some { value: value },
+            err: Option<sql.Error>.None
+        },
+        Result.Err { error } => UpdateQ<T> {
+            u: Option<sql.Update>.None,
+            err: Option<sql.Error>.Some { value: error }
+        }
+    }
+}
+
+/// Record a deferred error on an UPDATE builder when none is set yet (first error wins).
+priv fn update_note_err<T>(move q: UpdateQ<T>, e: sql.Error) -> UpdateQ<T> {
+    let out: UpdateQ<T> = move q
+    if out.err is Option.None {
+        out.err = Option.Some { value: e }
+    }
+    out
+}
+
+/// Functional destructuring move-chain wrapper around `sql.Update.set`: preserves the untouched
+/// `sql.Update` state on failure and keeps the first deferred error.
+priv fn update_set_val<T>(move q: UpdateQ<T>, name: str, move val: sql.Val) -> UpdateQ<T> {
+    let UpdateQ { u, err } = move q
+    if err is Option.Some { .. } { return UpdateQ { u: u, err: err } }
+    match move u {
+        Option.Some { value } => {
+            let uu: sql.Update = move value
+            match (try sql.Update.set(mut uu, name, move val)) {
+                Result.Ok { value: _ } => UpdateQ { u: Option.Some { value: uu }, err: err },
+                Result.Err { error } => UpdateQ {
+                    u: Option.Some { value: uu },
+                    err: Option.Some { value: error }
+                }
+            }
+        },
+        Option.None => UpdateQ { u: Option.None, err: err }
+    }
+}
+
+/// Assign `col = value` binding `value` as a `sql.Val` parameter through `sql.ToVal.to_val`
+/// (C# property assignment; `ToVal` failures such as `u64` above `i64::MAX` defer
+/// `sql.Error.Usage`). Duplicate columns record deferred `sql.Error.Usage`.
+pub fn UpdateQ.set<T, U: sql.ToVal>(move q: UpdateQ<T>, col: sql.Col<U>, value: U) -> UpdateQ<T> {
+    let name: str = sql.Col.name(col)
+    match (try sql.ToVal.to_val(value)) {
+        Result.Ok { value: ok_val } => update_set_val(move q, name, move ok_val),
+        Result.Err { error } => update_note_err(move q, error)
+    }
+}
+
+/// Assign `col = NULL` without a bind parameter (C# nullable clear; renders `"col" = NULL`).
+/// Duplicate columns record deferred `sql.Error.Usage`.
+pub fn UpdateQ.set_null<T, U>(move q: UpdateQ<T>, col: sql.Col<U>) -> UpdateQ<T> {
+    let UpdateQ { u, err } = move q
+    if err is Option.Some { .. } { return UpdateQ { u: u, err: err } }
+    let name: str = sql.Col.name(col)
+    match move u {
+        Option.Some { value } => {
+            let uu: sql.Update = move value
+            match (try sql.Update.set_null(mut uu, name)) {
+                Result.Ok { value: _ } => UpdateQ { u: Option.Some { value: uu }, err: err },
+                Result.Err { error } => UpdateQ {
+                    u: Option.Some { value: uu },
+                    err: Option.Some { value: error }
+                }
+            }
+        },
+        Option.None => UpdateQ { u: Option.None, err: err }
+    }
+}
+
+/// Assign `col = DEFAULT` without a bind parameter (C# default-value reset); building for a
+/// dialect without `DialectCaps.has_set_default` (SQLite) fails `sql.Error.Usage`, while
+/// PostgreSQL renders `"col" = DEFAULT`.
+pub fn UpdateQ.set_default<T, U>(move q: UpdateQ<T>, col: sql.Col<U>) -> UpdateQ<T> {
+    let UpdateQ { u, err } = move q
+    if err is Option.Some { .. } { return UpdateQ { u: u, err: err } }
+    let name: str = sql.Col.name(col)
+    match move u {
+        Option.Some { value } => {
+            let uu: sql.Update = move value
+            match (try sql.Update.set_default(mut uu, name)) {
+                Result.Ok { value: _ } => UpdateQ { u: Option.Some { value: uu }, err: err },
+                Result.Err { error } => UpdateQ {
+                    u: Option.Some { value: uu },
+                    err: Option.Some { value: error }
+                }
+            }
+        },
+        Option.None => UpdateQ { u: Option.None, err: err }
+    }
+}
+
+/// Assign `col` only when `opt` is `.Some(value)`; `.None` drops the assignment (C# optional
+/// update value). For a nullable `sql.Col<Option<U>>` the option is `Option<Option<U>>`
+/// (`.Some(Option.Some(v))` sets, `.Some(Option.None)` sets NULL, `.None` skips); use `set_null`
+/// or `set(col, Option.None)` to clear a nullable column. When no SET remains at all, building
+/// fails `sql.Error.Usage`.
+pub fn UpdateQ.set_if_some<T, U: sql.ToVal>(move q: UpdateQ<T>, col: sql.Col<U>, opt: Option<U>) -> UpdateQ<T> {
+    let UpdateQ { u, err } = move q
+    if err is Option.Some { .. } { return UpdateQ { u: u, err: err } }
+    let name: str = sql.Col.name(col)
+    match move u {
+        Option.Some { value } => {
+            let uu: sql.Update = move value
+            match (try sql.Update.set_if_some(mut uu, name, opt)) {
+                Result.Ok { value: _ } => UpdateQ { u: Option.Some { value: uu }, err: err },
+                Result.Err { error } => UpdateQ {
+                    u: Option.Some { value: uu },
+                    err: Option.Some { value: error }
+                }
+            }
+        },
+        Option.None => UpdateQ { u: Option.None, err: err }
+    }
+}
+
+/// Functional destructuring move-chain wrapper around `sql.Update.where_query`: appends a WHERE
+/// predicate, preserving the first deferred error.
+priv fn update_append_where<T>(move q: UpdateQ<T>, pred: sql.Query) -> UpdateQ<T> {
+    let UpdateQ { u, err } = move q
+    if err is Option.Some { .. } { return UpdateQ { u: u, err: err } }
+    match move u {
+        Option.Some { value } => {
+            let uu: sql.Update = move value
+            match (try sql.Update.where_query(mut uu, pred)) {
+                Result.Ok { value: _ } => UpdateQ { u: Option.Some { value: uu }, err: err },
+                Result.Err { error } => UpdateQ {
+                    u: Option.Some { value: uu },
+                    err: Option.Some { value: error }
+                }
+            }
+        },
+        Option.None => UpdateQ { u: Option.None, err: err }
+    }
+}
+
+/// Append a WHERE predicate (`sql.Query` from `linq.sql` typed predicates or `pkg/sql` helpers;
+/// C# `Where` analogue; maps to pkg/sql `sql.Update.where_query`). Multiple predicates combine
+/// with `AND` and are parenthesized as `WHERE (p1) AND (p2)`. An empty or ASCII-whitespace-only
+/// predicate or an errored predicate records a deferred `sql.Error` (never silently drops a
+/// filter); values inside typed predicates are always bound `sql.Val` parameters.
+pub fn UpdateQ.where<T>(move q: UpdateQ<T>, pred: sql.Query) -> UpdateQ<T> {
+    update_append_where(move q, pred)
+}
+
+/// Conditionally append a WHERE predicate (C# `if (cond) query = query.Where(pred)` analogue):
+/// when `cond` is true this behaves like `where`; when false an ok predicate is dropped while an
+/// errored predicate preserves its original deferred `sql.Error`. An omitted predicate does not
+/// make the UPDATE unbounded: a later build/exec without any WHERE still fails unless
+/// `allow_unbounded()` is called.
+pub fn UpdateQ.where_if<T>(move q: UpdateQ<T>, cond: bool, pred: sql.Query) -> UpdateQ<T> {
+    if cond {
+        return update_append_where(move q, pred)
+    }
+    match query_deferred_error(pred) {
+        Option.Some { value } => update_note_err(move q, value),
+        Option.None => q
+    }
+}
+
+/// Append a typed equality predicate `col = value` (C# `Where(x => x.Col == value)` analogue):
+/// delegates to `linq.sql.eq`, so `Option.None` renders `IS NULL` (never the 3VL trap `= NULL`),
+/// `Option.Some` binds the inner value as a `sql.Val` parameter, and the column is a typed
+/// `sql.ColumnRef`/`sql.Operand` pair rather than raw identifier text.
+pub fn UpdateQ.where_eq<T, U, C: ColumnRef<U>, X: Operand<U>>(
+    move q: UpdateQ<T>,
+    col: C,
+    value: X
+) -> UpdateQ<T> {
+    update_append_where(move q, eq(col, value))
+}
+
+/// Explicitly permit building/executing this UPDATE with zero WHERE predicates (C# "update all"
+/// opt-in; mirrors `pkg/sql` `sql.Update.allow_unbounded`). Without this call a no-WHERE UPDATE
+/// fails `sql.Error.Usage` at build/exec.
+pub fn UpdateQ.allow_unbounded<T>(move q: UpdateQ<T>) -> UpdateQ<T> {
+    let UpdateQ { u, err } = move q
+    if err is Option.Some { .. } { return UpdateQ { u: u, err: err } }
+    match move u {
+        Option.Some { value } => {
+            let uu: sql.Update = move value
+            sql.Update.allow_unbounded(mut uu)
+            UpdateQ { u: Option.Some { value: uu }, err: err }
+        },
+        Option.None => UpdateQ { u: Option.None, err: err }
+    }
+}
+
+/// Append `RETURNING *` to the UPDATE (C# update + fetch-back analogue); gated by
+/// `DialectCaps.has_returning` in `build`/`to_sql`/`exec`/`returning_*` (MySQL fails with
+/// deferred `sql.Error.Usage`).
+pub fn UpdateQ.returning_star<T>(move q: UpdateQ<T>) -> UpdateQ<T> {
+    let UpdateQ { u, err } = move q
+    if err is Option.Some { .. } { return UpdateQ { u: u, err: err } }
+    match move u {
+        Option.Some { value } => {
+            let uu: sql.Update = move value
+            sql.Update.returning_star(mut uu)
+            UpdateQ { u: Option.Some { value: uu }, err: err }
+        },
+        Option.None => UpdateQ { u: Option.None, err: err }
+    }
+}
+
+/// Build the UPDATE statement for `dialect` returning SQL text and bound `sql.Val` parameters
+/// (C# `Build` analogue); read-borrows `q` and delegates guards to `pkg/sql` `sql.Update.build`
+/// (non-empty SET, WHERE/unbounded guard, `DEFAULT`/`RETURNING` capability gates, duplicate
+/// columns, lexical guards), adding the dialect bind-parameter limit
+/// (`dialect.caps().max_bind_params`: SQLite 32,766 / PostgreSQL 32,767 -> `sql.Error.Usage`).
+pub fn UpdateQ.build<T>(q: UpdateQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error } {
+    match q.err {
+        Option.Some { value } => fail value,
+        Option.None => ()
+    }
+    match q.u {
+        Option.Some { value } => {
+            let (s, params) = sql.Update.build(value, dialect)?
+            if params.len() > dialect.caps().max_bind_params {
+                fail sql.Error.Usage
+            }
+            (s, params)
+        },
+        Option.None => fail sql.Error.Usage
+    }
+}
+
+/// Render the UPDATE statement for `dialect` as SQL text only (C# preview/`ToSql` analogue);
+/// read-borrows `q` and applies the same guards/gates/bind-limit as `build`.
+pub fn UpdateQ.to_sql<T>(q: UpdateQ<T>, dialect: sql.Dialect) -> str fails { sql.Error } {
+    let (s, _params) = q.build(dialect)?
+    s
+}
+
+/// Execute the UPDATE against the ambient `sql.Db` dialect and return the affected row count
+/// (C# `ExecuteNonQuery` analogue); deferred builder errors fail before any `Db` call and
+/// `sql.Error` propagates through `?`. Delegates to `sql.Update.exec` (static-shape auto-cache;
+/// adapters enforce the bind-parameter limit).
+pub fn UpdateQ.exec<T>(q: UpdateQ<T>) -> i64 needs { sql.Db } fails { sql.Error } {
+    match q.err {
+        Option.Some { value } => fail value,
+        Option.None => ()
+    }
+    match q.u {
+        Option.Some { value } => sql.Update.exec(value)?,
+        Option.None => fail sql.Error.Usage
+    }
+}
+
+/// Execute the UPDATE for `sql.Db.dialect()` and decode the single returned row from `RETURNING`
+/// as `R: sql.Row` (C# update + fetch-back analogue); defaults to `RETURNING <R.columns()>`
+/// unless `returning_star()` was called, requires `DialectCaps.has_returning`, and delegates to
+/// `sql.Update.returning_one`. Annotate the binding (`let row: T = q.returning_one()?`).
+pub fn UpdateQ.returning_one<T, R: sql.Row>(q: UpdateQ<T>) -> R needs { sql.Db } fails { sql.Error } {
+    match q.err {
+        Option.Some { value } => fail value,
+        Option.None => ()
+    }
+    match q.u {
+        Option.Some { value } => sql.Update.returning_one<R>(value)?,
+        Option.None => fail sql.Error.Usage
+    }
+}
+
+/// Execute the UPDATE for `sql.Db.dialect()` and decode zero or one returned row from `RETURNING`
+/// as `Option<R: sql.Row>`; defaults to `RETURNING <R.columns()>` unless `returning_star()` was
+/// called, requires `DialectCaps.has_returning`, and delegates to `sql.Update.returning_opt`.
+/// Annotate the binding (`let row: Option<T> = q.returning_opt()?`).
+pub fn UpdateQ.returning_opt<T, R: sql.Row>(q: UpdateQ<T>) -> Option<R> needs { sql.Db } fails { sql.Error } {
+    match q.err {
+        Option.Some { value } => fail value,
+        Option.None => ()
+    }
+    match q.u {
+        Option.Some { value } => sql.Update.returning_opt<R>(value)?,
+        Option.None => fail sql.Error.Usage
+    }
+}
+
+/// Execute the UPDATE for `sql.Db.dialect()` and decode every returned row from `RETURNING` as
+/// `Vec<R: sql.Row>`; defaults to `RETURNING <R.columns()>` unless `returning_star()` was called,
+/// requires `DialectCaps.has_returning`, and delegates to `sql.Update.returning_all`. Annotate
+/// the binding (`let rows: Vec<T> = q.returning_all()?`).
+pub fn UpdateQ.returning_all<T, R: sql.Row>(q: UpdateQ<T>) -> Vec<R> needs { sql.Db } fails { sql.Error } {
+    match q.err {
+        Option.Some { value } => fail value,
+        Option.None => ()
+    }
+    match q.u {
+        Option.Some { value } => sql.Update.returning_all<R>(value)?,
+        Option.None => fail sql.Error.Usage
+    }
+}
