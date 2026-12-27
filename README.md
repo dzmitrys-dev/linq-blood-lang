@@ -373,7 +373,9 @@ blood test -k "lazy buffering allocates"
 blood profile examples.eager.main --alloc
 ```
 
-The 29 private `bench_*` functions live in `src/bench.blood`. The baseline is
+The 29 private `bench_*` functions live in the workspace member at
+`examples/src/bench.blood` (outside the library package, so downstream consumers
+do not compile benchmark-only `std.perf` host code). The baseline is
 machine-dependent: use same-host comparisons only, not as a cross-machine or CI
 performance gate.
 

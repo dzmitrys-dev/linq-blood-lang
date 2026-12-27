@@ -8,8 +8,8 @@ It also measures the explicit **buffering** adapters (`order_by`, `group_by`,
 `distinct`, `chunk`) separately from the **streaming** adapters, because streaming
 zero-allocation guarantees (`@budget`) do not apply to buffering operations.
 
-The benchmarks are 29 private `bench_*` functions in
-[`src/bench.blood`](../src/bench.blood):
+The benchmarks are 29 private `bench_*` functions in the workspace member
+[`examples/src/bench.blood`](../examples/src/bench.blood):
 
 - 21 core benchmarks: `where`, `select`, `filter_map`, `take`, `skip`, `to_vec` and
   `fold` × direct/eager/lazy.
@@ -17,7 +17,11 @@ The benchmarks are 29 private `bench_*` functions in
   eager/lazy.
 
 All benchmark functions are private (`fn bench_*(mut b: std.perf.Bencher) -> u64`), so
-they are discovered by `blood bench` without adding anything to the public API.
+they are discovered by `blood bench` without adding anything to the public API. They
+live in the `examples` workspace member rather than the library package because
+`std.perf.Bencher.step` uses the machine itself (`std.sys.Host`, granted only to a
+program root); keeping them out of the library sources lets `blood check` succeed in
+a fresh downstream consumer.
 
 ## Environment
 
