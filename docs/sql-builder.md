@@ -1145,3 +1145,6 @@ test "recorder postgres matches build" {
 - Generic user-built predicates do not auto-chunk `IN` lists; `load_by`/
   `load_by_opt` chunk relation keys automatically and `exec_chunked` chunks
   multi-row writes. Bind-limit overflow in a single statement fails at build.
+- `load_by`/`load_by_opt` group rows in a `std.Map<K, Vec<R>>`; as with
+  `pkg/sql.load_many`, crafted keys can slow the hash map. For untrusted key
+  sets use `pkg/sql.load_many_with_key` or validate keys first.
