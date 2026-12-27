@@ -212,3 +212,60 @@ Manual follow-up (not performed; requires explicit external authorization):
 3. Open a PR: `gh pr create --repo hashgraph-online/awesome-blood --base main --head dzmitrys-dev:<branch> --title "Add linq to Standard Library & Packages" --body "..."`
 4. Star `hashgraph-online/awesome-blood` and `hashgraph-online/blood-scanner` (upstream contribution requirements).
 5. Do not edit `/home/dzmitry/Coding/awesome-blood` as a substitute for the upstream fork/PR.
+
+## Closure runbook
+
+**Status:** milestone closure pending orchestrator post-verification run.
+`.planning/phases/07-quality-gates-docs-publish-readiness/07-VERIFICATION.md` is
+missing at the time of this plan execution, so stale-verification refresh,
+`audit-milestone`, `milestone complete`, and closure pushes were **not** run.
+Do not fabricate verification/validation artifacts.
+
+### Safe closure steps executed (in-phase)
+
+- `gsd_run state prune` — executed; output:
+  `{"pruned": true, "cutoff_phase": 4, "keep_recent": 3, "sections": [{"section": "Decisions", "entries_archived": 110}, {"section": "Performance Metrics", "entries_archived": 4}], "total_archived": 114, "archive_file": "STATE-ARCHIVE.md"}`.
+  STATE.md pruned and `.planning/STATE-ARCHIVE.md` created (W031 STATE length warning cleared).
+- `gsd_run validate health` — `status: degraded`, `errors: []`; warnings are W009 for
+  phases 02–07 (`has Validation Architecture in RESEARCH.md but no VALIDATION.md`,
+  `repairable: false`). Phases 02–06 are recorded as **known non-blocking tech debt**
+  (history: Validation Architecture exists in RESEARCH.md; no VALIDATION.md was
+  authored; do not fabricate one). Phase 07 carries the same in-progress W009 until
+  the verifier/validation workflow runs. `info` I001 lists the 07-06 plan without a
+  summary while this plan is in progress.
+- `gsd_run audit-open` — `All artifact types clear. Safe to proceed.`
+- `gsd_run milestone complete v0.1.0 --dry-run` — exit 0, success preview:
+  `dry_run: true`, `version: v0.1.0`, `name: v0.1.0`, stats `phases: 7, plans: 38, tasks: 83`;
+  would archive ROADMAP/REQUIREMENTS to `.planning/milestones/v0.1.0-ROADMAP.md` /
+  `.planning/milestones/v0.1.0-REQUIREMENTS.md`, all 7 phase dirs, and would update
+  `.planning/MILESTONES.md` + `.planning/STATE.md`.
+
+### Exact post-verification closure sequence
+
+Run only after the Phase 7 verifier produces a passed `07-VERIFICATION.md`:
+
+1. Refresh stale verifications for phases 01–06 through the execute-phase verify
+   route (`/gsd-execute-phase 01` … `/gsd-execute-phase 06`; resume-at-gates skips
+   completed plans and reruns only the verifier). Repeat until each phase reports
+   `verification_status: passed`. Do not manually edit VERIFICATION.md;
+   `verify-work` alone does not refresh stale verifications.
+2. Confirm via `gsd_run query planning.inspect` (or `init.manager`) that all 7 phases
+   have `phase_complete: true` and `verification_status: passed`.
+3. Run `/gsd-audit-milestone` and record its result; stop on critical gaps/blockers.
+4. Run `/gsd-complete-milestone v0.1.0` (or
+   `gsd_run query milestone.complete "v0.1.0" --name "linq v0.1.0" --confirm` plus
+   the workflow steps: reorganize ROADMAP preserving Backlog, PROJECT.md evolution
+   review, safety commit of archives, `git rm REQUIREMENTS.md`, commit). Existing
+   annotated tag `v0.1.0` (peeled `dda946d9eedf579fe57d4c1becbbffa6440a1dd5`) is
+   detected and skipped — do not recreate or move it. Closure commits touch only
+   `.planning/` artifacts; tagged library content stays unchanged.
+5. `git push origin main`; verify `git status --porcelain` is empty,
+   `git rev-parse HEAD == git rev-parse origin/main`, `git tag -l v0.1.0` exists,
+   and `git ls-remote --tags origin refs/tags/v0.1.0` still peels to the release
+   content commit `dda946d9eedf579fe57d4c1becbbffa6440a1dd5`.
+6. Append final closure results to this evidence file and the closing SUMMARY.
+
+**Not yet executed (pending passed `07-VERIFICATION.md`):** stale verification
+refresh phases 01–06, `audit-milestone`, `milestone complete v0.1.0`, and the final
+closure `git push origin main`.
+
