@@ -382,3 +382,44 @@ fn bench_chunk_lazy(mut b: std.perf.Bencher) -> u64 {
     }
     out
 }
+
+// --- typed SQL builder build cost: linq.sql builder vs hand-written pkg/sql query ---
+
+@derive(sql.Table)
+@sql.Table(name: "bench_users")
+struct BenchSqlUser {
+    id: i64,
+    email: str,
+    age: i64
+}
+
+fn bench_sql_build_linq(mut b: std.perf.Bencher) -> u64 {
+    let out: u64 = 0u64
+    while b.step() {
+        let q = linq.sql.from<BenchSqlUser>()
+            .where(linq.sql.and(
+                linq.sql.eq(BenchSqlUser.c().age, 30i64),
+                linq.sql.ge(BenchSqlUser.c().id, 10i64)
+            ))
+            .select(BenchSqlUser.c().id)
+            .select(BenchSqlUser.c().email)
+            .order_by(linq.sql.desc(BenchSqlUser.c().id))
+            .limit(10u64)
+        let built: (str, Vec<sql.Val>) = q.build(.Sqlite) ?? ("", Vec.new<sql.Val>())
+        out = built.0.len().black_box()
+    }
+    out
+}
+
+fn bench_sql_build_pkg(mut b: std.perf.Bencher) -> u64 {
+    let age: i64 = 30i64
+    let min_id: i64 = 10i64
+    let lim: i64 = 10i64
+    let out: u64 = 0u64
+    while b.step() {
+        let q = sql"SELECT \"id\", \"email\" FROM \"bench_users\" WHERE \"age\" = $age AND \"id\" >= $min_id ORDER BY \"id\" DESC LIMIT $lim"
+        let built: (str, Vec<sql.Val>) = q.build(.Sqlite) ?? ("", Vec.new<sql.Val>())
+        out = built.0.len().black_box()
+    }
+    out
+}

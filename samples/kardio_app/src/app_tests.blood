@@ -1,0 +1,102 @@
+namespace kardio_sample
+
+fn seed() -> () needs { sql.Db } fails { sql.Error } {
+    setup_schema()?
+    let _ = linq.sql.insert<Author>()
+        .set_many(Author.c().id, [1i64, 2i64])
+        .set_many(Author.c().name, ["Ada", "Nils"])
+        .set_many(Author.c().email, ["ada@example.com", "nils@example.com"])
+        .exec()?
+    let _ = linq.sql.insert<Post>()
+        .set_many(Post.c().id, [1i64, 2i64, 3i64, 4i64])
+        .set_many(Post.c().author_id, [1i64, 1i64, 1i64, 1i64])
+        .set_many(Post.c().title, ["Hello 100%", "Hello 1000", "Plain", "Latest"])
+        .set_many(Post.c().body, ["b1", "b2", "b3", "b4"])
+        .set_many(Post.c().version, [0i64, 0i64, 0i64, 0i64])
+        .exec()?
+    let _ = linq.sql.insert<Comment>()
+        .set_many(Comment.c().id, [1i64, 2i64, 3i64])
+        .set_many(Comment.c().post_id, [4i64, 4i64, 1i64])
+        .set_many(Comment.c().author_id, [2i64, 2i64, 2i64])
+        .set_many(Comment.c().body, ["c1", "c2", "c3"])
+        .exec()?
+    let _ = linq.sql.insert<Tag>()
+        .set_many(Tag.c().id, [1i64, 2i64])
+        .set_many(Tag.c().name, ["blood", "sql"])
+        .exec()?
+    let _ = linq.sql.insert<PostTag>()
+        .set_many(PostTag.c().id, [1i64, 2i64])
+        .set_many(PostTag.c().post_id, [4i64, 1i64])
+        .set_many(PostTag.c().tag_id, [1i64, 2i64])
+        .exec()?
+}
+
+test "kardio sample pinned linq v0.3.0" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        seed()?
+
+        let cards: Vec<AuthorCard> = author_cards()?
+        std.test.assert_eq("ka cards len", cards.len(), 2u64)
+        std.test.assert_eq("ka cards first", cards[0u64].name, "Ada")
+
+        let first: Vec<Post> = feed_page(Option<i64>.None, 2u64)?
+        std.test.assert_eq("ka feed first ids", [first[0u64].id, first[1u64].id], [4i64, 3i64])
+        let next: Vec<Post> = feed_page(Option.Some { value: 3i64 }, 2u64)?
+        std.test.assert_eq("ka feed next ids", [next[0u64].id, next[1u64].id], [2i64, 1i64])
+
+        let joined: Vec<linq.sql.Joined<Author, Post>> = feed_with_authors(10u64)?
+        std.test.assert_eq("ka join rows", joined.len(), 5u64)
+        let none_count: u64 = 0u64
+        for row in joined {
+            if row.right is Option.None { none_count += 1u64 }
+        }
+        std.test.assert_eq("ka join author without posts", none_count, 1u64)
+
+        let comments: Map<i64, Vec<Comment>> = comments_for([4i64, 1i64, 4i64, 99i64])?
+        std.test.assert_eq("ka comments keys", comments.len(), 2u64)
+        let c4 = comments.get_cloned(4i64) ?? Vec.new<Comment>()
+        std.test.assert_eq("ka comments post 4", c4.len(), 2u64)
+        let empty_comments: Map<i64, Vec<Comment>> = {
+            provide { sql.QueryBudget(0u64) } {
+                comments_for([])?
+            }
+        }
+        std.test.assert_eq("ka comments empty", empty_comments.len(), 0u64)
+
+        let tags: Map<i64, Vec<PostTag>> = tags_for([4i64, 1i64])?
+        std.test.assert_eq("ka tags keys", tags.len(), 2u64)
+
+        let edited: linq.sql.UpdateOutcome = edit_post(1i64, 0i64, "Hello 100% edited")?
+        assert edited is linq.sql.UpdateOutcome.Updated { rows: 1i64 }
+        let stale: linq.sql.UpdateOutcome = edit_post(1i64, 0i64, "late")?
+        assert stale is linq.sql.UpdateOutcome.Stale
+        let missing: linq.sql.UpdateOutcome = edit_post(999i64, 0i64, "none")?
+        assert missing is linq.sql.UpdateOutcome.NotFound
+
+        let imported: i64 = import_sample_posts()?
+        std.test.assert_eq("ka import count", imported, 3i64)
+        let total: i64 = linq.sql.from<Post>().count().scalar()?
+        std.test.assert_eq("ka total posts", total, 7i64)
+
+        let found: Vec<Post> = search_posts("100%")?
+        std.test.assert_eq("ka search escaped len", found.len(), 1u64)
+        std.test.assert_eq("ka search escaped first", found[0u64].id, 1i64)
+        let plain: Vec<Post> = search_posts("1000")?
+        std.test.assert_eq("ka search plain len", plain.len(), 2u64)
+
+        let guarded: Vec<Post> = posts_required(linq.sql.eq(Post.c().author_id, 1i64))?
+        std.test.assert_eq("ka required filter len", guarded.len(), 6u64)
+        let bad: Result<Vec<Post>, sql.Error> = try posts_required(sql.frag(""))
+        assert bad.is_err()
+
+        let tagged = linq.sql.tag_query(
+            linq.sql.from<Post>().where(linq.sql.eq(Post.c().id, 4i64)).to_query_for(.Sqlite),
+            "kardio.feed"
+        )
+        let (tagged_sql, _tagged_params) = tagged.build(.Sqlite)?
+        assert tagged_sql.starts_with("/*kardio.feed*/ SELECT")
+        let shown: str = ""
+        std.Show.show(tagged, mut shown)
+        assert shown.contains("static_shape: true")
+    }
+}

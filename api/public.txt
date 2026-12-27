@@ -1,4 +1,4 @@
-0.3.0
+0.4.0
 enum linq.Error	@derive(Copy, Eq, Show) pub enum Error { DuplicateKey, MultipleMatches }
 enum linq.sql.CompareOp	@derive(Copy, Eq, Show) pub enum CompareOp { Eq, Ne, Lt, Le, Gt, Ge }
 enum linq.sql.ConflictMode	@derive(Copy, Eq, Show) pub enum ConflictMode { None, DoNothing, DoUpdate }

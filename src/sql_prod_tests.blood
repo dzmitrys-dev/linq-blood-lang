@@ -1,0 +1,242 @@
+namespace linq
+
+/// Row decoded from `SELECT *` before and after a migration (table `prod_mig_items`).
+@derive(sql.Row)
+pub struct ProdMigRow {
+    pub id: i64,
+    pub name: str
+}
+
+/// Primary-key table for the 1,000,000-row keyset latency profile (`prod_keyset`).
+@derive(Copy, sql.Table, Eq, Show)
+@sql.Table(name: "prod_keyset")
+pub struct ProdKeyRow {
+    pub id: i64,
+    pub val: i64
+}
+
+/// Small table used to hold a pool busy for the p99 profile (`prod_load`).
+@derive(Copy, sql.Table, Eq, Show)
+@sql.Table(name: "prod_load")
+pub struct ProdLoadRow {
+    pub id: i64
+}
+
+/// Row type for the `pg_sleep` load query.
+@derive(Copy, sql.Row)
+pub struct ProdSleepRow {
+    pub id: i64
+}
+
+/// Shape a pool config from `url` with `max_size` connections.
+priv fn prod_pool_config(url: str, max_size: u64) -> Result<sql.pg.PoolConfig, sql.Error> {
+    match (try pg.Config.from_url(url)) {
+        Result.Ok { value } => Result.Ok {
+            value: sql.pg.PoolConfig { pg: value, max_size }
+        },
+        Result.Err { .. } => Result.Err { error: sql.Error.Usage }
+    }
+}
+
+/// Return the median of a non-empty slice of nanoseconds.
+priv fn prod_median_ns(xs: [u64]) -> u64 {
+    let sorted: Vec<u64> = std.slice.to_vec(xs)
+    sorted.sort()
+    sorted[sorted.len() / 2u64]
+}
+
+test "prod migration clears cached statements" {
+    provide { std.sys.Host } {
+        match std.sys.Env.var("LINQ_PG_URL") {
+            Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
+            Option.Some { value: url } => {
+                let pcfg = prod_pool_config(url, 1u64)?
+                let pool = sql.pg.Pool.open(pcfg)?
+                defer pool.close()
+                provide { sql.pg.Pooled(pool) } {
+                    let _ = sql.exec("DROP TABLE IF EXISTS \"prod_mig_items\"", [])?
+                    let _ = sql.exec("DROP TABLE IF EXISTS \"schema_migrations\"", [])?
+                    let _ = sql.exec(
+                        "CREATE TABLE \"prod_mig_items\" (\"id\" BIGINT PRIMARY KEY, \"name\" TEXT NOT NULL)",
+                        []
+                    )?
+                    let _ = sql.exec(
+                        "INSERT INTO \"prod_mig_items\" (\"id\", \"name\") VALUES (1, 'before')",
+                        []
+                    )?
+                    let q = sql.frag("SELECT * FROM \"prod_mig_items\" ORDER BY \"id\" LIMIT 1")
+                    let st = q.prepare()?
+                    let before: Vec<ProdMigRow> = st.query_as([])?
+                    std.test.assert_eq("prod mig before name", before[0u64].name, "before")
+
+                    let applied: u64 = sql.migrate([
+                        sql.Migration {
+                            version: 1i64,
+                            name: "prod_mig_add_extra",
+                            up: "ALTER TABLE \"prod_mig_items\" ADD COLUMN \"extra\" BIGINT NOT NULL DEFAULT 0"
+                        }
+                    ])?
+                    std.test.assert_eq("prod mig applied", applied, 1u64)
+
+                    // The old cached plan has the old result shape; once the DDL changes
+                    // `SELECT *`, reusing it fails until caches are cleared (the documented
+                    // rolling-deploy/clear_stmt_caches path).
+                    let stale: Result<Vec<ProdMigRow>, sql.Error> = try st.query_as<ProdMigRow>([])
+                    assert stale.is_err()
+                    sql.pg.Pg.clear_stmt_caches()
+                    let after: Vec<ProdMigRow> = st.query_as([])?
+                    std.test.assert_eq("prod mig after name", after[0u64].name, "before")
+                    std.test.assert_eq("prod mig after rows", after.len(), 1u64)
+                }
+            }
+        }
+    }
+}
+
+test "prod keyset 1m latency profile" {
+    provide { std.sys.Host } {
+        match std.sys.Env.var("LINQ_PG_PROFILE_OUT") {
+            Option.None => { assert std.sys.Env.var("LINQ_PG_PROFILE_OUT") is Option.None },
+            Option.Some { value: out } => {
+                match std.sys.Env.var("LINQ_PG_URL") {
+                    Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
+                    Option.Some { value: url } => {
+                        let pool = sql.pg.Pool.open_url(url)?
+                        defer pool.close()
+                        provide { sql.pg.Pooled(pool) } {
+                            let _ = sql.exec("DROP TABLE IF EXISTS \"prod_keyset\"", [])?
+                            sql.exec_script(ProdKeyRow.create_table_sql(.Postgres))?
+                            let _ = sql.exec(
+                                "INSERT INTO \"prod_keyset\" (\"id\", \"val\") SELECT g, g % 100 FROM generate_series(1, 1000000) AS g",
+                                []
+                            )?
+                            let _ = sql.exec("ANALYZE \"prod_keyset\"", [])?
+                            let warm: Vec<ProdKeyRow> = linq.sql.from<ProdKeyRow>()
+                                .keyset()
+                                .key_asc(ProdKeyRow.c().id)
+                                .limit(10u64)
+                                .query_as()?
+                            std.test.assert_eq("prod keyset warm rows", warm.len(), 10u64)
+
+                            let page1: Vec<u64> = []
+                            let after: Vec<u64> = []
+                            let rows_ok: bool = true
+                            for _run in 0u64..7u64 {
+                                let t0: u64 = std.sys.Clock.now()
+                                let p1: Vec<ProdKeyRow> = linq.sql.from<ProdKeyRow>()
+                                    .keyset()
+                                    .key_asc(ProdKeyRow.c().id)
+                                    .limit(10u64)
+                                    .query_as()?
+                                let t1: u64 = std.sys.Clock.now()
+                                page1.push(t1 - t0)
+                                let t2: u64 = std.sys.Clock.now()
+                                let p2: Vec<ProdKeyRow> = linq.sql.from<ProdKeyRow>()
+                                    .keyset()
+                                    .key_asc(ProdKeyRow.c().id)
+                                    .after([sql.Val.Int(999990i64)])
+                                    .limit(10u64)
+                                    .query_as()?
+                                let t3: u64 = std.sys.Clock.now()
+                                after.push(t3 - t2)
+                                if p1.len() != 10u64 || p1[0u64].id != 1i64
+                                    || p2.len() != 10u64 || p2[0u64].id != 999991i64
+                                    || p2[9u64].id != 1000000i64
+                                {
+                                    rows_ok = false
+                                }
+                            }
+                            assert rows_ok
+                            let text: str = "page1_median_ns=${prod_median_ns(page1.view_of())} after_1m_median_ns=${prod_median_ns(after.view_of())}\n"
+                            std.sys.write_text(out, text)?
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One fixed-rate load worker: 50 requests spaced 20 ms apart with a 5 ms
+/// stagger per worker (4 workers = 200 requests/s against a 4-connection pool).
+priv fn prod_load_worker(
+    pool: sql.pg.Pool,
+    w: u64,
+    start: u64
+) -> Vec<u64> needs {
+    std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots
+} fails { sql.Error } {
+    let lats: Vec<u64> = []
+    for i in 0u64..50u64 {
+        let sched: u64 = start + (i * 20u64 + w * 5u64) * 1_000_000u64
+        let now: u64 = std.sys.Clock.now()
+        if sched > now {
+            std.sys.Clock.sleep(std.time.nanos(sched - now))
+        }
+        let t0: u64 = std.sys.Clock.now()
+        provide { sql.pg.Pooled(pool) } {
+            let rows: Vec<ProdSleepRow> = linq.sql.from<ProdLoadRow>()
+                .select_query(sql.frag("(pg_sleep(0.02) IS NULL)::int::bigint AS \"id\""))
+                .limit(1u64)
+                .query_as()?
+            if rows.len() != 1u64 { fail sql.Error.Decode }
+        }
+        let t1: u64 = std.sys.Clock.now()
+        lats.push(t1 - t0)
+    }
+    lats
+}
+
+test "prod load p99 profile" {
+    provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks } {
+        match std.sys.Env.var("LINQ_PG_LOAD_OUT") {
+            Option.None => { assert std.sys.Env.var("LINQ_PG_LOAD_OUT") is Option.None },
+            Option.Some { value: out } => {
+                match std.sys.Env.var("LINQ_PG_URL") {
+                    Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
+                    Option.Some { value: url } => {
+                        let pcfg = prod_pool_config(url, 4u64)?
+                        let pool = sql.pg.Pool.open(pcfg)?
+                        defer pool.close()
+                        {
+                            provide { sql.pg.Pooled(pool) } {
+                                let _ = sql.exec("DROP TABLE IF EXISTS \"prod_load\"", [])?
+                                sql.exec_script(ProdLoadRow.create_table_sql(.Postgres))?
+                                let _ = sql.exec(
+                                    "INSERT INTO \"prod_load\" (\"id\") VALUES (1)",
+                                    []
+                                )?
+                                let warm: Vec<ProdSleepRow> = linq.sql.from<ProdLoadRow>()
+                                    .select_query(sql.frag("(pg_sleep(0.001) IS NULL)::int::bigint AS \"id\""))
+                                    .limit(1u64)
+                                    .query_as()?
+                                std.test.assert_eq("prod load warm len", warm.len(), 1u64)
+                            }
+                        }
+                        let start: u64 = std.sys.Clock.now()
+                        let results: Vec<Result<Vec<u64>, sql.Error>> = std.tasks.run_workers(4u64) { w =>
+                            let r: Result<Vec<u64>, sql.Error> = try prod_load_worker(pool, w, start)
+                            r
+                        }
+                        let all: Vec<u64> = []
+                        for r in results {
+                            match r {
+                                Result.Ok { value: lats } => { for x in lats { all.push(x) } },
+                                Result.Err { error } => { let _ = error; assert false }
+                            }
+                        }
+                        let count: u64 = all.len()
+                        std.test.assert_eq("prod load samples", count, 200u64)
+                        all.sort()
+                        let idx99: u64 = (count * 99u64) / 100u64
+                        let p99: u64 = all[idx99]
+                        let p50: u64 = all[count / 2u64]
+                        assert p99 > 0u64
+                        let text: str = "samples=${count} p50_ns=${p50} p99_ns=${p99}\n"
+                        std.sys.write_text(out, text)?
+                    }
+                }
+            }
+        }
+    }
+}

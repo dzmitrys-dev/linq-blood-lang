@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.3.0",
+  "milestone": "v0.4.0",
   "phases": [
     {
       "number": "8",
@@ -31,13 +31,13 @@
     {
       "number": "13",
       "name": "Production Proof",
-      "status": "pending"
+      "status": "complete"
     }
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Finish Phase 13 production proof and release 0.4.0",
-    "reason": "Phases 11-12 complete; v0.3.0 release prepared"
+    "label": "Release v0.4.0 and owner items for Phases 9/10",
+    "reason": "Phases 8, 11, 12, 13 complete; Phase 9/10 owner approvals remain"
   },
   "updated_at": "2026-12-27T05:31:05.000Z"
 }

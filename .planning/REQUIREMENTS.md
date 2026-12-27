@@ -60,7 +60,7 @@
 
 ## v0.4.0 Requirements
 
-- [ ] **PROD-01**: Каждый пункт списка готовности подтверждён тестом или опубликованным числом
+- [x] **PROD-01**: Каждый пункт списка готовности подтверждён тестом или опубликованным числом
 - [x] **PROD-02**: CI проверяет несколько версий PostgreSQL и PgBouncer и ловит рост аллокаций и числа запросов
 - [x] **PROD-03**: Метка запроса видна в `sql.SlowLog`, тест может запретить полное чтение таблицы
 
@@ -109,7 +109,7 @@
 | ORM-07 | Phase 12 | Complete |
 | ORM-08 | Phase 12 | Complete |
 | ORM-09 | Phase 12 | Complete |
-| PROD-01 | Phase 13 | Pending |
+| PROD-01 | Phase 13 | Complete |
 | PROD-02 | Phase 13 | Complete |
 | PROD-03 | Phase 13 | Complete |
 

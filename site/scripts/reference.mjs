@@ -15,6 +15,7 @@ const pages = [
   ['docs/sql-builder.md', 'reference/sql-builder', 'The linq SQL builder in detail', 'SQL builder', 'Predicates, joins, grouping, subqueries, writes, transactions and dialect limits of linq.sql.'],
   ['docs/benchmarks.md', 'reference/benchmarks', 'linq benchmarks', 'Benchmarks', 'Time and allocations of eager and lazy linq pipelines against plain Blood loops, with the method and its limits.'],
   ['docs/comparison.md', 'reference/comparison', 'How linq compares with pkg/sql and Spatter', 'Comparison', 'A fair comparison of linq.sql with pkg/sql and Spatter, including what each does better.'],
+  ['docs/production-proof.md', 'reference/production-proof', 'Production proof and the road to 1.0', 'Production proof', 'Every production checklist item linked to a test, a measured number or an honest not-yet, with the project sample app.'],
   ['docs/articles/nulls-last.md', 'reference/nulls-last', 'One NULLS LAST made PostgreSQL ignore our index', 'NULLS LAST', 'Reproducible PostgreSQL plans and repeated timings for linq.sql.desc ordering.'],
   ['STABILITY.md', 'stability', 'What can change in linq', 'Stability', 'Which parts of linq can break, how long a warning lasts, how long a version is supported, and when 1.0 comes.'],
   ['CHANGELOG.md', 'changelog', 'linq changelog', 'Changelog', 'What changed for users in each version of linq, with breaking changes first.'],

@@ -17,5 +17,5 @@ export const works = [
 export const defects = [];
 
 export const planned = [
-  { name: 'Production proof', what: 'Load tests, fuzzing and upgrade tests, with published numbers.' },
+  { name: 'Stability 1.0', what: 'Wait for a Blood compatibility promise, two stable minor releases over 90 days, and external projects using linq.' },
 ];

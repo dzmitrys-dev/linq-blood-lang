@@ -1,0 +1,154 @@
+/// Sample Kardio-style blog data layer pinned to linq v0.3.0.
+///
+/// It shows the Phase 11/12 API on a small real shape: authors, posts, comments and tags,
+/// with feed paging, joined authors, batched relations, logged edits and a chunked import.
+namespace kardio_sample
+
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "ka_authors")
+pub struct Author {
+    pub id: i64,
+    pub name: str,
+    pub email: str
+}
+
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "ka_posts")
+pub struct Post {
+    pub id: i64,
+    pub author_id: i64,
+    pub title: str,
+    pub body: str,
+    pub version: i64
+}
+
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "ka_comments")
+pub struct Comment {
+    pub id: i64,
+    pub post_id: i64,
+    pub author_id: i64,
+    pub body: str
+}
+
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "ka_tags")
+pub struct Tag {
+    pub id: i64,
+    pub name: str
+}
+
+@derive(Copy, sql.Table, Eq, Show)
+@sql.Table(name: "ka_post_tags")
+pub struct PostTag {
+    pub id: i64,
+    pub post_id: i64,
+    pub tag_id: i64
+}
+
+/// Narrow projection returned for an author list (`SelectQ.into`).
+@derive(sql.Row)
+pub struct AuthorCard {
+    pub id: i64,
+    pub name: str
+}
+
+/// Create the sample tables (SQLite Memory in tests, or any `sql.Db` schema).
+pub fn setup_schema() -> () needs { sql.Db } fails { sql.Error } {
+    sql.exec_script(Author.create_table_sql(.Sqlite))?
+    sql.exec_script(Post.create_table_sql(.Sqlite))?
+    sql.exec_script(Comment.create_table_sql(.Sqlite))?
+    sql.exec_script(Tag.create_table_sql(.Sqlite))?
+    sql.exec_script(PostTag.create_table_sql(.Sqlite))?
+}
+
+/// Author cards: only `id` and `name` are selected.
+pub fn author_cards() -> Vec<AuthorCard> needs { sql.Db } fails { sql.Error } {
+    linq.sql.from<Author>()
+        .order_by(linq.sql.asc(Author.c().id))
+        .into<Author, AuthorCard>()
+        .query_as()?
+}
+
+/// One feed page ordered by descending post id using keyset paging.
+pub fn feed_page(after_id: Option<i64>, limit: u64) -> Vec<Post> needs { sql.Db } fails { sql.Error } {
+    let q = linq.sql.from<Post>()
+        .keyset()
+        .key_desc(Post.c().id)
+        .limit(limit)
+    match after_id {
+        Option.Some { value: id } => {
+            let rows: Vec<Post> = q.after([sql.Val.Int(id)]).query_as()?
+            rows
+        },
+        Option.None => {
+            let rows: Vec<Post> = q.query_as()?
+            rows
+        }
+    }
+}
+
+/// Feed rows joined with their author, including authors that have no posts yet.
+pub fn feed_with_authors(limit: u64) -> Vec<linq.sql.Joined<Author, Post>> needs { sql.Db } fails { sql.Error } {
+    linq.sql.from_as<Author>("a")
+        .left_join(Post.table(), "p", linq.sql.eq(
+            linq.sql.col_as(Post.c().author_id, "p"),
+            linq.sql.col_as(Author.c().id, "a")
+        ))
+        .select_joined<Author, Author, Post>("a", "p")
+        .order_by(linq.sql.asc(linq.sql.col_as(Author.c().id, "a")))
+        .order_by(linq.sql.asc(linq.sql.col_as(Post.c().id, "p")))
+        .limit(limit)
+        .query_as()?
+}
+
+/// Comments for a page of posts, one `IN` query (no N+1).
+pub fn comments_for(post_ids: [i64]) -> Map<i64, Vec<Comment>> needs { sql.Db } fails { sql.Error } {
+    linq.sql.from<Comment>()
+        .order_by(linq.sql.asc(Comment.c().id))
+        .load_by(Comment.c().post_id, post_ids, { c: Comment => c.post_id })?
+}
+
+/// Tags for a page of posts through the join table, one `IN` query.
+pub fn tags_for(post_ids: [i64]) -> Map<i64, Vec<PostTag>> needs { sql.Db } fails { sql.Error } {
+    linq.sql.from<PostTag>()
+        .order_by(linq.sql.asc(PostTag.c().id))
+        .load_by(PostTag.c().post_id, post_ids, { pt: PostTag => pt.post_id })?
+}
+
+/// Edit a post with optimistic concurrency and bump its version atomically.
+pub fn edit_post(post_id: i64, seen_version: i64, title: str) -> linq.sql.UpdateOutcome needs { sql.Db } fails { sql.Error } {
+    linq.sql.update<Post>()
+        .set(Post.c().title, title)
+        .set_expr(Post.c().version, linq.sql.add(Post.c().version, 1i64))
+        .where_eq(Post.c().id, post_id)
+        .versioned(Post.c().version, seen_version)
+        .exec_versioned()?
+}
+
+/// Import three posts in parameter-capped chunks (all or nothing).
+pub fn import_sample_posts() -> i64 needs { sql.Db } fails { sql.Error } {
+    linq.sql.insert<Post>()
+        .set_many(Post.c().id, [5i64, 6i64, 7i64])
+        .set_many(Post.c().author_id, [1i64, 1i64, 2i64])
+        .set_many(Post.c().title, ["Second 1000", "Third", "Fourth"])
+        .set_many(Post.c().body, ["body 5", "body 6", "body 7"])
+        .set_many(Post.c().version, [0i64, 0i64, 0i64])
+        .exec_chunked_with(10u64)?
+}
+
+/// Literal substring search that escapes `%`, `_` and `\`.
+pub fn search_posts(term: str) -> Vec<Post> needs { sql.Db } fails { sql.Error } {
+    linq.sql.from<Post>()
+        .where(linq.sql.contains(Post.c().title, term))
+        .order_by(linq.sql.asc(Post.c().id))
+        .query_as()?
+}
+
+/// Feed guarded by a caller-supplied predicate; an empty predicate fails closed.
+pub fn posts_required(move pred: sql.Query) -> Vec<Post> needs { sql.Db } fails { sql.Error } {
+    linq.sql.from<Post>()
+        .where_required(pred)
+        .order_by(linq.sql.asc(Post.c().id))
+        .query_as()?
+}

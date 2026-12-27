@@ -35,7 +35,7 @@
 
 ### 📋 v0.4.0 Production proof (Planned)
 
-- [ ] **Phase 13: Production Proof** (in progress) - Prove the checklist with tests and numbers, then freeze the API for Kardio
+- [x] **Phase 13: Production Proof** - Prove the checklist with tests and numbers, then freeze the API for Kardio
 
 ## Phase Details
 
@@ -162,4 +162,4 @@
 | 10. Release and Promotion | 0/0 | Not started | - |
 | 11. Rows and Relations | 1/1 | Complete | 2026-12-27 |
 | 12. Paging and Safe Writes | 1/1 | Complete | 2026-12-27 |
-| 13. Production Proof | 0/1 | In progress | - |
+| 13. Production Proof | 1/1 | Complete | 2026-12-27 |

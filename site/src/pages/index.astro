@@ -28,7 +28,7 @@ const forms = [
 const samples = recorded.samples as Record<string, string>;
 if (new Set(forms.map((f) => samples[f.out])).size !== 1) throw new Error('the four forms gave different answers');
 
-const install = `blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.3.0 --name linq --caps Clock`;
+const install = `blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.4.0 --name linq --caps Clock`;
 const grant = `Grant { via: ["linq", "sql"], caps: [.Clock] }`;
 
 const jsonLd = {
@@ -183,7 +183,7 @@ const jsonLd = {
       </section>
 
       <section class="status" id="status" aria-labelledby="status-title">
-        <h2 id="status-title">Pre-alpha: what works in 0.3.0 and what comes next</h2>
+        <h2 id="status-title">Pre-alpha: what works in 0.4.0 and what comes next</h2>
         <div class="lists">
           <div>
             <h3>Works today</h3>

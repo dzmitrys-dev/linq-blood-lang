@@ -9,7 +9,7 @@ linq is a query library for the [Blood](https://github.com/anomalyco/blood) prog
 Filter, sort, group and join lists in memory, or process a stream one item at a time. A typed SQL
 builder covers SQLite and PostgreSQL. Most names follow C# LINQ.
 
-> **Pre-alpha.** Version 0.3.0 needs Blood 0.0.24, which is pre-alpha too. It fixes the four SQL
+> **Pre-alpha.** Version 0.4.0 needs Blood 0.0.24, which is pre-alpha too. It fixes the four SQL
 > defects of 0.1.0 and adds rows, relations, keyset paging and safe writes; see
 > [what changed](docs/upgrade/0.2.md) and [0.3.0 notes](docs/releases/0.3.0.md).
 
@@ -64,7 +64,7 @@ Grant { via: ["linq", "sql"], caps: [.Clock] }
 Then run:
 
 ```sh
-blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.3.0 --name linq --caps Clock
+blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.4.0 --name linq --caps Clock
 ```
 
 The [quickstart](https://dzmitrys-dev.github.io/linq-blood-lang/docs/quickstart/) goes from an empty
@@ -82,7 +82,11 @@ Start with `linq`. Take another one when you have the reason in the table.
 | [`linq.query`](https://dzmitrys-dev.github.io/linq-blood-lang/docs/query/) | You want `let` and `into` from C# query syntax, written as a chain. |
 | [`linq.sql`](https://dzmitrys-dev.github.io/linq-blood-lang/docs/sql/) | The data is in SQLite or PostgreSQL. |
 
-## What changed in 0.2.0 and 0.3.0
+## What changed in 0.2.0, 0.3.0 and 0.4.0
+
+0.4.0 adds production proof: measured build cost, 1,000,000-row keyset latency, fixed-rate pool p99,
+migration cache tests, PostgreSQL 14/18 and PgBouncer CI, and a pinned sample Kardio app. There are
+no API changes from 0.3.0; see the [0.4.0 release notes](docs/releases/0.4.0.md).
 
 0.3.0 adds rows and relations (`into<R>`, `Joined<A, B>`, batched `load_by`), keyset paging,
 optimistic versioned updates, chunked all-or-nothing writes, `where_required`, escaped text search

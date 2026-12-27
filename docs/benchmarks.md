@@ -8,13 +8,15 @@ It also measures the explicit **buffering** adapters (`order_by`, `group_by`,
 `distinct`, `chunk`) separately from the **streaming** adapters, because streaming
 zero-allocation guarantees (`@budget`) do not apply to buffering operations.
 
-The benchmarks are 29 private `bench_*` functions in the workspace member
+The benchmarks are 31 private `bench_*` functions in the workspace member
 [`examples/src/bench.blood`](../examples/src/bench.blood):
 
 - 21 core benchmarks: `where`, `select`, `filter_map`, `take`, `skip`, `to_vec` and
   `fold` × direct/eager/lazy.
 - 8 buffering benchmarks: `order_by`, `group_by`, `distinct` and `chunk` ×
   eager/lazy.
+- 2 SQL builder build benchmarks: `linq.sql` typed `SELECT` build + render versus a
+  hand-written `pkg/sql` `sql"..."` query with the same clauses and three bound values.
 
 All benchmark functions are private (`fn bench_*(mut b: std.perf.Bencher) -> u64`), so
 they are discovered by `blood bench` without adding anything to the public API. They
@@ -52,9 +54,9 @@ a fresh downstream consumer.
 - **Checksum:** every `bench_*` returns the `black_box()`ed result of the **last**
   iteration (never an accumulator across iterations), so `blood bench --compare`
   checksums are deterministic and independent of how many iterations a sample runs.
-- **Samples:** `--samples 5` for the results below; `blood bench` runs release `-O3`
-  and reports `median_ns_per_iter` (plus p95, checksum and allocation fields) in
-  `--json` and in the `--save` baseline.
+- **Samples:** `--samples 5` for the collection results below and `--samples 7` for the SQL
+  builder pair; `blood bench` runs release `-O3` and reports `median_ns_per_iter` (plus p95,
+  checksum and allocation fields) in `--json` and in the `--save` baseline.
 - **Metrics:** latency (`median_ns_per_iter` and p95 in `--json`), plus per-iteration
   allocation fields `allocs_per_iter`, `heap_bytes_per_iter` and
   `buffer_copies_per_iter`.
@@ -64,7 +66,7 @@ a fresh downstream consumer.
 Run from the repository root (workspace root):
 
 ```bash
-# Latency + allocation JSON for all 29 benchmarks (does not write a file)
+# Latency + allocation JSON for all 31 benchmarks (does not write a file)
 blood bench -k bench_ --json
 
 # Recorded run: 5 samples per benchmark
@@ -134,6 +136,24 @@ Key observations from the observed run:
 - Timing numbers vary per host, CPU frequency and load; compare only same-host runs
   made with the same environment and command.
 
+## SQL builder build cost
+
+Building and rendering one SQL query (not executing it) is compared against hand-written
+`pkg/sql`. Both forms use the same `SELECT "id", "email" FROM "bench_users" WHERE ... ORDER BY
+"id" DESC LIMIT ...` shape with three bound values and call the same `.build(.Sqlite)`.
+Seven samples, same host and release build:
+
+| Form | median ns/query | p95 ns/query | allocs/query | heap bytes/query |
+|---|---:|---:|---:|---:|
+| `linq.sql` typed builder + render | 1468.02 | 1496.37 | 21 | 6696 |
+| hand-written `pkg/sql` `sql"..."` + render | 84.63 | 88.28 | 4 | 608 |
+
+The typed builder costs about 1.5 µs and 21 small allocations per query against about 85 ns and
+4 allocations for raw `pkg/sql` (≈17× build time, still far below one database round trip). The
+gap is the typed wrapper, projection/column handles and deferred error checks; `sql.Template`
+remains available if build cost ever matters on a hot path. The `allocations` CI job gates these
+allocation counts too.
+
 ## Buffering operations
 
 Buffering adapters drain or buffer source data and allocate by design. They are
@@ -187,7 +207,7 @@ blood bench -k bench_ --samples 5 --save benchmarks/baseline.json
 ```
 
 It is a `blood bench` baseline v1 (`"v": 1`) with target
-`x86_64-unknown-linux-gnu` and `rows` for all 29 `linq.bench_*` benchmarks. Each row
+`x86_64-unknown-linux-gnu` and `rows` for all 31 `linq.bench_*` benchmarks. Each row
 records the checksum (`ck`), `median_ns`, `p95_ns`, `allocs`, `heap_bytes`,
 `buffer_copies`, `peak_rss_bytes` and `batch_ns`.
 
@@ -197,11 +217,13 @@ Verify it with:
 blood bench -k bench_ --samples 5 --compare benchmarks/baseline.json
 ```
 
-The committed baseline is **machine-dependent and same-host compare only**: latency
-and RSS fields reflect the host above, while `--compare` gates checksums (and reports
-timing deltas). Comparing across machines or using it as a CI performance gate is
-invalid; there is no CI benchmark gate in this repository. The committed baseline was
-produced on the environment listed in [Environment](#environment).
+The committed baseline is **machine-dependent for timing**: latency and RSS fields reflect the
+host above, while `--compare` gates checksums (and reports timing deltas). Comparing latency
+across machines is invalid. CI's `allocations` job does gate the deterministic allocation fields
+(`allocs_per_iter`, `heap_bytes_per_iter`, `buffer_copies_per_iter`) against this baseline with
+`scripts/check-bench-allocs.mjs`; it runs `blood bench -k bench_ --samples 1 --json` and fails when
+any allocation metric grows. The committed baseline was produced on the environment listed in
+[Environment](#environment).
 
 ## Profile
 

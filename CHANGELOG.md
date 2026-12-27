@@ -3,6 +3,20 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor
 version can change the interface. [STABILITY.md](STABILITY.md) says what you can rely on.
 
+## 0.4.0 - 2026-12-27
+
+### Added
+
+- Production proof: `docs/production-proof.md` links every ORM-READINESS §4 item and every 1.0
+  condition to a test, a measured number, or an explicit not-yet.
+- Live PostgreSQL production tests (`src/sql_prod_tests.blood`): migration cache clearing, a
+  reproducible 1,000,000-row keyset latency profile, and a fixed-rate full-pool p99 profile.
+- SQL builder build-cost benchmarks (`bench_sql_build_linq` vs `bench_sql_build_pkg`) and the
+  allocation baseline now covers all 31 benchmarks.
+- `samples/kardio_app`: a Kardio-style sample package pinned to linq `v0.3.0`.
+- Production notes for PostgreSQL `statement_timeout`, `Pg.clear_stmt_caches()` after migrations,
+  and the non-escaped `like` caveat in `docs/sql-builder.md`.
+
 ## 0.3.0 - 2026-12-27
 
 ### Added

@@ -120,9 +120,10 @@ mapping explicitly.
 
 `like` and `not_like` bind the pattern as a parameter but do **not** escape `%`
 or `_` wildcards; caller-supplied values containing wildcard characters change
-the match semantics. SQLite `LIKE` is ASCII case-insensitive while PostgreSQL
-`LIKE` is case-sensitive, and `ilike`, `contains`, `starts_with` and
-`ends_with` helpers do not exist in v1.
+the match semantics. Use `contains`, `starts_with` or `ends_with` for literal
+user text: they escape `%`, `_` and `\` and render `LIKE ? ESCAPE '\'`. SQLite
+`LIKE` is ASCII case-insensitive while PostgreSQL `LIKE` is case-sensitive, and
+`ilike` does not exist in v1.
 
 ## SELECT builder
 
@@ -801,10 +802,12 @@ parameters and call sequences are covered in the test suite without a server:
   text and bound `sql.Val` parameters;
 - a test-only `sql.pg` compile smoke check (`DEFAULT_MAX_SIZE`,
   `DEFAULT_STMT_CACHE_CAP`, `PoolConfig`);
-- a shared SQLite/live PostgreSQL query suite, a PostgreSQL `EXPLAIN` index
-  test for `desc`, concurrent `age = age + 1` updates and `for_update` lock
-  tests. CI runs these live tests with `LINQ_PG_URL`; locally they run when
-  `LINQ_PG_URL` is set and skip when it is unset.
+- a shared SQLite/live PostgreSQL query suite, `EXPLAIN` index tests for `desc`
+  and keyset paging, concurrent `age = age + 1` updates, `for_update` lock
+  tests, rows/relations (`into`, `Joined`, `load_by`), keyset paging, versioned
+  updates, chunked writes and escaped search. CI runs the live suite on
+  PostgreSQL 14 and 18 and PgBouncer transaction mode with `LINQ_PG_URL`; locally
+  these tests run when the matching env var is set and skip otherwise.
 
 When a server is available, run the same builders against a consumer-provided
 `sql.pg` adapter (`sql.pg.Open`/`Pooled`); create the schema with
@@ -822,6 +825,13 @@ overflow fails as a database error (see the aggregate section).
   pool with `PoolConfig { stmt_cache: .Off }` so prepared statements are not
   pinned to backend connections; prepared-statement caching relies on session
   affinity otherwise.
+- PostgreSQL statement timeouts are off by default. Set a limit per role or
+  connection (for example `ALTER ROLE app SET statement_timeout = '5s'`) so a
+  stuck query ends; `sql.pg` acquire timeouts bound waiting for a pool slot.
+- After a schema migration that changes a table's column list, call
+  `sql.pg.Pg.clear_stmt_caches()` before reusing previously cached statements;
+  PostgreSQL rejects a cached `SELECT *` plan whose result type changed until it
+  is re-prepared (`src/sql_prod_tests.blood` demonstrates this path).
 
 MySQL and DuckDB dialects have `DialectCaps` entries but are not runtime
 tested in v1.
@@ -1094,12 +1104,15 @@ test "recorder postgres matches build" {
 
 ## Limitations and out of scope
 
-- Upsert supports `excluded(col)`/`do_update_excluded`; it does not support
-  conflict `WHERE`, partial-index/target filters or multi-row chunking. A
-  multi-row upsert is a single statement (the caller splits batches).
-- There is no auto-chunked insert execution: builders emit one statement and
-  fail `sql.Error.Usage` above `max_bind_params`; large batches require
-  multiple statements or the Db-coupled `pkg/sql` `sql.insert_many_chunked`.
+- Upsert supports `excluded(col)`/`do_update_excluded` and chunked execution
+  through `exec_chunked`; it does not support conflict `WHERE`, partial-index
+  or conflict-target filters. A plain `exec` emits one statement and fails
+  `sql.Error.Usage` above `max_bind_params`.
+- `exec_chunked` / `exec_chunked_with` split multi-row inserts and upserts by
+  bind limit and column count inside one transaction (all-or-nothing) and reject
+  duplicate `DO UPDATE` conflict keys within a chunk; `RETURNING` is not
+  supported with chunked execution. `sql.insert_many_chunked` remains available
+  from `pkg/sql`.
 - `UpdateQ` has no `with_prepare` (static-shape `sql.Query`s auto-cache under
   `PrepareMode.Auto`) and no explicit `returning_cols([str])`; typed
   `returning_one/opt/all<R>` default to `RETURNING <R.columns()>`. Its
@@ -1109,23 +1122,26 @@ test "recorder postgres matches build" {
   `query_opt`, `scalar` and `scalar_opt`; there are no free execution
   functions in `linq.sql` (namespace shadowing).
 - PostgreSQL is covered by golden `.Postgres` and `sql.Recorder` tests; CI
-  additionally runs a shared SQLite/live PostgreSQL query suite (PostgreSQL
-  18) when `LINQ_PG_URL` is set. Locally the live tests are skipped unless
-  `LINQ_PG_URL` is set. `sql.pg`/`pg`/`tls`/`tls.io` carry unaudited pre-alpha
-  crypto/TLS.
+  additionally runs live suites on PostgreSQL 14 and 18 and behind PgBouncer
+  transaction mode. Locally the live tests are skipped unless `LINQ_PG_URL` (or
+  `LINQ_PGBOUNCER_URL`) is set. `sql.pg`/`pg`/`tls`/`tls.io` carry unaudited
+  pre-alpha crypto/TLS.
 - MySQL and DuckDB runtime support is untested in v1 (best-effort rendering
   only; MySQL gates `RETURNING` and `ON CONFLICT`).
 - Right and full joins are out of v1; `join` is the only inner join and there
   is no second inner-join alias.
-- `distinct_on`, `ilike`, JSON operations, typed projection structs,
-  compile-time dialect markers and `sql.Batch`/`sql.Template` integration are
-  out of v1 (SQLX-01/SQLX-02). `for_update`/`LockMode` is supported on
-  PostgreSQL; SQLite rejects it with `sql.Error.Usage`.
+- `distinct_on`, `ilike`, JSON operations, compile-time dialect markers and
+  `sql.Batch`/`sql.Template` integration are out of v1 (SQLX-01/SQLX-02).
+  Projection structs are supported through `SelectQ.into<T, R>()`. `for_update`/
+  `LockMode` is supported on PostgreSQL; SQLite rejects it with
+  `sql.Error.Usage`.
 - `WITH RECURSIVE` and CTE column lists are not supported.
 - `Option` operands are strict in `eq`..`ge` (use `Option` operands for
   `IS NULL`/`IS NOT NULL`); compare a nullable column with a plain `T` through
   `eq_opt`/`ne_opt`/`lt_opt`/`le_opt`/`gt_opt`/`ge_opt`.
-- There are no LIKE escaping helpers (`contains`/`starts_with`/`ends_with`) in
-  v1; `%`/`_` in patterns are not escaped.
-- There is no in-query bind chunking: bind-limit overflow fails at build, and
-  larger batches require multiple statements or `sql.insert_many_chunked`.
+- `like`/`not_like` do not escape `%`/`_`; use `contains`/`starts_with`/
+  `ends_with` for literal text. `contains`/`starts_with`/`ends_with` use `LIKE`
+  and follow the database's case sensitivity.
+- Generic user-built predicates do not auto-chunk `IN` lists; `load_by`/
+  `load_by_opt` chunk relation keys automatically and `exec_chunked` chunks
+  multi-row writes. Bind-limit overflow in a single statement fails at build.
