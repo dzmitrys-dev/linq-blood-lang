@@ -24,10 +24,10 @@ Give Blood developers one idiomatic, typed LINQ interface for data — from in-m
 
 ### Active
 
-- [ ] v0.2.0 (Phase 8): верные `count`/`sum`/`avg` и сортировка по индексу на PostgreSQL; `UPDATE` с выражением, `excluded`, сравнение `Option<T>` с `T`, `for_update`; CI с живым PostgreSQL (SQL-16..23, QUAL-07)
-- [ ] v0.2.0 (Phases 9–10): сайт, логотип, документация в одном коммите с кодом; релиз и продвижение (SITE, BRAND, DOCS, PROMO)
-- [ ] v0.3.0 (Phases 11–12): структуры, связи без N+1, постраничный вывод, безопасная запись (ORM-01..09)
-- [ ] v0.4.0 (Phase 13): доказательства готовности и заморозка API для Kardio (PROD-01..03)
+- [x] v0.2.0 (Phase 8): верные `count`/`sum`/`avg` и сортировка по индексу на PostgreSQL; `UPDATE` с выражением, `excluded`, сравнение `Option<T>` с `T`, `for_update`; CI с живым PostgreSQL (SQL-16..23, QUAL-07) — released `v0.2.0`
+- [ ] v0.2.0 (Phases 9–10): сайт, логотип, документация в одном коммите с кодом; внешние публикации/логотип ждут владельца; статья и сравнение опубликованы на сайте (SITE-01/BRAND-01/PROMO-01/02/04/05 pending owner)
+- [x] v0.3.0 (Phases 11–12): структуры, связи без N+1, постраничный вывод, безопасная запись (ORM-01..09) — released `v0.3.0`
+- [x] v0.4.0 (Phase 13): доказательства готовности и заморозка API для Kardio (PROD-01..03, REL-04) — released `v0.4.0`
 
 ### Out of Scope
 

@@ -94,8 +94,9 @@ runs the buffering allocation measurement test.
 ## Results
 
 Observed medians (`median_ns_per_iter`, ns/iter) from the recorded
-`blood bench -k bench_ --samples 5 --json` run (29 benchmarks, `ok: true`) on the host
-above:
+`blood bench -k bench_ --samples 5 --json` run when the suite had 29 collection benchmarks
+(`ok: true`) on the host above. The current suite has 31 benchmarks; the two SQL build-cost
+benchmarks are reported separately below.
 
 | Operation | Direct median ns/iter | Eager median ns/iter | Lazy median ns/iter |
 |---|---:|---:|---:|
