@@ -22,6 +22,8 @@ the top of this file.
 - **Blood.** If a new Blood version breaks code, we follow it in a minor release and say so.
 - **A bug.** A fix that gives other results, because the old ones contradicted the documentation, comes in a
   minor release and is in the upgrade guide. After 1.0 too.
+- **A published version stays as it is.** GitHub locks its tag and files, and the maintainer signs the tag.
+  This holds for releases after 0.4.1.
 - **An accident.** If a release breaks something that it should not, the next patch restores it.
 
 ## After 1.0

@@ -2,7 +2,7 @@
 name: release-and-break
 description: Decides whether a change breaks users, then guides deprecation, the upgrade guide, the changelog and the release. Use when a public function, signature, default, behavior, output, flag, error code, config key, schema or generated file changes or is removed, and when a version is prepared, tagged, published or withdrawn.
 metadata:
-  version: "1"
+  version: "2"
 ---
 
 # Release and break
@@ -74,12 +74,17 @@ A patch starts from the last tag, on a branch, if main already has breaks. Work 
 - [ ] A fresh agent upgraded an example app of the last release to this commit, with the guide only. Fix what it
       missed. The way back was tried, or the guide says what cannot be undone.
 - [ ] The owner approved the version number, the release notes and the tag.
+- [ ] The tag is annotated and signed: `git tag -a v<version>` signs it if `git config tag.gpgSign` is `true`, and
+      `git cat-file tag v<version>` shows the signature. Without the owner's key, stop and ask.
 - [ ] Main and the tag go up together, because the site names the new tag at once:
       `git push --atomic origin main v<version>`.
-- [ ] The release has the notes, the guide and the rules file. The owner publishes it.
+- [ ] The release starts as a draft with the notes, the guide and the rules file: `gh release create --draft
+      --verify-tag`. The owner publishes it. After that GitHub locks the tag and the files; only the title and the
+      notes can change.
 
 ## 6. After the release
 
+- [ ] GitHub shows the tag as "Verified" and the release as "Immutable", and `gh release verify v<version>` passes.
 - [ ] Install the published version in an empty project with the public command.
 - [ ] Open the guide, the changelog and `llms.txt` on the site.
 - [ ] Keep an example app of this version for the next upgrade test.
