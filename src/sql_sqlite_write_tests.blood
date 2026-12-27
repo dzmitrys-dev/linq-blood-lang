@@ -1,0 +1,337 @@
+namespace linq
+
+/// Table fixture for SQLite Memory write integration tests (table `wusers`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "wusers")
+pub struct IUser {
+    pub id: i64,
+    @sql.Table(unique: true) pub email: str,
+    pub bio: Option<str>,
+    pub age: i64
+}
+
+/// Patch fixture for SQLite Memory `apply_patch`/`sql.patch_one` tests.
+@derive(sql.Patch, Eq, Show)
+pub struct IUserPatch {
+    pub email: std.FieldPatch<str>,
+    pub bio: sql.FieldPatch<Option<str>>,
+    pub age: sql.FieldPatch<i64>
+}
+
+/// Table fixture with SQL column defaults (table `wdefaults`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "wdefaults")
+pub struct IDefault {
+    @sql.Table(default_expr: "1") pub id: i64,
+    @sql.Table(default_expr: "'d'") pub label: str
+}
+
+/// Row fixture projecting a single `id` column.
+@derive(Copy, sql.Row)
+pub struct IIdRow {
+    pub id: i64
+}
+
+/// Seed the SQLite Memory database with `wusers`/`wdefaults` tables and the alice row.
+priv fn i_seed() -> () needs { sql.Db } fails { sql.Error } {
+    sql.exec_script(IUser.create_table_sql(.Sqlite))?
+    sql.exec_script(IDefault.create_table_sql(.Sqlite))?
+    let _ = linq.sql.insert<IUser>()
+        .set(IUser.c().id, 1i64)
+        .set(IUser.c().email, "alice@example.com")
+        .set(IUser.c().bio, Option<str>.Some("bio"))
+        .set(IUser.c().age, 30i64)
+        .exec()?
+}
+
+/// Insert row 5, then attempt row 6 inside a failing savepoint and return the row count.
+priv fn i_savepoint_attempt() -> i64 needs { sql.Db } fails { sql.Error } {
+    let _ = linq.sql.insert<IUser>()
+        .set(IUser.c().id, 5i64)
+        .set(IUser.c().email, "save@example.com")
+        .set(IUser.c().bio, Option<str>.None)
+        .set(IUser.c().age, 20i64)
+        .exec()?
+    let r: Result<(), sql.Error> = try sql.savepoint(|| -> () {
+        let _ = linq.sql.insert<IUser>()
+            .set(IUser.c().id, 6i64)
+            .set(IUser.c().email, "save2@example.com")
+            .set(IUser.c().bio, Option<str>.None)
+            .set(IUser.c().age, 21i64)
+            .exec()?
+        fail sql.Error.Constraint
+    })
+    match move r {
+        Result.Err { .. } => (),
+        Result.Ok { .. } => fail sql.Error.Usage
+    }
+    let count: i64 = linq.sql.from<IUser>().count().scalar()?
+    count
+}
+
+test "sql sqlite write roundtrip" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        i_seed()?
+
+        let created: Vec<IUser> = linq.sql.insert<IUser>()
+            .set_many(IUser.c().id, [2i64, 3i64])
+            .set_many(IUser.c().email, ["bob@example.com", "carol@example.com"])
+            .set_many(IUser.c().bio, [Option<str>.None, Option<str>.Some("c")])
+            .set_many(IUser.c().age, [17i64, 25i64])
+            .returning_all()?
+        std.test.assert_eq("write roundtrip multi returned", created.len(), 2u64)
+
+        let changed: i64 = linq.sql.insert<IUser>()
+            .set(IUser.c().id, 4i64)
+            .set(IUser.c().email, "dave@example.com")
+            .set(IUser.c().bio, Option<str>.None)
+            .set(IUser.c().age, 44i64)
+            .exec()?
+        std.test.assert_eq("write roundtrip single exec", changed, 1i64)
+
+        let def: IDefault = linq.sql.insert<IDefault>().default_values().returning_one()?
+        std.test.assert_eq("write roundtrip default id", def.id, 1i64)
+        std.test.assert_eq("write roundtrip default label", def.label, "d")
+
+        let one_id: IIdRow = linq.sql.insert<IUser>()
+            .set(IUser.c().id, 5i64)
+            .set(IUser.c().email, "eve@example.com")
+            .set(IUser.c().bio, Option<str>.None)
+            .set(IUser.c().age, 50i64)
+            .returning_one()?
+        std.test.assert_eq("write roundtrip returning id subset", one_id.id, 5i64)
+
+        let star_id: IIdRow = linq.sql.insert<IUser>()
+            .set(IUser.c().id, 6i64)
+            .set(IUser.c().email, "frank@example.com")
+            .set(IUser.c().bio, Option<str>.Some("f"))
+            .set(IUser.c().age, 25i64)
+            .returning_star()
+            .returning_one()?
+        std.test.assert_eq("write roundtrip returning star subset", star_id.id, 6i64)
+
+        let rows: Vec<IUser> = linq.sql.from<IUser>()
+            .where(linq.sql.ge(IUser.c().age, 18i64))
+            .order_by(linq.sql.asc(IUser.c().id))
+            .query_as()?
+        std.test.assert_eq("write roundtrip select len", rows.len(), 5u64)
+
+        let upd: IUser = linq.sql.update<IUser>()
+            .set(IUser.c().age, 41i64)
+            .set_null(IUser.c().bio)
+            .where_eq(IUser.c().id, 1i64)
+            .returning_one()?
+        std.test.assert_eq("write roundtrip update age", upd.age, 41i64)
+        std.test.assert_eq("write roundtrip update bio", upd.bio, Option<str>.None)
+
+        let upd_none: Option<IUser> = linq.sql.update<IUser>()
+            .set(IUser.c().age, 1i64)
+            .where_eq(IUser.c().id, 777i64)
+            .returning_opt()?
+        assert upd_none is Option.None
+
+        let upd_changed: i64 = linq.sql.update<IUser>()
+            .set(IUser.c().age, 42i64)
+            .where_eq(IUser.c().id, 1i64)
+            .exec()?
+        std.test.assert_eq("write roundtrip update exec", upd_changed, 1i64)
+
+        let patch = IUserPatch {
+            email: std.FieldPatch.Set { value: "alice2@example.com" },
+            bio: sql.FieldPatch.Unchanged,
+            age: sql.FieldPatch.Set { value: 43i64 }
+        }
+        let patched: IUser = linq.sql.update<IUser>()
+            .apply_patch(patch)
+            .where_eq(IUser.c().id, 1i64)
+            .returning_one()?
+        std.test.assert_eq("write roundtrip patch email", patched.email, "alice2@example.com")
+        std.test.assert_eq("write roundtrip patch age", patched.age, 43i64)
+
+        let patch2 = IUserPatch {
+            email: std.FieldPatch.Unchanged,
+            bio: sql.FieldPatch.Set { value: Option<str>.Some("bio2") },
+            age: sql.FieldPatch.Unchanged
+        }
+        let got2: IUser = sql.patch_one<IUser, IUserPatch, i64>(1i64, patch2)?
+        std.test.assert_eq("write roundtrip patch_one bio", got2.bio, Option<str>.Some("bio2"))
+
+        let deleted: Vec<IUser> = linq.sql.delete<IUser>()
+            .where_eq(IUser.c().id, 5i64)
+            .returning_all()?
+        std.test.assert_eq("write roundtrip delete returning len", deleted.len(), 1u64)
+        std.test.assert_eq("write roundtrip delete returning id", deleted[0].id, 5i64)
+
+        let del_changed: i64 = linq.sql.delete<IUser>().where_eq(IUser.c().id, 4i64).exec()?
+        std.test.assert_eq("write roundtrip delete exec", del_changed, 1i64)
+
+        let del_none: Option<IIdRow> = linq.sql.delete<IUser>()
+            .where_eq(IUser.c().id, 777i64)
+            .returning_opt()?
+        assert del_none is Option.None
+
+        let remaining: i64 = sql.scalar<i64>("SELECT COUNT(*) FROM \"wusers\"", [])?
+        std.test.assert_eq("write roundtrip remaining count", remaining, 4i64)
+
+        let r1: Result<i64, sql.Error> = try linq.sql.delete<IUser>().exec()
+        match move r1 {
+            Result.Err { error } => std.test.assert_eq("write roundtrip unbounded delete err", error, sql.Error.Usage),
+            Result.Ok { .. } => assert false
+        }
+        let r2: Result<i64, sql.Error> = try linq.sql.update<IUser>().set(IUser.c().age, 1i64).exec()
+        match move r2 {
+            Result.Err { error } => std.test.assert_eq("write roundtrip unbounded update err", error, sql.Error.Usage),
+            Result.Ok { .. } => assert false
+        }
+        let r3: Result<i64, sql.Error> = try linq.sql.update<IUser>()
+            .set_default(IUser.c().age)
+            .where_eq(IUser.c().id, 1i64)
+            .exec()
+        match move r3 {
+            Result.Err { error } => std.test.assert_eq("write roundtrip set_default err", error, sql.Error.Usage),
+            Result.Ok { .. } => assert false
+        }
+    }
+}
+
+test "sql sqlite write transactions" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        i_seed()?
+
+        let committed = sql.tx_write(|mut tx: sql.Tx| -> i64 {
+            provide { sql.InTx(tx.id()) } {
+                let _ = linq.sql.insert<IUser>()
+                    .set(IUser.c().id, 2i64)
+                    .set(IUser.c().email, "bob@example.com")
+                    .set(IUser.c().bio, Option<str>.None)
+                    .set(IUser.c().age, 20i64)
+                    .exec()?
+                let n: i64 = linq.sql.from<IUser>()
+                    .where(linq.sql.gt(IUser.c().age, 0i64))
+                    .count()
+                    .scalar()?
+                n
+            }
+        })?
+        std.test.assert_eq("write tx committed internal", committed, 2i64)
+        let after_commit: i64 = linq.sql.from<IUser>().count().scalar()?
+        std.test.assert_eq("write tx commit persists", after_commit, 2i64)
+
+        let failed: Result<i64, sql.Error> = try sql.tx_write(|mut tx: sql.Tx| -> i64 {
+            provide { sql.InTx(tx.id()) } {
+                let _ = linq.sql.insert<IUser>()
+                    .set(IUser.c().id, 3i64)
+                    .set(IUser.c().email, "carol@example.com")
+                    .set(IUser.c().bio, Option<str>.None)
+                    .set(IUser.c().age, 30i64)
+                    .exec()?
+                fail sql.Error.Constraint
+            }
+        })
+        assert failed.is_err()
+        let after_rollback: i64 = linq.sql.from<IUser>().count().scalar()?
+        std.test.assert_eq("write tx rollback undoes insert", after_rollback, 2i64)
+
+        let inserted = sql.tx(|mut tx: sql.Tx| -> i64 {
+            let d: sql.Dialect = sql.Db.dialect()
+            let q = linq.sql.insert<IUser>()
+                .set(IUser.c().id, 4i64)
+                .set(IUser.c().email, "dave@example.com")
+                .set(IUser.c().bio, Option<str>.None)
+                .set(IUser.c().age, 40i64)
+                .to_query_for(d)
+            tx.exec(q)?
+        })?
+        std.test.assert_eq("write tx direct exec", inserted, 1i64)
+
+        let read_back = sql.tx_with(sql.TxMode.Deferred, |mut tx: sql.Tx| -> Option<IUser> {
+            let d: sql.Dialect = sql.Db.dialect()
+            let q = linq.sql.from<IUser>()
+                .where(linq.sql.eq(IUser.c().id, 4i64))
+                .to_query_for(d)
+            tx.query_opt<IUser>(q)?
+        })?
+        assert read_back is Option.Some { .. }
+
+        let deleted_in_tx = sql.tx_write(|mut tx: sql.Tx| -> i64 {
+            provide { sql.InTx(tx.id()) } {
+                let n: i64 = linq.sql.delete<IUser>().where_eq(IUser.c().id, 4i64).exec()?
+                let internal: i64 = linq.sql.from<IUser>().count().scalar()?
+                std.test.assert_eq("write tx internal count", internal, 2i64)
+                n
+            }
+        })?
+        std.test.assert_eq("write tx delete changed", deleted_in_tx, 1i64)
+        let after_delete: i64 = linq.sql.from<IUser>().count().scalar()?
+        std.test.assert_eq("write tx delete committed", after_delete, 2i64)
+
+        let txpatch = IUserPatch {
+            email: std.FieldPatch.Set { value: "txp@example.com" },
+            bio: sql.FieldPatch.Unchanged,
+            age: sql.FieldPatch.Unchanged
+        }
+        let txgot = sql.tx(|mut tx: sql.Tx| -> IUser {
+            sql.Tx.patch_one<IUser, IUserPatch, i64>(tx, 1i64, txpatch)?
+        })?
+        std.test.assert_eq("write tx patch_one email", txgot.email, "txp@example.com")
+
+        let saved = sql.tx_write(|mut tx: sql.Tx| -> i64 {
+            provide { sql.InTx(tx.id()) } {
+                i_savepoint_attempt()?
+            }
+        })?
+        std.test.assert_eq("write tx savepoint count", saved, 3i64)
+        let after_savepoint: i64 = linq.sql.from<IUser>().count().scalar()?
+        std.test.assert_eq("write tx savepoint committed", after_savepoint, 3i64)
+    }
+}
+
+test "sql sqlite write migrations and crud" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        let migrations: Vec<sql.Migration> = [
+            sql.Migration { version: 1, name: "wdefaults_ddl", up: IDefault.create_table_sql(.Sqlite) },
+            sql.Migration {
+                version: 2,
+                name: "seed_default",
+                up: "INSERT INTO \"wdefaults\" (\"id\", \"label\") VALUES (2, 'm')"
+            }
+        ]
+        let applied: u64 = sql.migrate(migrations)?
+        std.test.assert_eq("write migrations applied", applied, 2u64)
+        let count: i64 = sql.scalar<i64>("SELECT COUNT(*) FROM \"wdefaults\"", [])?
+        std.test.assert_eq("write migrations seed count", count, 1i64)
+    }
+
+    let migrations2: Vec<sql.Migration> = [
+        sql.Migration { version: 1, name: "wdefaults_ddl", up: IDefault.create_table_sql(.Sqlite) }
+    ]
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: migrations2 }) } {
+        let count: i64 = sql.scalar<i64>("SELECT COUNT(*) FROM \"wdefaults\"", [])?
+        std.test.assert_eq("write memorywith migrated count", count, 0i64)
+        let created: IDefault = linq.sql.insert<IDefault>().default_values().returning_one()?
+        std.test.assert_eq("write memorywith default id", created.id, 1i64)
+        std.test.assert_eq("write memorywith default label", created.label, "d")
+    }
+
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(IUser.create_table_sql(.Sqlite))?
+        let inserted: i64 = IUser.insert(IUser {
+            id: 1i64,
+            email: "crud@example.com",
+            bio: Option<str>.None,
+            age: 20i64
+        })?
+        std.test.assert_eq("write crud derived insert", inserted, 1i64)
+        let found: Option<IUser> = IUser.find(1i64)?
+        assert found is Option.Some { .. }
+        let updated: i64 = linq.sql.update<IUser>()
+            .set(IUser.c().age, 21i64)
+            .where_eq(IUser.c().id, 1i64)
+            .exec()?
+        std.test.assert_eq("write crud update builder", updated, 1i64)
+        let deleted: i64 = IUser.delete(1i64)?
+        std.test.assert_eq("write crud derived delete", deleted, 1i64)
+        let gone: Option<IUser> = IUser.find(1i64)?
+        assert gone is Option.None
+    }
+}
