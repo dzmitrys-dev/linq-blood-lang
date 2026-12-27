@@ -495,10 +495,12 @@ Multi-row `set_many` (columns `id`, `email`, two rows) renders
   the column, `.Clear` renders `"col" = NULL` (or fails `sql.Error.Constraint`
   when `not_null` is true), `.Default` renders `"col" = DEFAULT` (gated by
   `has_set_default`), and `.Set(v)` binds `v` as a `sql.Val` parameter. Field
-  order is SET order; duplicate resolved columns are rejected by the derive.
-  An all-`Unchanged` patch leaves zero SET columns, so building fails
-  `sql.Error.Usage`. Nullary variants need a typed local:
-  `let p: sql.FieldPatch<Option<str>> = sql.FieldPatch.Clear`.
+  order is SET order; duplicate resolved columns are rejected by
+  `@derive(sql.Patch)` at derive time, and any duplicate reaching `sql.Update`
+  (for example from a custom `sql.Patch` implementation) fails
+  `sql.Error.Usage` at apply time. An all-`Unchanged` patch leaves zero SET
+  columns, so building fails `sql.Error.Usage`. Nullary variants need a typed
+  local: `let p: sql.FieldPatch<Option<str>> = sql.FieldPatch.Clear`.
 - WHERE support is canonical `where(pred)`, `where_eq(col, value)` (delegates
   to `linq.sql.eq`, so `Option.None` renders `IS NULL`) and
   `where_if(cond, pred)`; `where` is the documented analogue of `pkg/sql`
@@ -520,20 +522,22 @@ Multi-row `set_many` (columns `id`, `email`, two rows) renders
 
 `UpdateQ.to_query()` and `to_query_for(dialect)` are a re-encoding bridge:
 they render through `sql.Update.build` and split `?` or `$n` placeholders back
-into `lit` chunks + bound `push_val` holes. `to_query()` tries `.Sqlite`,
-falls back to `.Postgres` when the SQLite render fails (for example `DEFAULT`
-gated on SQLite), applies only the structural guards (deferred error,
-non-empty SET, WHERE/unbounded) and does **not** apply dialect capability
-gates or the bind-limit check. `to_query_for(dialect)` renders the requested
-dialect, applies gates and the bind limit, and returns an errored `sql.Query`
-(with `PrepareMode.Auto`) on failure. **Caveat:** the re-encoding assumes
-rendered SQL contains no literal `?` or `$n` outside placeholders; typed
-predicates bind every value, but a raw `sql.frag` containing literal `?`/`$n`
-in a `where` predicate can be misread. Execution methods
-(`exec`/`returning_*`) delegate to `sql.Update` directly and are unaffected;
-`build`/`to_sql` are also direct. `UpdateQ.build` adds the dialect
-bind-parameter limit check (`params.len() > max_bind_params` ->
-`sql.Error.Usage`) on top of `sql.Update.build`.
+into `lit` chunks + bound `push_val` holes. Re-encoding scans with `pkg/sql`'s
+lexical span rules (skipping quoted literals/identifiers, comments, and
+PostgreSQL dollar-quoted literals) and checked `u64` placeholder numbering, so
+literal `?`/`$n` inside them is preserved; an unquoted placeholder-shaped token
+in a raw `sql.frag` is still interpreted as a placeholder (count/sequence
+mismatch fails `sql.Error.Usage`). `to_query()` tries `.Sqlite`, falls back to
+`.Postgres` when the SQLite render fails (for example `DEFAULT` gated on
+SQLite), applies only the structural guards (deferred error, non-empty SET,
+WHERE/unbounded) and does **not** apply dialect capability gates or the
+bind-limit check. `to_query_for(dialect)` renders the requested dialect,
+applies gates and the bind limit, and returns an errored `sql.Query` (with
+`PrepareMode.Auto`) on failure. Execution methods (`exec`/`returning_*`)
+delegate to `sql.Update` directly and are unaffected; `build`/`to_sql` are also
+direct. `UpdateQ.build` adds the dialect bind-parameter limit check
+(`params.len() > max_bind_params` -> `sql.Error.Usage`) on top of
+`sql.Update.build`.
 
 ### DELETE — `DeleteQ<T>`
 
@@ -575,11 +579,24 @@ errors with `?`:
   `scalar<T, U: sql.FromVal>()` returns `U`; `scalar_opt<T, U>()` returns
   `Option<U>`.
 
-Every helper renders the builder through `q.to_query_for(sql.Db.dialect())`
-before calling the matching `pkg/sql` `Query` runner. Dialect gates,
-dialect-native offset forms and the bind-limit check therefore apply before
-execution, and deferred builder errors fail before any SQL runs. `Query`
-runner semantics are `pkg/sql`'s: `query_one` fails `sql.Error.NotFound` on
+Execution rendering paths differ by builder:
+
+- `SelectQ` helpers render through `q.to_query_for(sql.Db.dialect())` and call
+  the matching `pkg/sql` `Query` runner, so `SelectQ` dialect gates,
+  dialect-native offset forms and the bind-limit check apply before execution.
+- `InsertQ`/`DeleteQ` helpers render through `insert_query_for`/
+  `delete_query_for` (the same structural rendering as `to_query_for`, with
+  default `RETURNING` columns for `returning_*`) and apply their dialect gates
+  (`has_on_conflict`/`has_returning` for `InsertQ`, `has_returning` for
+  `DeleteQ`) and bind-limit check before calling the `Query` runner.
+- `UpdateQ.exec`/`returning_*` delegate directly to `sql.Update.exec`/
+  `returning_*`; `pkg/sql` builds for `Db.dialect()` and applies its guards and
+  capability gates, but linq adds no separate bind-limit check on this path
+  (built-in `sql.sqlite`/`sql.pg` adapters enforce `max_bind_params`;
+  `sql.Recorder`/custom `Db` may not).
+
+Deferred builder errors fail before any SQL runs. `Query` runner semantics are
+`pkg/sql`'s: `query_one` fails `sql.Error.NotFound` on
 zero rows and `sql.Error.Decode` on more than one row; `query_opt` returns
 `Option.None` on zero rows and fails `sql.Error.Decode` on more than one row;
 `scalar` fails `sql.Error.NotFound` on zero rows and `sql.Error.Decode` when
@@ -630,11 +647,14 @@ APIs:
 - **Pattern A — `provide { sql.InTx(tx.id()) }`** rebinds the ambient
   `sql.Db` to the transaction, so ordinary `needs { sql.Db }` helpers
   (`InsertQ.exec`, `SelectQ.query_as`, `UpdateQ.exec`, `DeleteQ.exec`, ...)
-  execute inside it. Invoke `needs { sql.Db }` helpers (including
-  `sql.savepoint` and nested `sql.tx*`) from a regular helper function while
-  `InTx` is provided, not directly in a stacked stateful closure. Under
-  `InTx`, nested `begin`/`commit`/`rollback` become savepoints (`sp_1`,
-  `sp_2`, ...), and `sql.exec_script` fails `sql.Error.Usage`.
+  execute inside it and may be called directly inside the `InTx` block. The
+  regular-helper-function rule applies to inline block-taking helpers
+  (`sql.tx`, `sql.tx_write`, `sql.tx_with`, `sql.savepoint`,
+  `sql.tx_retry_with`): invoke those from a regular `needs { sql.Db }` helper
+  while `InTx` (or another stacked stateful `Db` layer) is provided, not
+  directly in a stacked stateful closure. Under `InTx`, nested
+  `begin`/`commit`/`rollback` become savepoints (`sp_1`, `sp_2`, ...), and
+  `sql.exec_script` fails `sql.Error.Usage`.
 - **Pattern B — direct `sql.Tx.*`.** `sql.Tx` runners (`tx.exec(q)`,
   `tx.query_as/query_one/query_opt/scalar/scalar_opt`, `tx.returning_*`,
   `sql.Tx.patch_one`) take a rendered `sql.Query`; render builders with
@@ -996,9 +1016,12 @@ test "recorder postgres matches build" {
   static-shape statements) and no explicit `returning_cols([str])`; typed
   `returning_one/opt/all<R>` default to `RETURNING <R.columns()>`.
 - `UpdateQ.to_query`/`to_query_for` re-encode rendered SQL placeholders back
-  into `sql.Query`; a raw `sql.frag` containing literal `?`/`$n` inside a
-  `where` predicate can be misread. Prefer `build`/`to_sql` or direct
-  execution methods, which delegate to `sql.Update` without re-encoding.
+  into `sql.Query` (skipping quoted literals/identifiers, comments and
+  dollar-quoted literals; checked `u64` numbering); an unquoted
+  placeholder-shaped token in a raw `sql.frag` is still interpreted as a
+  placeholder and a mismatch fails `sql.Error.Usage`. Prefer `build`/`to_sql`
+  or direct execution methods, which delegate to `sql.Update` without
+  re-encoding.
 - There is no `SelectQ.exec`: SELECT execution is `query_as`, `query_one`,
   `query_opt`, `scalar` and `scalar_opt`; there are no free execution
   functions in `linq.sql` (namespace shadowing).

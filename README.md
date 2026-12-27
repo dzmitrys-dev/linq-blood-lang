@@ -297,8 +297,9 @@ The same builders render both dialects: SQLite uses `?` placeholders and Postgre
 `DialectCaps` gates (`has_returning`, `has_on_conflict`, `has_set_default`) and the
 bind limit (`32,766` SQLite / `32,767` PostgreSQL); there is no auto-chunking (split
 batches or use `pkg/sql` `sql.insert_many_chunked`). `UpdateQ.to_query()` is a preview
-that re-encodes rendered SQL with a raw-`sql.frag` literal-placeholder caveat; execute
-with `exec`/`returning_*`/`build`. There is no `SelectQ.exec` and no free execution
+that re-encodes rendered SQL (skipping quoted/commented literals and dollar-quotes)
+with an unquoted raw-`sql.frag` placeholder caveat; execute with
+`exec`/`returning_*`/`build`. There is no `SelectQ.exec` and no free execution
 function in `linq.sql`; bind results to annotated locals because Blood 0.0.24 requires
 all type arguments on generic-receiver methods. Upsert v1 has no `excluded` references,
 conflict `WHERE`/target filters/partial indexes or multi-row chunking. PostgreSQL is

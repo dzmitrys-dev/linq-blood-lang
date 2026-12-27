@@ -447,7 +447,9 @@ execution helpers and `pkg/sql` transaction interop. The full guide is
 Write builders share the deferred first-error-wins model, bind every value as
 `sql.Val`, gate `RETURNING` on `has_returning`, upsert on `has_on_conflict`,
 `set_default`/patch `.Default` on `has_set_default`, and reject exceedance of
-`max_bind_params`. `returning_one`/`returning_opt`/`returning_all<R: sql.Row>`
+`max_bind_params` on `build`/`to_query_for` (and on the `SelectQ`/`InsertQ`/
+`DeleteQ` execution paths; `UpdateQ.exec` relies on the adapter).
+`returning_one`/`returning_opt`/`returning_all<R: sql.Row>`
 default to `RETURNING <R.columns()>` unless `returning_star()` was called. See
 [docs/sql-builder.md](sql-builder.md#write-builders) and
 [docs/contract.md](contract.md#typed-sql-writes-execution-and-transactions-form-s).
@@ -458,8 +460,12 @@ default to `RETURNING <R.columns()>` unless `returning_star()` was called. See
 - Write builders: `exec` (affected rows `i64`) and `returning_one`,
   `returning_opt`, `returning_all`.
 - Every helper declares `needs { sql.Db } fails { sql.Error }`, propagates with
-  `?`, renders through `to_query_for(sql.Db.dialect())` before running and
-  fails deferred builder errors before any SQL executes.
+  `?`, and fails deferred builder errors before any SQL executes. `SelectQ`
+  helpers render through `to_query_for(sql.Db.dialect())`; `InsertQ`/`DeleteQ`
+  helpers render through their dialect-aware `insert_query_for`/
+  `delete_query_for` paths (gates and bind limit enforced); `UpdateQ.exec`/
+  `returning_*` delegate to `sql.Update` directly (built-in adapters enforce
+  the bind limit; linq adds no separate pre-check on that path).
 - Call with annotated bindings (`let rows: Vec<T> = q.query_as()?`,
   `let one: T = q.query_one()?`) because Blood 0.0.24 requires all type
   arguments on generic-receiver methods (`q.query_as<T>()` is invalid).
@@ -475,8 +481,12 @@ default to `RETURNING <R.columns()>` unless `returning_star()` was called. See
   (direct `exec`/`query_*`/`scalar*`/`returning_*`/`patch_one`),
   `sql.savepoint`, `sql.tx_retry` / `sql.tx_retry_write` / `sql.tx_retry_with`.
 - Pattern A: `provide { sql.InTx(tx.id()) } { ... }` inside a `sql.tx` /
-  `sql.tx_write` / `sql.tx_with` body rebinds `sql.Db` so `needs { sql.Db }`
-  helpers run in the transaction (call them from a `needs { sql.Db }` helper).
+  `sql.tx_write` / `sql.tx_with` body rebinds `sql.Db` so ordinary
+  `needs { sql.Db }` helpers (`InsertQ.exec`, `SelectQ.query_as`, ...) run in
+  the transaction and may be called directly inside the `InTx` block; inline
+  block-taking helpers (`sql.savepoint`, nested `sql.tx*`, `sql.tx_with`,
+  `sql.tx_retry_with`) must be called from a regular `needs { sql.Db }`
+  helper, not directly in a stacked stateful closure.
 - Pattern B: direct `sql.Tx.*` calls take `q.to_query_for(sql.Db.dialect())`.
 - Nested `sql.tx*` without `InTx` starts a second transaction (SQLite
   `sql.Error.Busy`, PostgreSQL another connection); under `InTx`, nested

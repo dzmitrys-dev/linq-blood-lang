@@ -879,8 +879,11 @@ Form S has **no 1:1 equivalence** with the in-memory forms for `group_by`,
 - All SQL text is assembled through the public `pkg/sql` `QueryBuilder` /
   `Query` API (`begin`, `lit`, `push_query`, `push_to_val`, `push_val`,
   `push_ident`, `record_error`, `finish`) and rendered only by
-  `sql.Query.build(dialect)`; there is no hand-built SQL string or manual
-  placeholder rewriting.
+  `sql.Query.build(dialect)`. There is no hand-built SQL string; the one
+  placeholder re-encoding bridge is `UpdateQ.to_query`/`to_query_for`
+  (below), which splits `pkg/sql` `sql.Update.build` output back into
+  `QueryBuilder` `lit`/`push_val` holes (skipping quoted literals, comments
+  and dollar-quoted literals) because `pkg/sql` `Update` has no `to_query`.
 - Every value is a bound `sql.Val` parameter and never appears in SQL text.
 - Identifiers are validated through `pkg/sql` (`^[A-Za-z_][A-Za-z0-9_]*$`,
   128-byte maximum) and quoted double on SQLite/PostgreSQL; identifiers come
@@ -1035,8 +1038,10 @@ new dependency (`pkg/sql` remains the only runtime dependency).
   `.Clear`/`.Set(Val.Null)` renders `NULL` or fails `sql.Error.Constraint`
   when `not_null` is true; `.Default` renders `DEFAULT` (`has_set_default`
   gate); `.Set(v)` binds `v`; field order is SET order; duplicate resolved
-  columns are rejected by the derive. An all-`Unchanged` patch leaves zero
-  SET and fails `sql.Error.Usage`.
+  columns are rejected by `@derive(sql.Patch)` at derive time, and any
+  duplicate reaching `sql.Update` (for example from a custom `sql.Patch`
+  implementation) fails `sql.Error.Usage` at apply time. An all-`Unchanged`
+  patch leaves zero SET and fails `sql.Error.Usage`.
 - WHERE: canonical `where(pred)` (the `sql.Update.where_query` analogue; no
   `where_query` alias), `where_eq(col, value)` (delegates to `linq.sql.eq`,
   `Option.None` -> `IS NULL`), `where_if(cond, pred)` (`false` drops an ok
@@ -1049,14 +1054,17 @@ new dependency (`pkg/sql` remains the only runtime dependency).
   `returning_cols([str])`; `returning_*<R>` supplies the column list.
 - `to_query()`/`to_query_for(dialect)` re-encode `sql.Update.build` output
   back into a neutral `sql.Query` by splitting `?`/`$n` placeholders into
-  `lit` chunks + `push_val` holes. `to_query()` tries `.Sqlite`, then
+  `lit` chunks + `push_val` holes. Re-encoding scans with `pkg/sql`'s lexical
+  span rules (skipping quoted literals/identifiers, comments, and PostgreSQL
+  dollar-quoted literals) and checked `u64` placeholder numbering, so literal
+  `?`/`$n` inside them is preserved; an unquoted placeholder-shaped token in
+  raw `sql.frag` is still interpreted as a placeholder (count/sequence
+  mismatch fails `sql.Error.Usage`). `to_query()` tries `.Sqlite`, then
   `.Postgres`, and applies only structural guards (deferred error, non-empty
   SET, WHERE/unbounded) without dialect gates or the bind limit;
   `to_query_for(dialect)` applies gates and the bind limit and returns an
-  errored `sql.Query` with `PrepareMode.Auto`. Caveat: raw `sql.frag`
-  containing literal `?`/`$n` in a `where` predicate can be misread;
-  execution (`exec`/`returning_*`) and `build`/`to_sql` delegate directly to
-  `sql.Update` and are unaffected.
+  errored `sql.Query` with `PrepareMode.Auto`. Execution (`exec`/`returning_*`)
+  and `build`/`to_sql` delegate directly to `sql.Update` and are unaffected.
 - `UpdateQ.build` adds the dialect bind-parameter limit check on top of
   `sql.Update.build`.
 
@@ -1088,10 +1096,19 @@ new dependency (`pkg/sql` remains the only runtime dependency).
     `query_one<T, R>() -> R`, `query_opt<T, R>() -> Option<R>`,
     `scalar<T, U: sql.FromVal>() -> U`,
     `scalar_opt<T, U>() -> Option<U>`.
-- Every helper renders through `q.to_query_for(sql.Db.dialect())` and calls
-  the matching `pkg/sql` `Query` runner; dialect gates, dialect-native offset
-  forms and the bind-limit check apply before execution, and deferred builder
-  errors fail before any SQL runs.
+- `SelectQ` helpers render through `q.to_query_for(sql.Db.dialect())` and
+  call the matching `pkg/sql` `Query` runner, so `SelectQ` dialect gates,
+  dialect-native offset forms and the bind-limit check apply before execution.
+  `InsertQ` and `DeleteQ` helpers render through their internal
+  `insert_query_for`/`delete_query_for` paths (the same structural rendering as
+  `to_query_for`, plus default `RETURNING` columns for `returning_*`) and apply
+  their dialect gates and bind-limit check before calling the `Query` runner.
+  `UpdateQ.exec`/`returning_*` delegate directly to `sql.Update.exec`/
+  `returning_*`, so `pkg/sql` applies its guards and gates for `Db.dialect()`;
+  linq adds no separate bind-limit pre-check on this path (built-in
+  `sql.sqlite`/`sql.pg` adapters enforce `max_bind_params`, while
+  `sql.Recorder`/custom `Db` implementations may not). Deferred builder errors
+  fail before any SQL runs.
 - `pkg/sql` runner semantics: `query_one` fails `sql.Error.NotFound` on zero
   rows and `sql.Error.Decode` on more than one; `query_opt` returns `None` on
   zero rows and fails `Decode` on more than one; `scalar` fails `NotFound` on
@@ -1117,12 +1134,16 @@ new dependency (`pkg/sql` remains the only runtime dependency).
   or commit failure (preserving the primary error), and `sql.Tx` is linear
   (cannot be dropped).
 - Pattern A: `provide { sql.InTx(tx.id()) } { ... }` rebinds the ambient
-  `sql.Db` so `needs { sql.Db }` helpers (`InsertQ.exec`, `SelectQ.query_as`,
-  `UpdateQ.exec`, `DeleteQ.exec`, `sql.savepoint`, nested `sql.tx*`) run in
-  the transaction. Call them from a regular `needs { sql.Db }` helper, not
-  directly in a stacked stateful closure. Under `InTx`, nested
-  `begin`/`commit`/`rollback` become savepoints (`sp_1`, `sp_2`, ...), and
-  `sql.exec_script` fails `sql.Error.Usage`.
+  `sql.Db` so ordinary `needs { sql.Db }` helpers (`InsertQ.exec`,
+  `SelectQ.query_as`, `UpdateQ.exec`, `DeleteQ.exec`, ...) run in the
+  transaction and may be called directly inside the `InTx` block. The
+  regular-helper-function rule applies to inline block-taking helpers
+  (`sql.tx`, `sql.tx_write`, `sql.tx_with`, `sql.savepoint`,
+  `sql.tx_retry_with`): invoke those from a regular `needs { sql.Db }` helper
+  while `InTx` (or another stacked stateful `Db` layer such as `QueryBudget`/
+  `SlowLog`) is provided, not directly in a stacked stateful closure. Under
+  `InTx`, nested `begin`/`commit`/`rollback` become savepoints (`sp_1`,
+  `sp_2`, ...), and `sql.exec_script` fails `sql.Error.Usage`.
 - Pattern B: direct `sql.Tx.*` runners (`tx.exec`, `tx.query_as`/`query_one`/
   `query_opt`/`scalar`/`scalar_opt`, `tx.returning_*`,
   `sql.Tx.patch_one`) accept a rendered `sql.Query`; render with
@@ -1145,9 +1166,11 @@ new dependency (`pkg/sql` remains the only runtime dependency).
   `max_bind_params=32_767`. MySQL/DuckDB (`65_535`, MySQL
   `has_returning=false`/`has_on_conflict=false`) are best-effort, untested in
   v1.
-- Bind-limit overflow fails `sql.Error.Usage` at `build`/`to_query_for`/
-  `exec`/`returning_*`; there is no implicit chunking. Large batches use
-  multiple statements or `pkg/sql` `sql.insert_many_chunked`.
+- Bind-limit overflow fails `sql.Error.Usage` at `build`/`to_query_for` and
+  on the `SelectQ`/`InsertQ`/`DeleteQ` execution paths; `UpdateQ.exec`/
+  `returning_*` delegate to `sql.Update` and rely on the built-in adapters'
+  limit enforcement (no linq pre-check). There is no implicit chunking. Large
+  batches use multiple statements or `pkg/sql` `sql.insert_many_chunked`.
 - SQLite execution runs in `sql.sqlite.Memory` (test-only in this repo);
   PostgreSQL is covered without a server by golden `build(.Postgres)` SQL,
   `sql.Recorder(.Postgres)` exact call/SQL/parameter assertions and a
