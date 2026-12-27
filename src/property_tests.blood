@@ -1,0 +1,268 @@
+namespace linq
+
+/// True when eager `first` on `xs` returns an error (`std.NotFound` for empty).
+priv fn prop_first_eager_err(move xs: Vec<u64>) -> bool {
+    let r: Result<u64, std.NotFound> = try linq.from_vec(move xs).first()
+    r.is_err()
+}
+
+/// True when query-DSL `first` on `xs` returns an error (`std.NotFound` for empty).
+priv fn prop_first_query_err(move xs: Vec<u64>) -> bool {
+    let r: Result<u64, std.NotFound> = try linq.query.from_vec(move xs).first()
+    r.is_err()
+}
+
+test "property laws lazy parity" {
+    verify.property(seed: 7, trials: 32) { mut t =>
+        let xs = t.vec(24u64) { mut t => t.uint_span(0u64, 100u64) }
+        let eager = linq.from_vec(xs.clone())
+            .where({ x => x % 2 == 0 })
+            .select({ move x => x * 3 })
+            .filter_map({ move x => if x % 4 == 0 { .Some(x / 2) } else { .None } })
+            .to_vec()
+        let lazy = linq.iter.from_vec(xs.clone())
+            .where({ x => x % 2 == 0 })
+            .select({ move x => x * 3 })
+            .filter_map({ move x => if x % 4 == 0 { .Some(x / 2) } else { .None } })
+            .to_vec()
+        let eager_count = linq.from_vec(xs.clone())
+            .where({ x => x % 2 == 0 })
+            .select({ move x => x * 3 })
+            .filter_map({ move x => if x % 4 == 0 { .Some(x / 2) } else { .None } })
+            .count()
+        let lazy_count = linq.iter.from_vec(xs.clone())
+            .where({ x => x % 2 == 0 })
+            .select({ move x => x * 3 })
+            .filter_map({ move x => if x % 4 == 0 { .Some(x / 2) } else { .None } })
+            .count()
+        let eager_sum = (linq.from_vec(xs.clone()).sum() ?? 0u64)
+        let lazy_sum = (linq.iter.from_vec(xs.clone()).sum() ?? 0u64)
+        let ok = eager == lazy
+        if eager_count != lazy_count { ok = false }
+        if eager_sum != lazy_sum { ok = false }
+        if eager_count != eager.len() { ok = false }
+        ok
+    }
+}
+
+test "property laws take skip partition" {
+    verify.property(seed: 7, trials: 32) { mut t =>
+        let xs = t.vec(24u64) { mut t => t.uint_span(0u64, 100u64) }
+        let n = t.uint_span(0u64, xs.len())
+        let eager_take = linq.from_vec(xs.clone()).take(n).to_vec()
+        let lazy_take = linq.iter.from_vec(xs.clone()).take(n).to_vec()
+        let eager_skip = linq.from_vec(xs.clone()).skip(n).to_vec()
+        let lazy_skip = linq.iter.from_vec(xs.clone()).skip(n).to_vec()
+        let eager_zero = linq.from_vec(xs.clone()).take(0).to_vec()
+        let lazy_zero = linq.iter.from_vec(xs.clone()).take(0).to_vec()
+        let eager_full = linq.from_vec(xs.clone()).take(xs.len()).to_vec()
+        let lazy_full = linq.iter.from_vec(xs.clone()).take(xs.len()).to_vec()
+        let eager_full_skip = linq.from_vec(xs.clone()).skip(xs.len()).to_vec()
+        let lazy_full_skip = linq.iter.from_vec(xs.clone()).skip(xs.len()).to_vec()
+        let eager_part = linq.from_vec(xs.clone())
+            .take(n)
+            .concat(linq.from_vec(xs.clone()).skip(n))
+            .to_vec()
+        let lazy_part = linq.iter.from_vec(xs.clone())
+            .take(n)
+            .chain(linq.iter.from_vec(xs.clone()).skip(n))
+            .to_vec()
+        let ok = eager_take == lazy_take
+        if eager_skip != lazy_skip { ok = false }
+        if eager_take.len() != n { ok = false }
+        if lazy_take.len() != n { ok = false }
+        if eager_take.len() + eager_skip.len() != xs.len() { ok = false }
+        if lazy_take.len() + lazy_skip.len() != xs.len() { ok = false }
+        if eager_part != xs { ok = false }
+        if lazy_part != xs { ok = false }
+        if eager_zero.len() != 0 { ok = false }
+        if lazy_zero.len() != 0 { ok = false }
+        if eager_full != xs { ok = false }
+        if lazy_full != xs { ok = false }
+        if eager_full_skip.len() != 0 { ok = false }
+        if lazy_full_skip.len() != 0 { ok = false }
+        ok
+    }
+}
+
+test "property laws reverse and order_by" {
+    verify.property(seed: 7, trials: 32) { mut t =>
+        let xs = t.vec(24u64) { mut t => t.uint_span(0u64, 100u64) }
+        let eager_rr = linq.from_vec(xs.clone()).reverse().reverse().to_vec()
+        let lazy_rr = linq.iter.from_vec(xs.clone()).reverse().reverse().to_vec()
+        let eager_sorted = linq.from_vec(xs.clone()).order_by({ x => x }).to_vec()
+        let lazy_sorted = linq.iter.from_vec(xs.clone()).order_by({ x => x }).to_vec()
+
+        let indexed: Vec<(u64, u64)> = []
+        let idx: u64 = 0
+        for v in xs {
+            indexed.push((idx, v))
+            idx += 1
+        }
+        let eager_keyed = linq.from_vec(indexed.clone()).order_by({ p => p.1 % 10 }).to_vec()
+        let lazy_keyed = linq.iter.from_vec(indexed.clone()).order_by({ p => p.1 % 10 }).to_vec()
+
+        let ok = eager_rr == xs
+        if lazy_rr != xs { ok = false }
+        if eager_sorted.len() != xs.len() { ok = false }
+        if lazy_sorted.len() != xs.len() { ok = false }
+        if eager_sorted != lazy_sorted { ok = false }
+        if eager_keyed != lazy_keyed { ok = false }
+        if eager_keyed.len() != xs.len() { ok = false }
+
+        let expected_sum = (linq.from_vec(xs.clone()).sum() ?? 0u64)
+        if (linq.from_vec(eager_sorted.clone()).sum() ?? 0u64) != expected_sum { ok = false }
+        if (linq.iter.from_vec(lazy_sorted.clone()).sum() ?? 0u64) != expected_sum { ok = false }
+
+        let n = eager_sorted.len()
+        for i in 0..n {
+            if i > 0 {
+                if eager_sorted[i - 1] > eager_sorted[i] { ok = false }
+                if lazy_sorted[i - 1] > lazy_sorted[i] { ok = false }
+            }
+        }
+        let kn = eager_keyed.len()
+        for i in 0..kn {
+            if i > 0 {
+                let prev_key = eager_keyed[i - 1].1 % 10
+                let cur_key = eager_keyed[i].1 % 10
+                if prev_key > cur_key { ok = false }
+                if prev_key == cur_key {
+                    if eager_keyed[i - 1].0 >= eager_keyed[i].0 { ok = false }
+                }
+            }
+        }
+        ok
+    }
+}
+
+test "property laws count and select conservation" {
+    verify.property(seed: 7, trials: 32) { mut t =>
+        let xs = t.vec(24u64) { mut t => t.uint_span(0u64, 100u64) }
+        let eager_even = linq.from_vec(xs.clone()).count_where({ x => x % 2 == 0 })
+        let eager_odd = linq.from_vec(xs.clone()).count_where({ x => x % 2 != 0 })
+        let lazy_even = linq.iter.from_vec(xs.clone()).count_where({ x => x % 2 == 0 })
+        let lazy_odd = linq.iter.from_vec(xs.clone()).count_where({ x => x % 2 != 0 })
+        let base_sum = (linq.from_vec(xs.clone()).sum() ?? 0u64)
+        let eager_doubled = (linq.from_vec(xs.clone()).select({ move x => x * 2 }).sum() ?? 0u64)
+        let lazy_doubled = (linq.iter.from_vec(xs.clone()).select({ move x => x * 2 }).sum() ?? 0u64)
+        let even_sum = (linq.from_vec(xs.clone()).where({ x => x % 2 == 0 }).sum() ?? 0u64)
+        let eager_half = (
+            linq.from_vec(xs.clone())
+                .filter_map({ move x => if x % 2 == 0 { .Some(x / 2) } else { .None } })
+                .sum() ?? 0u64
+        )
+        let lazy_half = (
+            linq.iter.from_vec(xs.clone())
+                .filter_map({ move x => if x % 2 == 0 { .Some(x / 2) } else { .None } })
+                .sum() ?? 0u64
+        )
+        let eager_half_count = linq.from_vec(xs.clone())
+            .filter_map({ move x => if x % 2 == 0 { .Some(x / 2) } else { .None } })
+            .count()
+        let lazy_half_count = linq.iter.from_vec(xs.clone())
+            .filter_map({ move x => if x % 2 == 0 { .Some(x / 2) } else { .None } })
+            .count()
+        let ok = eager_even + eager_odd == xs.len()
+        if lazy_even + lazy_odd != xs.len() { ok = false }
+        if eager_even != lazy_even { ok = false }
+        if eager_odd != lazy_odd { ok = false }
+        if eager_doubled != base_sum * 2u64 { ok = false }
+        if lazy_doubled != base_sum * 2u64 { ok = false }
+        if eager_half * 2u64 != even_sum { ok = false }
+        if lazy_half != eager_half { ok = false }
+        if eager_half_count != eager_even { ok = false }
+        if lazy_half_count != lazy_even { ok = false }
+        ok
+    }
+}
+
+test "property laws distinct group_by conservation" {
+    verify.property(seed: 7, trials: 32) { mut t =>
+        let xs = t.vec(24u64) { mut t => t.uint_span(0u64, 100u64) }
+        let eager_distinct = linq.from_vec(xs.clone()).distinct().to_vec()
+        let lazy_distinct = linq.iter.from_vec(xs.clone()).distinct().to_vec()
+        let eager_set = linq.from_vec(xs.clone()).to_set()
+        let lazy_set = linq.iter.from_vec(xs.clone()).to_set()
+        let eager_groups = linq.from_vec(xs.clone()).group_by({ x => x % 7 }).into_entries()
+        let lazy_groups = linq.iter.from_vec(xs.clone()).group_by({ x => x % 7 }).to_vec()
+        let ok = eager_distinct == lazy_distinct
+        if eager_distinct.len() != eager_set.len() { ok = false }
+        if lazy_distinct.len() != lazy_set.len() { ok = false }
+        if eager_distinct.len() != lazy_distinct.len() { ok = false }
+        if eager_groups != lazy_groups { ok = false }
+        let eager_total: u64 = 0
+        for i in 0..eager_groups.len() {
+            eager_total += eager_groups[i].1.len()
+        }
+        let lazy_total: u64 = 0
+        for i in 0..lazy_groups.len() {
+            lazy_total += lazy_groups[i].1.len()
+        }
+        if eager_total != xs.len() { ok = false }
+        if lazy_total != xs.len() { ok = false }
+        for v in eager_distinct {
+            if !xs.contains(v) { ok = false }
+        }
+        for v in lazy_distinct {
+            if !xs.contains(v) { ok = false }
+        }
+        ok
+    }
+}
+
+test "property laws query dsl triple parity" {
+    verify.property(seed: 7, trials: 32) { mut t =>
+        let xs = t.vec(24u64) { mut t => t.uint_span(0u64, 100u64) }
+        let eager_pipe = linq.from_vec(xs.clone())
+            .where({ x => x % 2 == 0 })
+            .select({ move x => x * 2 })
+            .to_vec()
+        let lazy_pipe = linq.iter.from_vec(xs.clone())
+            .where({ x => x % 2 == 0 })
+            .select({ move x => x * 2 })
+            .to_vec()
+        let query_pipe = linq.query.from_vec(xs.clone())
+            .where({ x => x % 2 == 0 })
+            .select({ move x => x * 2 })
+            .to_vec()
+
+        let eager_order = linq.from_vec(xs.clone()).order_by({ x => x % 10 }).then_by({ x => x }).to_vec()
+        let query_order = linq.query.from_vec(xs.clone()).order_by({ x => x % 10 }).then_by({ x => x }).to_vec()
+        let lazy_order = linq.iter.from_vec(xs.clone()).order_by({ x => (x % 10, x) }).to_vec()
+
+        let eager_let = linq.from_vec(xs.clone()).select({ move x => (x, x + 1) }).to_vec()
+        let query_let = linq.query.from_vec(xs.clone()).let_({ x => x + 1 }).to_vec()
+
+        let eager_groups = linq.from_vec(xs.clone()).group_by({ x => x % 7 }).into_entries()
+        let lazy_groups = linq.iter.from_vec(xs.clone()).group_by({ x => x % 7 }).to_vec()
+        let query_groups = linq.query.from_vec(xs.clone()).group_by({ x => x % 7 }).into_entries()
+
+        let eager_distinct = linq.from_vec(xs.clone()).distinct().to_vec()
+        let lazy_distinct = linq.iter.from_vec(xs.clone()).distinct().to_vec()
+        let query_distinct = linq.query.from_vec(xs.clone()).distinct().to_vec()
+
+        let eager_agg = linq.from_vec(xs.clone()).aggregate(0u64, { move acc, move x => acc + x })
+        let lazy_agg = linq.iter.from_vec(xs.clone()).aggregate(0u64, { move acc, move x => acc + x })
+        let query_agg = linq.query.from_vec(xs.clone()).aggregate(0u64, { move acc, move x => acc + x })
+
+        let empty: Vec<u64> = []
+        let eager_first_err = prop_first_eager_err(empty.clone())
+        let query_first_err = prop_first_query_err(empty)
+
+        let ok = eager_pipe == lazy_pipe
+        if query_pipe != eager_pipe { ok = false }
+        if eager_order != query_order { ok = false }
+        if eager_order != lazy_order { ok = false }
+        if eager_let != query_let { ok = false }
+        if eager_groups != lazy_groups { ok = false }
+        if eager_groups != query_groups { ok = false }
+        if eager_distinct != lazy_distinct { ok = false }
+        if eager_distinct != query_distinct { ok = false }
+        if eager_agg != lazy_agg { ok = false }
+        if eager_agg != query_agg { ok = false }
+        if !eager_first_err { ok = false }
+        if !query_first_err { ok = false }
+        ok
+    }
+}
