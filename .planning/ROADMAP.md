@@ -149,9 +149,9 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Both dialects are supported at runtime: SQLite roundtrips (insert→select→update→delete) run in `sql.sqlite.Memory`, while PostgreSQL works as a supported backend with golden SQL and live integration when a server/CI is available.
   4. SQL tests cover `sql.Recorder(dialect)` assertions for SQL text/params, golden SQL for `.Sqlite` and `.Postgres`, roundtrip integration in `sql.sqlite.Memory`, and dialect capability behavior; `sql.Row` decode, `sql.Patch`, `sql.Tx` interop, and boundaries with `sql.migrate`/`@derive(sql.Table)` are documented.
   5. All four API forms are importable from one package in modules `linq`, `linq.iter`, `linq.query`, and `linq.sql`.
-**Plans**: 1/6 plans executed
+**Plans**: 2/6 plans executed
 - [x] 06-01-PLAN.md
-- [ ] 06-02-PLAN.md
+- [x] 06-02-PLAN.md
 - [ ] 06-03-PLAN.md
 - [ ] 06-04-PLAN.md
 - [ ] 06-05-PLAN.md
@@ -188,5 +188,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 3. Lazy `std.Iter` Core | 6/6 | Complete    | 2026-12-26 |
 | 4. Method-Chain Query DSL | 3/3 | Complete    | 2026-12-26 |
 | 5. Typed SQL Builder Core | 6/6 | Complete    | 2026-12-27 |
-| 6. SQL Writes, Execution & Transactions | 1/6 | In Progress | - |
+| 6. SQL Writes, Execution & Transactions | 2/6 | In Progress | - |
 | 7. Quality Gates, Docs & Publish Readiness | 0/TBD | Not started | - |

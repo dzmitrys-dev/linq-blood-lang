@@ -31,7 +31,7 @@
     {
       "number": "6",
       "name": "SQL Writes, Execution & Transactions",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "7",
@@ -44,5 +44,5 @@
     "label": "Advance to the next step",
     "reason": "Phase 6 of 7 · 71% · executing"
   },
-  "updated_at": "2026-12-26T23:56:59.471Z"
+  "updated_at": "2026-12-27T00:03:52.308Z"
 }

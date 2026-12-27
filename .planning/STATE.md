@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 06
 current_phase_name: SQL Writes, Execution & Transactions
 status: executing
-stopped_at: Completed 06-01-PLAN.md
-last_updated: "2026-12-26T23:57:10.667Z"
+stopped_at: Completed 06-02-PLAN.md
+last_updated: "2026-12-27T00:03:54.706Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 05 complete, transitioned to Phase 6
-state_head: b746ca75866936057e2389e5cdc76d4f43e59ce0
+state_head: aea2d9e6f3bf7852053181e3b6409aa21ad6246b
 progress:
   total_phases: 7
   completed_phases: 5
   total_plans: 32
-  completed_plans: 27
+  completed_plans: 28
   percent: 71
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 06 (SQL Writes, Execution & Transactions) — READY TO EXECUTE
-Plan: 2 of 6
+Plan: 3 of 6
 Status: Ready to execute
 Last activity: 2026-12-27 — Phase 05 complete, transitioned to Phase 6
 Progress: [███████░░░] 71%
@@ -86,6 +86,7 @@ Progress: [███████░░░] 71%
 | Phase 05 P05 | 7 min (469 s) | 2 tasks | 2 files |
 | Phase 05 P06 | 6 min (388 s) | 3 tasks | 6 files |
 | Phase 06 P01 | 4 min (279 s) | 2 tasks | 2 files |
+| Phase 06 P02 | 3 min (208 s) | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -260,6 +261,12 @@ Recent decisions affecting current work:
 - [Phase 06]: TDD RED evidence recorded semantically for both 06-01 tasks: Blood 0.0.24 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02/03/04/05 precedent
 - [Phase 06]: Tracer feedback gate (auto mode active: workflow.auto_advance true) re-ran the Task 1 verify green (166 passed dev/release, lint 0) and logged tracer verified end-to-end before expanding to Task 2
 - [Phase 06]: Shared requirement IDs SQL-06, SQL-11, SQL-12, SQL-14 (also declared by sibling Phase 6 plans 06-02..06-06) stayed blocked by the ready-ids gate; none marked complete here
+- [Phase 06]: Upsert surface reuses the existing 06-01 conflict rendering and has_on_conflict gate unchanged: on_conflict appends typed columns via column_query with exact-duplicate deferred Usage, do_nothing requires a target and rejects DoUpdate, do_update requires a target, rejects DoNothing, rejects duplicate assignment columns and binds values via sql.ToVal.to_val + push_val (D-04, SQL-09, SQL-12)
+- [Phase 06]: DeleteQ<T> is an own six-field sql.Query builder (table, wheres, unbounded, returning, prepare_mode, err); where rejects empty/blank predicates and preserves errored predicate errors through query_deferred_error, where_if(false, ok) drops while errored predicates survive, and where_eq delegates to linq.sql.eq so Option.None renders IS NULL (D-03, SQL-08)
+- [Phase 06]: render_delete records deferred sql.Error.Usage for zero WHERE predicates unless allow_unbounded() (including an empty where_all result); delete_query_for gates has_returning and max_bind_params with errored Query preserving PrepareMode, to_query() applies only the structural guard, and execution methods fail deferred q.err before Db.dialect() then delegate to sql.Query exec/returning_* (D-03, SQL-08, SQL-14, T-06-07..T-06-10)
+- [Phase 06]: Upsert roundtrip count assertion deviates minimally from plan prose by building the count query and running raw pkg/sql sql.scalar<i64>(s, p)? because SelectQ.scalar execution helpers are delivered in plan 06-04; no production API was added (Rule 3 deviation)
+- [Phase 06]: TDD RED evidence recorded semantically for both 06-02 tasks: Blood 0.0.24 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02/03/04/05 and 06-01 precedent
+- [Phase 06]: Shared requirement IDs SQL-08, SQL-09, SQL-12, SQL-14 (also declared by sibling Phase 6 plans 06-03..06-06) stayed blocked by the ready-ids gate; none marked complete here
 
 ### Pending Todos
 
@@ -278,6 +285,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-26T23:56:05.170Z
-Stopped at: Completed 06-01-PLAN.md
+Last session: 2026-12-27T00:03:54.531Z
+Stopped at: Completed 06-02-PLAN.md
 Resume file: None
