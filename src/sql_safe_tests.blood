@@ -1,0 +1,1512 @@
+namespace linq
+
+/// Test error used to verify callback failure propagation from `each_batch`.
+@derive(Copy, Eq, Show)
+priv enum OrmStop {
+    Stop
+}
+
+/// Value type whose `ToVal` fails with a non-Usage SQL error for error-preservation tests.
+@derive(Copy, Eq)
+priv struct OrmBadVal {}
+
+impl sql.ToVal for OrmBadVal {
+    fn to_val(_v: OrmBadVal) -> sql.Val fails { sql.Error } {
+        fail sql.Error.Constraint
+    }
+}
+
+/// Unique non-primary-key fixture table `orm12_unique` for keyset metadata validation.
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "orm12_unique")
+pub struct OrmUnique {
+    pub id: i64,
+    @sql.Table(unique: true) pub code: str,
+    pub note: Option<str>
+}
+
+/// Row fixture projecting one id column for keyset projection tests.
+@derive(Copy, sql.Row)
+pub struct OrmIdRow {
+    pub id: i64
+}
+
+/// Keyset paging fixture table `orm12_items` with duplicate sort values and a nullable column.
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "orm12_items")
+pub struct OrmItem {
+    pub id: i64,
+    pub grp: i64,
+    pub created_at: i64,
+    pub label: str,
+    pub note: Option<str>
+}
+
+/// Versioned update fixture table `orm12_users`.
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "orm12_users")
+pub struct OrmUser {
+    pub id: i64,
+    pub title: str,
+    pub version: i64
+}
+
+/// Chunked write fixture table `orm12_bulk`.
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "orm12_bulk")
+pub struct OrmBulk {
+    pub id: i64,
+    pub email: str,
+    pub val: i64
+}
+
+/// Large write fixture table `orm12_bulk_pg` (two columns for small per-statement width).
+@derive(Copy, sql.Table, Eq, Show)
+@sql.Table(name: "orm12_bulk_pg")
+pub struct OrmBulkPg {
+    pub id: i64,
+    pub val: i64
+}
+
+/// Batched read fixture table `orm12_big`.
+@derive(Copy, sql.Table, Eq, Show)
+@sql.Table(name: "orm12_big")
+pub struct OrmBig {
+    pub id: i64,
+    pub val: i64
+}
+
+/// Batched read fixture table `orm12_big_pg`.
+@derive(Copy, sql.Table, Eq, Show)
+@sql.Table(name: "orm12_big_pg")
+pub struct OrmBigPg {
+    pub id: i64,
+    pub val: i64
+}
+
+/// Live PostgreSQL keyset fixture table `orm12_live_items`.
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "orm12_live_items")
+pub struct OrmLiveItem {
+    pub id: i64,
+    pub grp: i64,
+    pub created_at: i64,
+    pub label: str,
+    pub note: Option<str>
+}
+
+/// Live PostgreSQL versioned update fixture table `orm12_live_users`.
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "orm12_live_users")
+pub struct OrmLiveUser {
+    pub id: i64,
+    pub title: str,
+    pub version: i64
+}
+
+/// Live PostgreSQL search fixture table `orm12_live_search`.
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "orm12_live_search")
+pub struct OrmLiveSearch {
+    pub id: i64,
+    pub title: str
+}
+
+/// Search fixture table `orm12_search`.
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "orm12_search")
+pub struct OrmSearch {
+    pub id: i64,
+    pub title: str
+}
+
+priv fn orm12_key_err<T>(q: linq.sql.KeysetQ<T>) -> sql.Error {
+    try {
+        let _ = q.build(.Sqlite)?
+    } catch {
+        e => { return e }
+    }
+    sql.Error.Internal
+}
+
+priv fn orm12_seed_items() -> () needs { sql.Db } fails { sql.Error } {
+    sql.exec_script(OrmItem.create_table_sql(.Sqlite))?
+    let notes: [Option<str>] = [
+        Option<str>.Some { value: "x" },
+        Option<str>.None,
+        Option<str>.Some { value: "y" },
+        Option<str>.None,
+        Option<str>.Some { value: "z" },
+        Option<str>.None,
+        Option<str>.Some { value: "w" },
+        Option<str>.None,
+        Option<str>.None
+    ]
+    let _ = linq.sql.insert<OrmItem>()
+        .set_many(OrmItem.c().id, [1i64, 2i64, 3i64, 4i64, 5i64, 6i64, 7i64, 8i64, 9i64])
+        .set_many(OrmItem.c().grp, [1i64, 1i64, 1i64, 2i64, 2i64, 2i64, 3i64, 3i64, 1i64])
+        .set_many(OrmItem.c().created_at, [10i64, 10i64, 20i64, 10i64, 10i64, 10i64, 30i64, 30i64, 20i64])
+        .set_many(OrmItem.c().label, ["a", "b", "c", "a", "d", "e", "a", "f", "g"])
+        .set_many(OrmItem.c().note, notes)
+        .exec()?
+}
+
+priv fn orm12_seed_search() -> () needs { sql.Db } fails { sql.Error } {
+    sql.exec_script(OrmSearch.create_table_sql(.Sqlite))?
+    let titles: [str] = [
+        "100% pure",
+        "100X pure",
+        "foo_bar",
+        "fooXbar",
+        "a\\b",
+        "a%b",
+        "a_b",
+        "aXYb",
+        "plain",
+        "100%_off\\",
+        "x'; DROP TABLE \"orm12_search\"; --"
+    ]
+    let _ = linq.sql.insert<OrmSearch>()
+        .set_many(OrmSearch.c().id, [1i64, 2i64, 3i64, 4i64, 5i64, 6i64, 7i64, 8i64, 9i64, 10i64, 11i64])
+        .set_many(OrmSearch.c().title, titles)
+        .exec()?
+}
+
+priv fn orm12_seed_search_pg() -> () needs { sql.Db } fails { sql.Error } {
+    let _ = sql.exec("DROP TABLE IF EXISTS \"orm12_live_search\"", [])?
+    sql.exec_script(OrmLiveSearch.create_table_sql(.Postgres))?
+    let titles: [str] = [
+        "100% pure",
+        "100X pure",
+        "foo_bar",
+        "fooXbar",
+        "a\\b",
+        "a%b",
+        "a_b",
+        "aXYb",
+        "plain",
+        "100%_off\\",
+        "x'; DROP TABLE \"orm12_live_search\"; --"
+    ]
+    let _ = linq.sql.insert<OrmLiveSearch>()
+        .set_many(OrmLiveSearch.c().id, [1i64, 2i64, 3i64, 4i64, 5i64, 6i64, 7i64, 8i64, 9i64, 10i64, 11i64])
+        .set_many(OrmLiveSearch.c().title, titles)
+        .exec()?
+}
+
+test "orm12 keyset golden sql and validation" {
+    let q = linq.sql.from<OrmItem>()
+        .keyset()
+        .key_desc(OrmItem.c().created_at)
+        .key_asc(OrmItem.c().id)
+        .after([sql.Val.Int(100i64), sql.Val.Int(5i64)])
+        .limit(2u64)
+    let (s, p) = q.build(.Sqlite)?
+    std.test.assert_eq(
+        "orm12 keyset sqlite sql",
+        s,
+        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE (\"created_at\" < ?) OR (\"created_at\" = ? AND \"id\" > ?) ORDER BY \"created_at\" DESC, \"id\" ASC NULLS LAST LIMIT ?"
+    )
+    std.test.assert_eq(
+        "orm12 keyset sqlite params",
+        p,
+        std.slice.to_vec([
+            sql.Val.Int(100i64),
+            sql.Val.Int(100i64),
+            sql.Val.Int(5i64),
+            sql.Val.Int(2i64)
+        ])
+    )
+    let (sp, pp) = q.build(.Postgres)?
+    std.test.assert_eq(
+        "orm12 keyset pg sql",
+        sp,
+        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE (\"created_at\" < $1) OR (\"created_at\" = $2 AND \"id\" > $3) ORDER BY \"created_at\" DESC, \"id\" ASC NULLS LAST LIMIT $4"
+    )
+    std.test.assert_eq("orm12 keyset pg params len", pp.len(), 4u64)
+
+    let q_back = linq.sql.from<OrmItem>()
+        .keyset()
+        .key_desc(OrmItem.c().created_at)
+        .key_asc(OrmItem.c().id)
+        .before([sql.Val.Int(100i64), sql.Val.Int(5i64)])
+        .limit(2u64)
+    let (sb, _pb) = q_back.build(.Sqlite)?
+    std.test.assert_eq(
+        "orm12 keyset backward sql",
+        sb,
+        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE (\"created_at\" > ?) OR (\"created_at\" = ? AND \"id\" < ?) ORDER BY \"created_at\" ASC NULLS LAST, \"id\" DESC LIMIT ?"
+    )
+
+    let q_mixed = linq.sql.from<OrmItem>()
+        .keyset()
+        .key_asc(OrmItem.c().grp)
+        .key_desc(OrmItem.c().created_at)
+        .key_asc(OrmItem.c().id)
+    let (sm, _pm) = q_mixed.build(.Postgres)?
+    assert sm.ends_with("ORDER BY \"grp\" ASC NULLS LAST, \"created_at\" DESC, \"id\" ASC NULLS LAST")
+
+    let q_unique_last = linq.sql.from<OrmUnique>().keyset().key_asc(OrmUnique.c().code)
+    let (su, _pu) = q_unique_last.build(.Sqlite)?
+    assert su.ends_with("ORDER BY \"code\" ASC NULLS LAST")
+    std.test.assert_eq(
+        "orm12 unique nullable key err",
+        orm12_key_err(linq.sql.from<OrmUnique>().keyset().key_asc(OrmUnique.c().note)),
+        sql.Error.Usage
+    )
+
+    std.test.assert_eq("orm12 no keys err", orm12_key_err(linq.sql.from<OrmItem>().keyset()), sql.Error.Usage)
+    std.test.assert_eq(
+        "orm12 nonunique last key err",
+        orm12_key_err(linq.sql.from<OrmItem>().keyset().key_asc(OrmItem.c().grp)),
+        sql.Error.Usage
+    )
+    std.test.assert_eq(
+        "orm12 created_at last key err",
+        orm12_key_err(linq.sql.from<OrmItem>().keyset().key_asc(OrmItem.c().created_at)),
+        sql.Error.Usage
+    )
+    std.test.assert_eq(
+        "orm12 nullable last key err",
+        orm12_key_err(linq.sql.from<OrmItem>().keyset().key_asc(OrmItem.c().note)),
+        sql.Error.Usage
+    )
+    std.test.assert_eq(
+        "orm12 nullable first key err",
+        orm12_key_err(linq.sql.from<OrmItem>().keyset().key_asc(OrmItem.c().note).key_asc(OrmItem.c().id)),
+        sql.Error.Usage
+    )
+    std.test.assert_eq(
+        "orm12 foreign key err",
+        orm12_key_err(linq.sql.from<OrmItem>().keyset().key_asc(OrmUser.c().id)),
+        sql.Error.Usage
+    )
+    std.test.assert_eq(
+        "orm12 duplicate key err",
+        orm12_key_err(linq.sql.from<OrmItem>().keyset().key_asc(OrmItem.c().id).key_desc(OrmItem.c().id)),
+        sql.Error.Usage
+    )
+    std.test.assert_eq(
+        "orm12 cursor length err",
+        orm12_key_err(
+            linq.sql.from<OrmItem>().keyset().key_desc(OrmItem.c().created_at).key_asc(OrmItem.c().id)
+                .after([sql.Val.Int(1i64)])
+        ),
+        sql.Error.Usage
+    )
+    std.test.assert_eq(
+        "orm12 cursor null err",
+        orm12_key_err(
+            linq.sql.from<OrmItem>().keyset().key_desc(OrmItem.c().created_at).key_asc(OrmItem.c().id)
+                .after([sql.Val.Int(1i64), sql.Val.Null])
+        ),
+        sql.Error.Usage
+    )
+    std.test.assert_eq(
+        "orm12 order_by before keyset err",
+        orm12_key_err(
+            linq.sql.from<OrmItem>().order_by(linq.sql.asc(OrmItem.c().id))
+                .keyset().key_asc(OrmItem.c().id)
+        ),
+        sql.Error.Usage
+    )
+
+    // Invalid keyset fails before the database is reached (zero Db calls, including Dialect).
+    provide { sql.Recorder(.Sqlite) } {
+        sql.RecorderCtrl.reset()
+        let bad = linq.sql.from<OrmItem>().keyset().key_asc(OrmItem.c().grp)
+        let r: Result<Vec<OrmItem>, sql.Error> = try bad.query_as()
+        match move r {
+            Result.Err { error } => std.test.assert_eq("orm12 invalid keyset query err", error, sql.Error.Usage),
+            Result.Ok { .. } => assert false
+        }
+        std.test.assert_eq("orm12 invalid keyset no db calls", sql.RecorderCtrl.call_count(), 0u64)
+    }
+}
+
+test "orm12 keyset sqlite forward backward duplicates" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        orm12_seed_items()?
+
+        // Forward pages with mixed directions and duplicate sort values.
+        let forward_ids: Vec<i64> = []
+        let cursor: Option<Vec<sql.Val>> = Option<Vec<sql.Val>>.None
+        let done: bool = false
+        while !done {
+            let base = linq.sql.from<OrmItem>()
+                .keyset()
+                .key_asc(OrmItem.c().grp)
+                .key_desc(OrmItem.c().created_at)
+                .key_asc(OrmItem.c().id)
+                .limit(2u64)
+            let q = match cursor {
+                Option.None => base,
+                Option.Some { value } => base.after(value.view_of())
+            }
+            let page: Vec<OrmItem> = q.query_as()?
+            if page.len() == 0u64 {
+                done = true
+            } else {
+                for r in page {
+                    forward_ids.push(r.id)
+                }
+                let last = page[page.len() - 1u64]
+                cursor = Option.Some {
+                    value: [sql.Val.Int(last.grp), sql.Val.Int(last.created_at), sql.Val.Int(last.id)]
+                }
+                if page.len() < 2u64 { done = true }
+            }
+        }
+        let want_forward: Vec<i64> = std.slice.to_vec([
+            3i64, 9i64, 1i64, 2i64, 4i64, 5i64, 6i64, 7i64, 8i64
+        ])
+        std.test.assert_eq("orm12 keyset forward order once", forward_ids, want_forward)
+
+        // Backward pages from an end cursor visit every row once and restore canonical order.
+        let back_pages: Vec<Vec<i64>> = []
+        let b_cursor: Option<Vec<sql.Val>> = Option<Vec<sql.Val>>.Some {
+            value: [sql.Val.Int(4i64), sql.Val.Int(0i64), sql.Val.Int(0i64)]
+        }
+        let b_done: bool = false
+        while !b_done {
+            let base = linq.sql.from<OrmItem>()
+                .keyset()
+                .key_asc(OrmItem.c().grp)
+                .key_desc(OrmItem.c().created_at)
+                .key_asc(OrmItem.c().id)
+                .limit(2u64)
+            let q = match b_cursor {
+                Option.None => base,
+                Option.Some { value } => base.before(value.view_of())
+            }
+            let page: Vec<OrmItem> = q.query_as()?
+            if page.len() == 0u64 {
+                b_done = true
+            } else {
+                let ids: Vec<i64> = []
+                for r in page {
+                    ids.push(r.id)
+                }
+                back_pages.push(ids)
+                let first = page[0u64]
+                b_cursor = Option.Some {
+                    value: [sql.Val.Int(first.grp), sql.Val.Int(first.created_at), sql.Val.Int(first.id)]
+                }
+                if page.len() < 2u64 { b_done = true }
+            }
+        }
+        let rebuilt: Vec<i64> = []
+        let pi: u64 = back_pages.len()
+        while pi > 0u64 {
+            pi -= 1u64
+            let ids = back_pages[pi]
+            for id in ids {
+                rebuilt.push(id)
+            }
+        }
+        std.test.assert_eq("orm12 keyset backward restores canonical", rebuilt, forward_ids)
+
+        // Each backward page itself is in canonical key order.
+        for ids in back_pages {
+            for i in 1u64..ids.len() {
+                let prev = ids[i - 1u64]
+                let cur = ids[i]
+                let prev_pos = orm12_forward_position(want_forward.view_of(), prev)
+                let cur_pos = orm12_forward_position(want_forward.view_of(), cur)
+                assert prev_pos < cur_pos
+            }
+        }
+
+        // Existing filters and keyset.where both constrain the page.
+        let filtered: Vec<OrmItem> = linq.sql.from<OrmItem>()
+            .where(linq.sql.eq(OrmItem.c().label, "a"))
+            .keyset()
+            .key_asc(OrmItem.c().grp)
+            .key_desc(OrmItem.c().created_at)
+            .key_asc(OrmItem.c().id)
+            .where(linq.sql.eq(OrmItem.c().label, "a"))
+            .limit(10u64)
+            .query_as()?
+        std.test.assert_eq("orm12 keyset filter len", filtered.len(), 3u64)
+        std.test.assert_eq("orm12 keyset filter id0", filtered[0u64].id, 1i64)
+        std.test.assert_eq("orm12 keyset filter id1", filtered[1u64].id, 4i64)
+        std.test.assert_eq("orm12 keyset filter id2", filtered[2u64].id, 7i64)
+
+        // Projections are preserved; keyset page decodes the requested subset.
+        let projected: Vec<OrmIdRow> = linq.sql.from<OrmItem>()
+            .select(OrmItem.c().id)
+            .keyset()
+            .key_asc(OrmItem.c().id)
+            .limit(3u64)
+            .query_as()?
+        std.test.assert_eq("orm12 keyset projected len", projected.len(), 3u64)
+        std.test.assert_eq("orm12 keyset projected id0", projected[0u64].id, 1i64)
+        std.test.assert_eq("orm12 keyset projected id2", projected[2u64].id, 3i64)
+    }
+}
+
+priv fn orm12_forward_position(ids: [i64], id: i64) -> u64 {
+    for i in 0u64..ids.len() {
+        if ids[i] == id { return i }
+    }
+    return 999999u64
+}
+
+test "orm12 where_required select update delete" {
+    let good_pred = linq.sql.eq(OrmItem.c().id, 1i64)
+    let (s_good, p_good) = linq.sql.from<OrmItem>().where_required(good_pred).build(.Sqlite)?
+    std.test.assert_eq(
+        "orm12 where_required select good sql",
+        s_good,
+        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE \"id\" = ?"
+    )
+    std.test.assert_eq("orm12 where_required select good params", p_good, std.slice.to_vec([sql.Val.Int(1i64)]))
+
+    let q_empty = linq.sql.from<OrmItem>().where_required(sql.frag(""))
+    std.test.assert_eq("orm12 where_required select empty err", orm12_select_req_err(q_empty), sql.Error.Usage)
+    let q_blank = linq.sql.from<OrmItem>().where_required(sql.frag("   "))
+    std.test.assert_eq("orm12 where_required select blank err", orm12_select_req_err(q_blank), sql.Error.Usage)
+    let q_opt_none = linq.sql.from<OrmItem>().where_required(linq.sql.opt(Option<i64>.None, { v => linq.sql.eq(OrmItem.c().id, v) }))
+    std.test.assert_eq("orm12 where_required select opt none err", orm12_select_req_err(q_opt_none), sql.Error.Usage)
+    let q_err = linq.sql.from<OrmItem>().where_required(sql.bind(OrmBadVal {}))
+    std.test.assert_eq("orm12 where_required select preserves error", orm12_select_req_err(q_err), sql.Error.Constraint)
+
+    let q_where_empty = linq.sql.from<OrmItem>().where(sql.frag(""))
+    let (s_we, _p_we) = q_where_empty.build(.Sqlite)?
+    std.test.assert_eq(
+        "orm12 where empty unchanged sql",
+        s_we,
+        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\""
+    )
+}
+
+priv fn orm12_select_req_err<T>(q: linq.sql.SelectQ<T>) -> sql.Error {
+    try {
+        let _ = q.build(.Sqlite)?
+    } catch {
+        e => { return e }
+    }
+    sql.Error.Internal
+}
+
+test "orm12 where_required update delete fail closed and sqlite" {
+    let q_upd = linq.sql.update<OrmItem>().set(OrmItem.c().grp, 9i64).where_required(linq.sql.eq(OrmItem.c().id, 1i64))
+    let (su, pu) = q_upd.build(.Sqlite)?
+    std.test.assert_eq("orm12 where_required update good sql", su, "UPDATE \"orm12_items\" SET \"grp\" = ? WHERE \"id\" = ?")
+    std.test.assert_eq("orm12 where_required update good params", pu, std.slice.to_vec([sql.Val.Int(9i64), sql.Val.Int(1i64)]))
+
+    let upd_empty = linq.sql.update<OrmItem>().set(OrmItem.c().grp, 9i64).where_required(sql.frag(""))
+    let r_ue: Result<(str, Vec<sql.Val>), sql.Error> = try upd_empty.build(.Sqlite)
+    match move r_ue {
+        Result.Err { error } => std.test.assert_eq("orm12 where_required update empty err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+    let upd_blank = linq.sql.update<OrmItem>().set(OrmItem.c().grp, 9i64).where_required(sql.frag("  "))
+    let r_ub: Result<(str, Vec<sql.Val>), sql.Error> = try upd_blank.build(.Sqlite)
+    match move r_ub {
+        Result.Err { error } => std.test.assert_eq("orm12 where_required update blank err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+    let upd_err = linq.sql.update<OrmItem>().set(OrmItem.c().grp, 9i64).where_required(sql.bind(OrmBadVal {}))
+    let r_uee: Result<(str, Vec<sql.Val>), sql.Error> = try upd_err.build(.Sqlite)
+    match move r_uee {
+        Result.Err { error } => std.test.assert_eq("orm12 where_required update preserves error", error, sql.Error.Constraint),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_del = linq.sql.delete<OrmItem>().where_required(linq.sql.eq(OrmItem.c().id, 1i64))
+    let (sd, pd) = q_del.build(.Sqlite)?
+    std.test.assert_eq("orm12 where_required delete good sql", sd, "DELETE FROM \"orm12_items\" WHERE \"id\" = ?")
+    std.test.assert_eq("orm12 where_required delete good params", pd, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let del_empty = linq.sql.delete<OrmItem>().where_required(sql.frag(""))
+    let r_de: Result<(str, Vec<sql.Val>), sql.Error> = try del_empty.build(.Sqlite)
+    match move r_de {
+        Result.Err { error } => std.test.assert_eq("orm12 where_required delete empty err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+    let del_blank = linq.sql.delete<OrmItem>().where_required(sql.frag("  "))
+    let r_db: Result<(str, Vec<sql.Val>), sql.Error> = try del_blank.build(.Sqlite)
+    match move r_db {
+        Result.Err { error } => std.test.assert_eq("orm12 where_required delete blank err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+    let del_err = linq.sql.delete<OrmItem>().where_required(sql.bind(OrmBadVal {}))
+    let r_dee: Result<(str, Vec<sql.Val>), sql.Error> = try del_err.build(.Sqlite)
+    match move r_dee {
+        Result.Err { error } => std.test.assert_eq("orm12 where_required delete preserves error", error, sql.Error.Constraint),
+        Result.Ok { .. } => assert false
+    }
+
+    // Fail-closed update/delete on SQLite: missing tenant filter changes nothing.
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        orm12_seed_items()?
+        let no_tenant: Option<i64> = Option.None
+        let r_up: Result<i64, sql.Error> = try linq.sql.update<OrmItem>()
+            .set(OrmItem.c().label, "changed")
+            .where_required(linq.sql.opt(no_tenant, { v => linq.sql.eq(OrmItem.c().grp, v) }))
+            .exec()
+        assert r_up.is_err()
+        let r_del: Result<i64, sql.Error> = try linq.sql.delete<OrmItem>()
+            .where_required(linq.sql.opt(no_tenant, { v => linq.sql.eq(OrmItem.c().grp, v) }))
+            .exec()
+        assert r_del.is_err()
+        let count: i64 = linq.sql.from<OrmItem>().count().scalar()?
+        std.test.assert_eq("orm12 where_required sqlite unchanged", count, 9i64)
+        let changed: i64 = linq.sql.update<OrmItem>()
+            .set(OrmItem.c().label, "changed")
+            .where_required(linq.sql.eq(OrmItem.c().id, 1i64))
+            .exec()?
+        std.test.assert_eq("orm12 where_required sqlite update ok", changed, 1i64)
+        let deleted: i64 = linq.sql.delete<OrmItem>()
+            .where_required(linq.sql.eq(OrmItem.c().id, 1i64))
+            .exec()?
+        std.test.assert_eq("orm12 where_required sqlite delete ok", deleted, 1i64)
+    }
+}
+
+test "orm12 safe search golden sqlite and escaping" {
+    let q = linq.sql.contains(OrmSearch.c().title, "100%_off\\")
+    let (s, p) = q.build(.Sqlite)?
+    std.test.assert_eq("orm12 contains sqlite sql", s, "\"title\" LIKE ? ESCAPE '\\'")
+    std.test.assert_eq("orm12 contains sqlite param", p, std.slice.to_vec([sql.Val.Text("%100\\%\\_off\\\\%")]))
+    let (sp, _pp) = q.build(.Postgres)?
+    std.test.assert_eq("orm12 contains pg sql", sp, "\"title\" LIKE $1 ESCAPE '\\'")
+    let (ss, ps) = linq.sql.starts_with(OrmSearch.c().title, "100%").build(.Sqlite)?
+    std.test.assert_eq("orm12 starts_with sqlite sql", ss, "\"title\" LIKE ? ESCAPE '\\'")
+    std.test.assert_eq("orm12 starts_with sqlite param", ps, std.slice.to_vec([sql.Val.Text("100\\%%")]))
+    let (se, pe) = linq.sql.ends_with(OrmSearch.c().title, "\\").build(.Sqlite)?
+    std.test.assert_eq("orm12 ends_with sqlite sql", se, "\"title\" LIKE ? ESCAPE '\\'")
+    std.test.assert_eq("orm12 ends_with sqlite param", pe, std.slice.to_vec([sql.Val.Text("%\\\\")]))
+
+    // Hostile text stays out of SQL text and is bound as a parameter.
+    let hostile = "x'; DROP TABLE \"orm12_search\"; --"
+    let (sh, ph) = linq.sql.contains(OrmSearch.c().title, hostile).build(.Sqlite)?
+    assert !sh.contains(hostile)
+    assert !sh.contains("DROP TABLE")
+    std.test.assert_eq("orm12 hostile param len", ph.len(), 1u64)
+    match ph[0u64] {
+        sql.Val.Text(v) => {
+            assert v.starts_with("%")
+            assert v.ends_with("%")
+            assert v.contains("DROP TABLE")
+            assert v.contains("\\_search")
+        },
+        _ => assert false
+    }
+
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        orm12_seed_search()?
+        let pct: Vec<OrmSearch> = linq.sql.from<OrmSearch>()
+            .where(linq.sql.contains(OrmSearch.c().title, "100%"))
+            .order_by(linq.sql.asc(OrmSearch.c().id))
+            .query_as()?
+        std.test.assert_eq("orm12 sqlite contains pct len", pct.len(), 2u64)
+        std.test.assert_eq("orm12 sqlite contains pct id0", pct[0u64].id, 1i64)
+        std.test.assert_eq("orm12 sqlite contains pct id1", pct[1u64].id, 10i64)
+
+        let under: Vec<OrmSearch> = linq.sql.from<OrmSearch>()
+            .where(linq.sql.contains(OrmSearch.c().title, "foo_"))
+            .query_as()?
+        std.test.assert_eq("orm12 sqlite contains underscore len", under.len(), 1u64)
+        std.test.assert_eq("orm12 sqlite contains underscore id", under[0u64].id, 3i64)
+
+        let slash: Vec<OrmSearch> = linq.sql.from<OrmSearch>()
+            .where(linq.sql.contains(OrmSearch.c().title, "\\"))
+            .order_by(linq.sql.asc(OrmSearch.c().id))
+            .query_as()?
+        std.test.assert_eq("orm12 sqlite contains backslash len", slash.len(), 2u64)
+        std.test.assert_eq("orm12 sqlite contains backslash id0", slash[0u64].id, 5i64)
+        std.test.assert_eq("orm12 sqlite contains backslash id1", slash[1u64].id, 10i64)
+
+        let starts: Vec<OrmSearch> = linq.sql.from<OrmSearch>()
+            .where(linq.sql.starts_with(OrmSearch.c().title, "100%"))
+            .order_by(linq.sql.asc(OrmSearch.c().id))
+            .query_as()?
+        std.test.assert_eq("orm12 sqlite starts_with pct len", starts.len(), 2u64)
+        std.test.assert_eq("orm12 sqlite starts_with pct id0", starts[0u64].id, 1i64)
+        std.test.assert_eq("orm12 sqlite starts_with pct id1", starts[1u64].id, 10i64)
+
+        let ends: Vec<OrmSearch> = linq.sql.from<OrmSearch>()
+            .where(linq.sql.ends_with(OrmSearch.c().title, "%_off\\"))
+            .query_as()?
+        std.test.assert_eq("orm12 sqlite ends_with literal len", ends.len(), 1u64)
+        std.test.assert_eq("orm12 sqlite ends_with literal id", ends[0u64].id, 10i64)
+
+        let hostile_rows: Vec<OrmSearch> = linq.sql.from<OrmSearch>()
+            .where(linq.sql.contains(OrmSearch.c().title, hostile))
+            .query_as()?
+        std.test.assert_eq("orm12 sqlite hostile match len", hostile_rows.len(), 1u64)
+        std.test.assert_eq("orm12 sqlite hostile match id", hostile_rows[0u64].id, 11i64)
+        let count: i64 = linq.sql.from<OrmSearch>().count().scalar()?
+        std.test.assert_eq("orm12 sqlite hostile table intact", count, 11i64)
+    }
+}
+
+
+
+
+test "orm12 versioned update golden validation and sqlite" {
+    let q = linq.sql.update<OrmUser>()
+        .set(OrmUser.c().title, "b")
+        .set_expr(OrmUser.c().version, linq.sql.add(OrmUser.c().version, 1i64))
+        .where_eq(OrmUser.c().id, 1i64)
+        .versioned(OrmUser.c().version, 0i64)
+    let (s, p) = q.build(.Sqlite)?
+    std.test.assert_eq(
+        "orm12 versioned sqlite sql",
+        s,
+        "UPDATE \"orm12_users\" SET \"title\" = ?, \"version\" = (\"version\" + ?) WHERE (\"id\" = ?) AND (\"version\" = ?)"
+    )
+    std.test.assert_eq(
+        "orm12 versioned sqlite params",
+        p,
+        std.slice.to_vec([sql.Val.Text("b"), sql.Val.Int(1i64), sql.Val.Int(1i64), sql.Val.Int(0i64)])
+    )
+    let (sp, pp) = q.build(.Postgres)?
+    std.test.assert_eq(
+        "orm12 versioned pg sql",
+        sp,
+        "UPDATE \"orm12_users\" SET \"title\" = $1, \"version\" = (\"version\" + $2) WHERE (\"id\" = $3) AND (\"version\" = $4)"
+    )
+    std.test.assert_eq("orm12 versioned pg params len", pp.len(), 4u64)
+
+    let no_where = linq.sql.update<OrmUser>()
+        .set(OrmUser.c().title, "x")
+        .versioned(OrmUser.c().version, 0i64)
+    let r_nw: Result<(str, Vec<sql.Val>), sql.Error> = try no_where.build(.Sqlite)
+    match move r_nw {
+        Result.Err { error } => std.test.assert_eq("orm12 versioned missing where err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+    let foreign = linq.sql.update<OrmUser>()
+        .set(OrmUser.c().title, "x")
+        .where_eq(OrmUser.c().id, 1i64)
+        .versioned(OrmItem.c().id, 0i64)
+    let r_f: Result<(str, Vec<sql.Val>), sql.Error> = try foreign.build(.Sqlite)
+    assert r_f.is_err()
+    let returning = linq.sql.update<OrmUser>()
+        .set(OrmUser.c().title, "x")
+        .where_eq(OrmUser.c().id, 1i64)
+        .returning_star()
+        .versioned(OrmUser.c().version, 0i64)
+    let r_ret: Result<(str, Vec<sql.Val>), sql.Error> = try returning.build(.Sqlite)
+    assert r_ret.is_err()
+
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(OrmUser.create_table_sql(.Sqlite))?
+        let _ = linq.sql.insert<OrmUser>()
+            .set(OrmUser.c().id, 1i64).set(OrmUser.c().title, "a").set(OrmUser.c().version, 0i64).exec()?
+        let _ = linq.sql.insert<OrmUser>()
+            .set(OrmUser.c().id, 2i64).set(OrmUser.c().title, "b").set(OrmUser.c().version, 5i64).exec()?
+
+        let first: linq.sql.UpdateOutcome = linq.sql.update<OrmUser>()
+            .set(OrmUser.c().title, "c")
+            .set_expr(OrmUser.c().version, linq.sql.add(OrmUser.c().version, 1i64))
+            .where_eq(OrmUser.c().id, 1i64)
+            .versioned(OrmUser.c().version, 0i64)
+            .exec_versioned()?
+        match first {
+            linq.sql.UpdateOutcome.Updated { rows } => std.test.assert_eq("orm12 versioned first rows", rows, 1i64),
+            _ => assert false
+        }
+        let stale: linq.sql.UpdateOutcome = linq.sql.update<OrmUser>()
+            .set(OrmUser.c().title, "lost")
+            .set_expr(OrmUser.c().version, linq.sql.add(OrmUser.c().version, 1i64))
+            .where_eq(OrmUser.c().id, 1i64)
+            .versioned(OrmUser.c().version, 0i64)
+            .exec_versioned()?
+        assert stale is linq.sql.UpdateOutcome.Stale
+        let missing: linq.sql.UpdateOutcome = linq.sql.update<OrmUser>()
+            .set(OrmUser.c().title, "none")
+            .where_eq(OrmUser.c().id, 99i64)
+            .versioned(OrmUser.c().version, 0i64)
+            .exec_versioned()?
+        assert missing is linq.sql.UpdateOutcome.NotFound
+        let wrong_version_existing: linq.sql.UpdateOutcome = linq.sql.update<OrmUser>()
+            .set(OrmUser.c().title, "lost2")
+            .where_eq(OrmUser.c().id, 2i64)
+            .versioned(OrmUser.c().version, 4i64)
+            .exec_versioned()?
+        assert wrong_version_existing is linq.sql.UpdateOutcome.Stale
+
+        let row1: OrmUser = linq.sql.from<OrmUser>().where(linq.sql.eq(OrmUser.c().id, 1i64)).query_one()?
+        std.test.assert_eq("orm12 versioned title after first", row1.title, "c")
+        std.test.assert_eq("orm12 versioned version after first", row1.version, 1i64)
+        let row2: OrmUser = linq.sql.from<OrmUser>().where(linq.sql.eq(OrmUser.c().id, 2i64)).query_one()?
+        std.test.assert_eq("orm12 versioned title unchanged", row2.title, "b")
+        std.test.assert_eq("orm12 versioned version unchanged", row2.version, 5i64)
+
+        // Two writers with the same version: exactly one succeeds.
+        let w1: linq.sql.UpdateOutcome = linq.sql.update<OrmUser>()
+            .set(OrmUser.c().title, "w1")
+            .set_expr(OrmUser.c().version, linq.sql.add(OrmUser.c().version, 1i64))
+            .where_eq(OrmUser.c().id, 1i64)
+            .versioned(OrmUser.c().version, 1i64)
+            .exec_versioned()?
+        let w2: linq.sql.UpdateOutcome = linq.sql.update<OrmUser>()
+            .set(OrmUser.c().title, "w2")
+            .set_expr(OrmUser.c().version, linq.sql.add(OrmUser.c().version, 1i64))
+            .where_eq(OrmUser.c().id, 1i64)
+            .versioned(OrmUser.c().version, 1i64)
+            .exec_versioned()?
+        assert w1 is linq.sql.UpdateOutcome.Updated { rows: 1i64 }
+        assert w2 is linq.sql.UpdateOutcome.Stale
+        let row1b: OrmUser = linq.sql.from<OrmUser>().where(linq.sql.eq(OrmUser.c().id, 1i64)).query_one()?
+        std.test.assert_eq("orm12 versioned two writers title", row1b.title, "w1")
+        std.test.assert_eq("orm12 versioned two writers version", row1b.version, 2i64)
+    }
+}
+
+test "orm12 chunked insert upsert and rollback sqlite" {
+    // Recorder: 5 rows, 2 columns, max_params 4 -> chunks of 2 (2, 2, 1) in one Immediate tx.
+    provide { sql.Recorder(.Sqlite) } {
+        sql.RecorderCtrl.reset()
+        sql.RecorderCtrl.push_exec(2i64)
+        sql.RecorderCtrl.push_exec(2i64)
+        sql.RecorderCtrl.push_exec(1i64)
+        let q = linq.sql.insert<OrmBulkPg>()
+            .set_many(OrmBulkPg.c().id, [1i64, 2i64, 3i64, 4i64, 5i64])
+            .set_many(OrmBulkPg.c().val, [10i64, 20i64, 30i64, 40i64, 50i64])
+        let n: i64 = q.exec_chunked_with(4u64)?
+        std.test.assert_eq("orm12 chunked recorder total", n, 5i64)
+        let calls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        std.test.assert_eq("orm12 chunked recorder calls len", calls.len(), 6u64)
+        assert calls[0u64] is sql.RecordedCall.Dialect
+        assert calls[1u64] is sql.RecordedCall.Begin { mode: sql.TxMode.Immediate }
+        let tx_ok: bool = match calls[2u64] {
+            sql.RecordedCall.TxExec { tx_id, sql: s, params: p } => {
+                tx_id == 1u64
+                    && s == "INSERT INTO \"orm12_bulk_pg\" (\"id\", \"val\") VALUES (?, ?), (?, ?)"
+                    && p.len() == 4u64
+            },
+            _ => false
+        }
+        assert tx_ok
+        let tx_ok2: bool = match calls[4u64] {
+            sql.RecordedCall.TxExec { tx_id, sql: s, params: p } => {
+                tx_id == 1u64
+                    && s == "INSERT INTO \"orm12_bulk_pg\" (\"id\", \"val\") VALUES (?, ?)"
+                    && p.len() == 2u64
+            },
+            _ => false
+        }
+        assert tx_ok2
+        assert calls[5u64] is sql.RecordedCall.Commit { tx_id: 1u64 }
+    }
+
+    // Recorder: failure on chunk 2 rolls back and preserves the chunk error.
+    provide { sql.Recorder(.Sqlite) } {
+        sql.RecorderCtrl.reset()
+        sql.RecorderCtrl.push_exec(2i64)
+        sql.RecorderCtrl.push_exec_err(sql.Error.UniqueViolation)
+        let q = linq.sql.insert<OrmBulkPg>()
+            .set_many(OrmBulkPg.c().id, [1i64, 2i64, 3i64])
+            .set_many(OrmBulkPg.c().val, [10i64, 20i64, 30i64])
+        let r: Result<i64, sql.Error> = try q.exec_chunked_with(4u64)
+        match move r {
+            Result.Err { error } => std.test.assert_eq("orm12 chunked rollback err", error, sql.Error.UniqueViolation),
+            Result.Ok { .. } => assert false
+        }
+        let calls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        let rolled_back: bool = for c in calls {
+            if c is sql.RecordedCall.Rollback { break true }
+        } else { false }
+        assert rolled_back
+    }
+
+    // Duplicate conflict-target key within one upsert chunk fails Constraint before any statement.
+    provide { sql.Recorder(.Sqlite) } {
+        sql.RecorderCtrl.reset()
+        let q = linq.sql.insert<OrmBulk>()
+            .set_many(OrmBulk.c().id, [1i64, 1i64])
+            .set_many(OrmBulk.c().email, ["a", "b"])
+            .set_many(OrmBulk.c().val, [10i64, 20i64])
+            .on_conflict(OrmBulk.c().id)
+            .do_update_excluded(OrmBulk.c().val)
+        let r: Result<i64, sql.Error> = try q.exec_chunked_with(9u64)
+        match move r {
+            Result.Err { error } => std.test.assert_eq("orm12 chunked duplicate upsert err", error, sql.Error.Constraint),
+            Result.Ok { .. } => assert false
+        }
+        let calls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        std.test.assert_eq("orm12 chunked duplicate upsert no exec", calls.len(), 1u64)
+        assert calls[0u64] is sql.RecordedCall.Dialect
+    }
+
+    // SQLite Memory: multi-chunk insert executes multiple statements atomically under QueryBudget.
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(OrmBulkPg.create_table_sql(.Sqlite))?
+        provide { sql.QueryBudget(10u64) } {
+            let q = linq.sql.insert<OrmBulkPg>()
+                .set_many(OrmBulkPg.c().id, [1i64, 2i64, 3i64, 4i64, 5i64])
+                .set_many(OrmBulkPg.c().val, [10i64, 20i64, 30i64, 40i64, 50i64])
+            let n: i64 = q.exec_chunked_with(4u64)?
+            std.test.assert_eq("orm12 chunked sqlite changed", n, 5i64)
+            std.test.assert_eq("orm12 chunked sqlite statements", sql.QueryBudgetCtrl.used(), 3u64)
+        }
+        let count: i64 = linq.sql.from<OrmBulkPg>().count().scalar()?
+        std.test.assert_eq("orm12 chunked sqlite count", count, 5i64)
+        let sum: i64 = linq.sql.from<OrmBulkPg>()
+            .select_as(linq.sql.sum(OrmBulkPg.c().val), "s")
+            .scalar()?
+        std.test.assert_eq("orm12 chunked sqlite sum", sum, 150i64)
+    }
+
+    // SQLite Memory: chunk failure rolls back the earlier chunk (all or nothing).
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(OrmBulkPg.create_table_sql(.Sqlite))?
+        let q = linq.sql.insert<OrmBulkPg>()
+            .set_many(OrmBulkPg.c().id, [1i64, 2i64, 3i64, 1i64])
+            .set_many(OrmBulkPg.c().val, [10i64, 20i64, 30i64, 40i64])
+        let r: Result<i64, sql.Error> = try q.exec_chunked_with(4u64)
+        match move r {
+            Result.Err { error } => std.test.assert_eq("orm12 chunked sqlite rollback err", error, sql.Error.UniqueViolation),
+            Result.Ok { .. } => assert false
+        }
+        let count: i64 = linq.sql.from<OrmBulkPg>().count().scalar()?
+        std.test.assert_eq("orm12 chunked sqlite rollback count", count, 0i64)
+    }
+
+    // SQLite Memory: chunked upsert writes excluded values and updates across chunks.
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(OrmBulk.create_table_sql(.Sqlite))?
+        let _ = linq.sql.insert<OrmBulk>()
+            .set(OrmBulk.c().id, 1i64)
+            .set(OrmBulk.c().email, "a")
+            .set(OrmBulk.c().val, 10i64)
+            .exec()?
+        let q = linq.sql.insert<OrmBulk>()
+            .set_many(OrmBulk.c().id, [2i64, 1i64, 3i64])
+            .set_many(OrmBulk.c().email, ["b", "a", "c"])
+            .set_many(OrmBulk.c().val, [20i64, 11i64, 30i64])
+            .on_conflict(OrmBulk.c().id)
+            .do_update_excluded(OrmBulk.c().val)
+        let n: i64 = q.exec_chunked_with(6u64)?
+        std.test.assert_eq("orm12 chunked upsert changed", n, 3i64)
+        let rows: Vec<OrmBulk> = linq.sql.from<OrmBulk>().order_by(linq.sql.asc(OrmBulk.c().id)).query_as()?
+        std.test.assert_eq("orm12 chunked upsert rows len", rows.len(), 3u64)
+        std.test.assert_eq("orm12 chunked upsert id1 val", rows[0u64].val, 11i64)
+        std.test.assert_eq("orm12 chunked upsert id2 val", rows[1u64].val, 20i64)
+        std.test.assert_eq("orm12 chunked upsert id3 val", rows[2u64].val, 30i64)
+
+        // Same conflict key in different chunks is allowed; chunks apply in order.
+        let q2 = linq.sql.insert<OrmBulk>()
+            .set_many(OrmBulk.c().id, [1i64, 1i64])
+            .set_many(OrmBulk.c().email, ["a", "a"])
+            .set_many(OrmBulk.c().val, [50i64, 60i64])
+            .on_conflict(OrmBulk.c().id)
+            .do_update_excluded(OrmBulk.c().val)
+        let n2: i64 = q2.exec_chunked_with(3u64)?
+        std.test.assert_eq("orm12 chunked upsert cross chunk changed", n2, 2i64)
+        let v: i64 = linq.sql.from<OrmBulk>()
+            .select(OrmBulk.c().val)
+            .where(linq.sql.eq(OrmBulk.c().id, 1i64))
+            .scalar()?
+        std.test.assert_eq("orm12 chunked upsert cross chunk final", v, 60i64)
+    }
+}
+
+priv fn orm12_seed_big_sqlite(use_three: bool) -> () needs { sql.Db } fails { sql.Error } {
+    sql.exec_script(OrmBig.create_table_sql(.Sqlite))?
+    sql.exec_script("DROP TABLE IF EXISTS \"orm12_nums\"")?
+    sql.exec_script("CREATE TABLE \"orm12_nums\" (\"n\" BIGINT NOT NULL)")?
+    let i: u64 = 0u64
+    while i < 100u64 {
+        let _ = sql.exec("INSERT INTO \"orm12_nums\" (\"n\") VALUES (?)", [sql.int(i.to_i64())])?
+        i += 1u64
+    }
+    if use_three {
+        let _ = sql.exec(
+            "INSERT INTO \"orm12_big\" (\"id\", \"val\") SELECT a.\"n\" + b.\"n\" * 100 + c.\"n\" * 10000 + 1, (a.\"n\" + b.\"n\" * 100 + c.\"n\" * 10000) % 97 FROM \"orm12_nums\" AS a CROSS JOIN \"orm12_nums\" AS b CROSS JOIN \"orm12_nums\" AS c",
+            []
+        )?
+    } else {
+        let _ = sql.exec(
+            "INSERT INTO \"orm12_big\" (\"id\", \"val\") SELECT a.\"n\" + b.\"n\" * 100 + 1, (a.\"n\" + b.\"n\" * 100) % 97 FROM \"orm12_nums\" AS a CROSS JOIN \"orm12_nums\" AS b",
+            []
+        )?
+    }
+}
+
+test "orm12 each_batch sqlite bounded memory and statements" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        orm12_seed_big_sqlite(false)?
+        provide { sql.QueryBudget(50u64) } {
+            let start_alloc: u64 = std.perf.heap_allocs()
+            let prev_alloc: u64 = start_alloc
+            let pages: u64 = 0u64
+            let seen_rows: u64 = 0u64
+            let first_delta: u64 = 0u64
+            let max_delta: u64 = 0u64
+            let sum_vals: i64 = 0i64
+            let first_id: i64 = -1i64
+            let last_id: i64 = -1i64
+            let q = linq.sql.from<OrmBig>().keyset().key_asc(OrmBig.c().id)
+            let total: u64 = q.each_batch<OrmBig, OrmBig, OrmStop>(250u64, { move batch: Vec<OrmBig> =>
+                let now: u64 = std.perf.heap_allocs()
+                let d: u64 = now - prev_alloc
+                if pages == 0u64 {
+                    first_delta = d
+                }
+                if d > max_delta {
+                    max_delta = d
+                }
+                prev_alloc = now
+                pages += 1u64
+                let n: u64 = batch.len()
+                seen_rows += n
+                for r in batch {
+                    sum_vals += r.val
+                    if first_id < 0i64 { first_id = r.id }
+                    last_id = r.id
+                }
+            })?
+            std.test.assert_eq("orm12 each_batch total", total, 10000u64)
+            std.test.assert_eq("orm12 each_batch seen", seen_rows, 10000u64)
+            std.test.assert_eq("orm12 each_batch pages", pages, 40u64)
+            std.test.assert_eq("orm12 each_batch statements", sql.QueryBudgetCtrl.used(), 41u64)
+            std.test.assert_eq("orm12 each_batch first id", first_id, 1i64)
+            std.test.assert_eq("orm12 each_batch last id", last_id, 10000i64)
+            // Measured on Linux x86_64 (Blood 0.0.24, SQLite Memory): first=331,
+            // last=333, max=346 heap allocations per 250-row batch; the bound catches
+            // table-wide materialization (first delta would be proportional to 10k rows).
+            assert first_delta > 0u64
+            assert first_delta < 4096u64
+            assert max_delta < 4096u64
+            assert max_delta <= first_delta * 2u64 + 1024u64
+            assert sum_vals > 0i64
+        }
+        // @budget probe wrapper: 10,000 rows in 40 batches stays under the measured
+        // cumulative allocation budget (measured total 13,478 allocations -> budget 25,000).
+        let probe_q = linq.sql.from<OrmBig>().keyset().key_asc(OrmBig.c().id)
+        let probed: u64 = orm12_each_batch_probe(probe_q)?
+        std.test.assert_eq("orm12 each_batch budget probe total", probed, 10000u64)
+    }
+}
+
+@budget(max_heap_allocs: 25000)
+priv fn orm12_each_batch_probe(q: linq.sql.KeysetQ<OrmBig>) -> u64 needs { sql.Db } fails { sql.Error } {
+    q.each_batch<OrmBig, OrmBig, OrmStop>(250u64, { move batch: Vec<OrmBig> =>
+        let s: i64 = 0i64
+        for r in batch { s += r.id }
+        let _ = s
+    })?
+}
+
+test "orm12 each_batch callback failure and validation" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        orm12_seed_big_sqlite(false)?
+        provide { sql.QueryBudget(5u64) } {
+            let called: u64 = 0u64
+            let stopped: bool = false
+            try {
+                let q = linq.sql.from<OrmBig>().keyset().key_asc(OrmBig.c().id)
+                let _ = q.each_batch<OrmBig, OrmBig, OrmStop>(1000u64, { move _batch: Vec<OrmBig> =>
+                    called += 1u64
+                    if called == 2u64 { fail OrmStop.Stop }
+                })?
+                assert false
+            } catch {
+                OrmStop.Stop => { stopped = true },
+                _ => { assert false }
+            }
+            assert stopped
+            std.test.assert_eq("orm12 each_batch callback calls", called, 2u64)
+            std.test.assert_eq("orm12 each_batch callback statements", sql.QueryBudgetCtrl.used(), 2u64)
+        }
+    }
+    provide { sql.Recorder(.Sqlite) } {
+        sql.RecorderCtrl.reset()
+        let r_zero: Result<u64, sql.Error> = try linq.sql.from<OrmBig>().keyset().key_asc(OrmBig.c().id).each_batch<OrmBig, OrmBig, OrmStop>(0u64, { move _batch: Vec<OrmBig> => () })
+        assert r_zero.is_err()
+        std.test.assert_eq("orm12 each_batch zero batch no calls", sql.RecorderCtrl.call_count(), 0u64)
+    }
+}
+
+priv fn orm12_pg_seed_live_items() -> () needs { sql.Db } fails { sql.Error } {
+    let _ = sql.exec("DROP TABLE IF EXISTS \"orm12_live_items\"", [])?
+    sql.exec_script(OrmLiveItem.create_table_sql(.Postgres))?
+    let notes: [Option<str>] = [
+        Option<str>.Some { value: "x" },
+        Option<str>.None,
+        Option<str>.Some { value: "y" },
+        Option<str>.None,
+        Option<str>.Some { value: "z" },
+        Option<str>.None,
+        Option<str>.Some { value: "w" },
+        Option<str>.None,
+        Option<str>.None
+    ]
+    let _ = linq.sql.insert<OrmLiveItem>()
+        .set_many(OrmLiveItem.c().id, [1i64, 2i64, 3i64, 4i64, 5i64, 6i64, 7i64, 8i64, 9i64])
+        .set_many(OrmLiveItem.c().grp, [1i64, 1i64, 1i64, 2i64, 2i64, 2i64, 3i64, 3i64, 1i64])
+        .set_many(OrmLiveItem.c().created_at, [10i64, 10i64, 20i64, 10i64, 10i64, 10i64, 30i64, 30i64, 20i64])
+        .set_many(OrmLiveItem.c().label, ["a", "b", "c", "a", "d", "e", "a", "f", "g"])
+        .set_many(OrmLiveItem.c().note, notes)
+        .exec()?
+}
+
+test "orm12 live postgres keyset roundtrip and index" {
+    provide { std.sys.Host } {
+        match std.sys.Env.var("LINQ_PG_URL") {
+            Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
+            Option.Some { value: url } => {
+                let pool = sql.pg.Pool.open_url(url)?
+                defer pool.close()
+                provide { sql.pg.Pooled(pool) } {
+                    orm12_pg_seed_live_items()?
+
+                    let forward_ids: Vec<i64> = []
+                    let cursor: Option<Vec<sql.Val>> = Option<Vec<sql.Val>>.None
+                    let done: bool = false
+                    while !done {
+                        let base = linq.sql.from<OrmLiveItem>()
+                            .keyset()
+                            .key_asc(OrmLiveItem.c().grp)
+                            .key_desc(OrmLiveItem.c().created_at)
+                            .key_asc(OrmLiveItem.c().id)
+                            .limit(2u64)
+                        let q = match cursor {
+                            Option.None => base,
+                            Option.Some { value } => base.after(value.view_of())
+                        }
+                        let page: Vec<OrmLiveItem> = q.query_as()?
+                        if page.len() == 0u64 {
+                            done = true
+                        } else {
+                            for r in page {
+                                forward_ids.push(r.id)
+                            }
+                            let last = page[page.len() - 1u64]
+                            cursor = Option.Some {
+                                value: [
+                                    sql.Val.Int(last.grp),
+                                    sql.Val.Int(last.created_at),
+                                    sql.Val.Int(last.id)
+                                ]
+                            }
+                            if page.len() < 2u64 { done = true }
+                        }
+                    }
+                    let want_forward: Vec<i64> = std.slice.to_vec([
+                        3i64, 9i64, 1i64, 2i64, 4i64, 5i64, 6i64, 7i64, 8i64
+                    ])
+                    std.test.assert_eq("orm12 live keyset forward order", forward_ids, want_forward)
+
+                    let back_pages: Vec<Vec<i64>> = []
+                    let b_cursor: Option<Vec<sql.Val>> = Option<Vec<sql.Val>>.Some {
+                        value: [sql.Val.Int(4i64), sql.Val.Int(0i64), sql.Val.Int(0i64)]
+                    }
+                    let b_done: bool = false
+                    while !b_done {
+                        let base = linq.sql.from<OrmLiveItem>()
+                            .keyset()
+                            .key_asc(OrmLiveItem.c().grp)
+                            .key_desc(OrmLiveItem.c().created_at)
+                            .key_asc(OrmLiveItem.c().id)
+                            .limit(2u64)
+                        let q = match b_cursor {
+                            Option.None => base,
+                            Option.Some { value } => base.before(value.view_of())
+                        }
+                        let page: Vec<OrmLiveItem> = q.query_as()?
+                        if page.len() == 0u64 {
+                            b_done = true
+                        } else {
+                            let ids: Vec<i64> = []
+                            for r in page {
+                                ids.push(r.id)
+                            }
+                            back_pages.push(ids)
+                            let first = page[0u64]
+                            b_cursor = Option.Some {
+                                value: [
+                                    sql.Val.Int(first.grp),
+                                    sql.Val.Int(first.created_at),
+                                    sql.Val.Int(first.id)
+                                ]
+                            }
+                            if page.len() < 2u64 { b_done = true }
+                        }
+                    }
+                    let rebuilt: Vec<i64> = []
+                    let pi: u64 = back_pages.len()
+                    while pi > 0u64 {
+                        pi -= 1u64
+                        let ids = back_pages[pi]
+                        for id in ids {
+                            rebuilt.push(id)
+                        }
+                    }
+                    std.test.assert_eq("orm12 live keyset backward canonical", rebuilt, forward_ids)
+
+                    // Index usage on PostgreSQL: ORDER BY matches an index and EXPLAIN shows no Sort.
+                    let _ = sql.exec(
+                        "INSERT INTO \"orm12_live_items\" (\"id\", \"grp\", \"created_at\", \"label\", \"note\") SELECT g, g % 25, g, 'bulk', NULL FROM generate_series(1000, 60000) AS g",
+                        []
+                    )?
+                    let _ = sql.exec(
+                        "CREATE INDEX \"orm12_live_items_keys_idx\" ON \"orm12_live_items\" (\"grp\" ASC, \"created_at\" DESC, \"id\" ASC)",
+                        []
+                    )?
+                    let _ = sql.exec("ANALYZE \"orm12_live_items\"", [])?
+                    let q_idx = linq.sql.from<OrmLiveItem>()
+                        .select(OrmLiveItem.c().id)
+                        .keyset()
+                        .key_asc(OrmLiveItem.c().grp)
+                        .key_desc(OrmLiveItem.c().created_at)
+                        .key_asc(OrmLiveItem.c().id)
+                        .limit(10u64)
+                    let (s_idx, _p_idx) = q_idx.build(.Postgres)?
+                    assert s_idx.ends_with("ORDER BY \"grp\" ASC NULLS LAST, \"created_at\" DESC, \"id\" ASC NULLS LAST LIMIT $1")
+                    let plan_sql: str = std.text.replace(s_idx, "$1", "10")
+                    let plan: str = sql.scalar("EXPLAIN (FORMAT JSON) ${plan_sql}", [])?
+                    assert plan.contains("Index")
+                    assert !plan.contains("Sort")
+
+                    let q_idx_after = linq.sql.from<OrmLiveItem>()
+                        .select(OrmLiveItem.c().id)
+                        .keyset()
+                        .key_asc(OrmLiveItem.c().grp)
+                        .key_desc(OrmLiveItem.c().created_at)
+                        .key_asc(OrmLiveItem.c().id)
+                        .after([sql.Val.Int(10i64), sql.Val.Int(20000i64), sql.Val.Int(50000i64)])
+                        .limit(10u64)
+                    let (sa, pa) = q_idx_after.build(.Postgres)?
+                    std.test.assert_eq("orm12 live keyset after params len", pa.len(), 7u64)
+                    let mut_plan_sql: str = sa
+                    let mut_plan_sql: str = std.text.replace(mut_plan_sql, "$1", "10")
+                    let mut_plan_sql: str = std.text.replace(mut_plan_sql, "$2", "10")
+                    let mut_plan_sql: str = std.text.replace(mut_plan_sql, "$3", "20000")
+                    let mut_plan_sql: str = std.text.replace(mut_plan_sql, "$4", "10")
+                    let mut_plan_sql: str = std.text.replace(mut_plan_sql, "$5", "20000")
+                    let mut_plan_sql: str = std.text.replace(mut_plan_sql, "$6", "50000")
+                    let mut_plan_sql: str = std.text.replace(mut_plan_sql, "$7", "10")
+                    let plan_after: str = sql.scalar("EXPLAIN (FORMAT JSON) ${mut_plan_sql}", [])?
+                    assert plan_after.contains("Index")
+                    assert !plan_after.contains("Sort")
+                }
+            }
+        }
+    }
+}
+
+test "orm12 live postgres safe search" {
+    provide { std.sys.Host } {
+        match std.sys.Env.var("LINQ_PG_URL") {
+            Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
+            Option.Some { value: url } => {
+                let pool = sql.pg.Pool.open_url(url)?
+                defer pool.close()
+                provide { sql.pg.Pooled(pool) } {
+                    orm12_seed_search_pg()?
+                    let pct: Vec<OrmLiveSearch> = linq.sql.from<OrmLiveSearch>()
+                        .where(linq.sql.contains(OrmLiveSearch.c().title, "100%"))
+                        .order_by(linq.sql.asc(OrmLiveSearch.c().id))
+                        .query_as()?
+                    std.test.assert_eq("orm12 live search pct len", pct.len(), 2u64)
+                    std.test.assert_eq("orm12 live search pct id0", pct[0u64].id, 1i64)
+                    std.test.assert_eq("orm12 live search pct id1", pct[1u64].id, 10i64)
+                    let under: Vec<OrmLiveSearch> = linq.sql.from<OrmLiveSearch>()
+                        .where(linq.sql.contains(OrmLiveSearch.c().title, "foo_"))
+                        .query_as()?
+                    std.test.assert_eq("orm12 live search underscore len", under.len(), 1u64)
+                    std.test.assert_eq("orm12 live search underscore id", under[0u64].id, 3i64)
+                    let slash: Vec<OrmLiveSearch> = linq.sql.from<OrmLiveSearch>()
+                        .where(linq.sql.contains(OrmLiveSearch.c().title, "\\"))
+                        .order_by(linq.sql.asc(OrmLiveSearch.c().id))
+                        .query_as()?
+                    std.test.assert_eq("orm12 live search backslash len", slash.len(), 2u64)
+                    let starts: Vec<OrmLiveSearch> = linq.sql.from<OrmLiveSearch>()
+                        .where(linq.sql.starts_with(OrmLiveSearch.c().title, "100%"))
+                        .order_by(linq.sql.asc(OrmLiveSearch.c().id))
+                        .query_as()?
+                    std.test.assert_eq("orm12 live search starts len", starts.len(), 2u64)
+                    let ends: Vec<OrmLiveSearch> = linq.sql.from<OrmLiveSearch>()
+                        .where(linq.sql.ends_with(OrmLiveSearch.c().title, "%_off\\"))
+                        .query_as()?
+                    std.test.assert_eq("orm12 live search ends len", ends.len(), 1u64)
+                    std.test.assert_eq("orm12 live search ends id", ends[0u64].id, 10i64)
+                    let hostile: str = "x'; DROP TABLE \"orm12_live_search\"; --"
+                    let hostile_rows: Vec<OrmLiveSearch> = linq.sql.from<OrmLiveSearch>()
+                        .where(linq.sql.contains(OrmLiveSearch.c().title, hostile))
+                        .query_as()?
+                    std.test.assert_eq("orm12 live search hostile len", hostile_rows.len(), 1u64)
+                    std.test.assert_eq("orm12 live search hostile id", hostile_rows[0u64].id, 11i64)
+                    let count: i64 = linq.sql.from<OrmLiveSearch>().count().scalar()?
+                    std.test.assert_eq("orm12 live search table intact", count, 11i64)
+                }
+            }
+        }
+    }
+}
+
+priv fn orm12_pg_version_worker(
+    pool: sql.pg.Pool,
+    id: i64,
+    seen: i64,
+    title: str
+) -> Result<linq.sql.UpdateOutcome, sql.Error> needs {
+    std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots
+} {
+    provide { sql.pg.Pooled(pool) } {
+        let r: Result<linq.sql.UpdateOutcome, sql.Error> = try linq.sql.update<OrmLiveUser>()
+            .set(OrmLiveUser.c().title, title)
+            .set_expr(OrmLiveUser.c().version, linq.sql.add(OrmLiveUser.c().version, 1i64))
+            .where_eq(OrmLiveUser.c().id, id)
+            .versioned(OrmLiveUser.c().version, seen)
+            .exec_versioned()
+        r
+    }
+}
+
+test "orm12 live postgres versioned update concurrent" {
+    provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks } {
+        match std.sys.Env.var("LINQ_PG_URL") {
+            Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
+            Option.Some { value: url } => {
+                let pool = sql.pg.Pool.open_url(url)?
+                defer pool.close()
+                provide { sql.pg.Pooled(pool) } {
+                    let _ = sql.exec("DROP TABLE IF EXISTS \"orm12_live_users\"", [])?
+                    sql.exec_script(OrmLiveUser.create_table_sql(.Postgres))?
+                    let _ = linq.sql.insert<OrmLiveUser>()
+                        .set(OrmLiveUser.c().id, 1i64)
+                        .set(OrmLiveUser.c().title, "a")
+                        .set(OrmLiveUser.c().version, 0i64)
+                        .exec()?
+                    let missing: linq.sql.UpdateOutcome = linq.sql.update<OrmLiveUser>()
+                        .set(OrmLiveUser.c().title, "none")
+                        .where_eq(OrmLiveUser.c().id, 99i64)
+                        .versioned(OrmLiveUser.c().version, 0i64)
+                        .exec_versioned()?
+                    assert missing is linq.sql.UpdateOutcome.NotFound
+
+                    let results: Vec<Result<linq.sql.UpdateOutcome, sql.Error>> = std.tasks.run_workers(2u64) { w =>
+                        let title: str = if w == 0u64 { "w0" } else { "w1" }
+                        orm12_pg_version_worker(pool, 1i64, 0i64, title)
+                    }
+                    let updated: u64 = 0u64
+                    let stale: u64 = 0u64
+                    for r in results {
+                        match move r {
+                            Result.Ok { value: outcome } => {
+                                match outcome {
+                                    linq.sql.UpdateOutcome.Updated { rows } => {
+                                        std.test.assert_eq("orm12 live versioned updated rows", rows, 1i64)
+                                        updated += 1u64
+                                    },
+                                    linq.sql.UpdateOutcome.Stale => { stale += 1u64 },
+                                    linq.sql.UpdateOutcome.NotFound => { assert false }
+                                }
+                            },
+                            Result.Err { error } => { fail error }
+                        }
+                    }
+                    std.test.assert_eq("orm12 live versioned one winner", updated, 1u64)
+                    std.test.assert_eq("orm12 live versioned one stale", stale, 1u64)
+                    let stale_after: linq.sql.UpdateOutcome = linq.sql.update<OrmLiveUser>()
+                        .set(OrmLiveUser.c().title, "late")
+                        .set_expr(OrmLiveUser.c().version, linq.sql.add(OrmLiveUser.c().version, 1i64))
+                        .where_eq(OrmLiveUser.c().id, 1i64)
+                        .versioned(OrmLiveUser.c().version, 0i64)
+                        .exec_versioned()?
+                    assert stale_after is linq.sql.UpdateOutcome.Stale
+                    let row: OrmLiveUser = linq.sql.from<OrmLiveUser>()
+                        .where(linq.sql.eq(OrmLiveUser.c().id, 1i64))
+                        .query_one()?
+                    std.test.assert_eq("orm12 live versioned final version", row.version, 1i64)
+                    assert row.title == "w0" || row.title == "w1"
+                }
+            }
+        }
+    }
+}
+
+test "orm12 live postgres 100000 row chunked upsert" {
+    provide { std.sys.Host } {
+        match std.sys.Env.var("LINQ_PG_URL") {
+            Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
+            Option.Some { value: url } => {
+                let pool = sql.pg.Pool.open_url(url)?
+                defer pool.close()
+                provide { sql.pg.Pooled(pool) } {
+                    let _ = sql.exec("DROP TABLE IF EXISTS \"orm12_bulk_pg\"", [])?
+                    sql.exec_script(OrmBulkPg.create_table_sql(.Postgres))?
+                    let _ = linq.sql.insert<OrmBulkPg>()
+                        .set(OrmBulkPg.c().id, 100000i64)
+                        .set(OrmBulkPg.c().val, -1i64)
+                        .exec()?
+
+                    let ids: Vec<i64> = Vec.with_capacity<i64>(100000u64)
+                    let vals: Vec<i64> = Vec.with_capacity<i64>(100000u64)
+                    let i: u64 = 0u64
+                    while i < 100000u64 {
+                        ids.push((i + 1u64).to_i64())
+                        vals.push((i % 1000u64).to_i64())
+                        i += 1u64
+                    }
+                    let q = linq.sql.insert<OrmBulkPg>()
+                        .set_many(OrmBulkPg.c().id, ids.view_of())
+                        .set_many(OrmBulkPg.c().val, vals.view_of())
+                        .on_conflict(OrmBulkPg.c().id)
+                        .do_update_excluded(OrmBulkPg.c().val)
+                    provide { sql.QueryBudget(20u64) } {
+                        let n: i64 = q.exec_chunked()?
+                        std.test.assert_eq("orm12 live 100k upsert rows", n, 100000i64)
+                        std.test.assert_eq("orm12 live 100k upsert statements", sql.QueryBudgetCtrl.used(), 7u64)
+                    }
+                    let count: i64 = linq.sql.from<OrmBulkPg>().count().scalar()?
+                    std.test.assert_eq("orm12 live 100k count", count, 100000i64)
+                    let last: i64 = linq.sql.from<OrmBulkPg>()
+                        .select(OrmBulkPg.c().val)
+                        .where(linq.sql.eq(OrmBulkPg.c().id, 100000i64))
+                        .scalar()?
+                    std.test.assert_eq("orm12 live 100k upsert updated row", last, 999i64)
+
+                    // All-or-nothing: recreate with a CHECK constraint and fail in the last chunk.
+                    let _ = sql.exec("DROP TABLE \"orm12_bulk_pg\"", [])?
+                    sql.exec_script(
+                        "CREATE TABLE \"orm12_bulk_pg\" (\"id\" BIGINT PRIMARY KEY NOT NULL, \"val\" BIGINT NOT NULL CHECK (\"val\" >= 0))"
+                    )?
+                    let bad_vals: Vec<i64> = vals.clone()
+                    bad_vals[99999u64] = -1i64
+                    let q_bad = linq.sql.insert<OrmBulkPg>()
+                        .set_many(OrmBulkPg.c().id, ids.view_of())
+                        .set_many(OrmBulkPg.c().val, bad_vals.view_of())
+                        .on_conflict(OrmBulkPg.c().id)
+                        .do_update_excluded(OrmBulkPg.c().val)
+                    provide { sql.QueryBudget(20u64) } {
+                        let r: Result<i64, sql.Error> = try q_bad.exec_chunked()
+                        match move r {
+                            Result.Err { error } => std.test.assert_eq("orm12 live 100k rollback err", error, sql.Error.Constraint),
+                            Result.Ok { .. } => assert false
+                        }
+                        std.test.assert_eq("orm12 live 100k rollback statements", sql.QueryBudgetCtrl.used(), 7u64)
+                    }
+                    let after: i64 = linq.sql.from<OrmBulkPg>().count().scalar()?
+                    std.test.assert_eq("orm12 live 100k rollback count", after, 0i64)
+                }
+            }
+        }
+    }
+}
+
+test "orm12 live postgres 1000000 row each_batch" {
+    provide { std.sys.Host } {
+        match std.sys.Env.var("LINQ_PG_URL") {
+            Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
+            Option.Some { value: url } => {
+                let pool = sql.pg.Pool.open_url(url)?
+                defer pool.close()
+                provide { sql.pg.Pooled(pool) } {
+                    let _ = sql.exec("DROP TABLE IF EXISTS \"orm12_big_pg\"", [])?
+                    sql.exec_script(OrmBigPg.create_table_sql(.Postgres))?
+                    let _ = sql.exec(
+                        "INSERT INTO \"orm12_big_pg\" (\"id\", \"val\") SELECT g, g % 97 FROM generate_series(1, 1000000) AS g",
+                        []
+                    )?
+                    let _warm: i64 = linq.sql.from<OrmBigPg>()
+                        .select(OrmBigPg.c().id)
+                        .first()
+                        .scalar()?
+                    provide { sql.QueryBudget(210u64) } {
+                        let start_alloc: u64 = std.perf.heap_allocs()
+                        let prev_alloc: u64 = start_alloc
+                        let pages: u64 = 0u64
+                        let seen_rows: u64 = 0u64
+                        let first_delta: u64 = 0u64
+                        let max_delta: u64 = 0u64
+                        let last_delta: u64 = 0u64
+                        let first_id: i64 = -1i64
+                        let last_id: i64 = -1i64
+                        let q = linq.sql.from<OrmBigPg>().keyset().key_asc(OrmBigPg.c().id)
+                        let total: u64 = q.each_batch<OrmBigPg, OrmBigPg, OrmStop>(5000u64, { move batch: Vec<OrmBigPg> =>
+                            let now: u64 = std.perf.heap_allocs()
+                            let d: u64 = now - prev_alloc
+                            if pages == 0u64 { first_delta = d }
+                            last_delta = d
+                            if d > max_delta { max_delta = d }
+                            prev_alloc = now
+                            pages += 1u64
+                            let n: u64 = batch.len()
+                            seen_rows += n
+                            for r in batch {
+                                if first_id < 0i64 { first_id = r.id }
+                                last_id = r.id
+                            }
+                        })?
+                        // Measured on Linux x86_64 (Blood 0.0.24, live PostgreSQL): 200
+                        // pages of 5000 rows, 201 statements, first=20056, last=20054,
+                        // max=20056 heap allocations per batch (4,010,838 cumulative).
+                        // A table-wide load before the first callback would make first_delta
+                        // proportional to 1,000,000 rows instead of one page.
+                        std.test.assert_eq("orm12 live 1m total", total, 1000000u64)
+                        std.test.assert_eq("orm12 live 1m seen", seen_rows, 1000000u64)
+                        std.test.assert_eq("orm12 live 1m pages", pages, 200u64)
+                        std.test.assert_eq("orm12 live 1m statements", sql.QueryBudgetCtrl.used(), 201u64)
+                        std.test.assert_eq("orm12 live 1m first id", first_id, 1i64)
+                        std.test.assert_eq("orm12 live 1m last id", last_id, 1000000i64)
+                        assert first_delta > 0u64
+                        assert first_delta < 100000u64
+                        assert last_delta < 100000u64
+                        assert max_delta < 100000u64
+                        assert max_delta <= first_delta * 2u64 + 4096u64
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+priv fn orm12_sqlite_file_worker(path: str, seen: i64) -> linq.sql.UpdateOutcome needs { std.sys.Fs, std.sys.Clock } fails { sql.Error } {
+    provide { sql.sqlite.Open(path, .{}) } {
+        linq.sql.update<OrmUser>()
+            .set(OrmUser.c().title, "w")
+            .set_expr(OrmUser.c().version, linq.sql.add(OrmUser.c().version, 1i64))
+            .where_eq(OrmUser.c().id, 1i64)
+            .versioned(OrmUser.c().version, seen)
+            .exec_versioned()?
+    }
+}
+
+test "orm12 sqlite versioned concurrent writers" {
+    provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("orm12-sqlite")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = std.path.join(std.r#test.TempDir.path(dir), "concurrent.db")
+        provide { sql.sqlite.Open(path, .{}) } {
+            sql.exec_script(OrmUser.create_table_sql(.Sqlite))?
+            let _ = linq.sql.insert<OrmUser>()
+                .set(OrmUser.c().id, 1i64).set(OrmUser.c().title, "a").set(OrmUser.c().version, 0i64).exec()?
+        }
+        let results: Vec<Result<linq.sql.UpdateOutcome, sql.Error>> = std.tasks.run_workers(2u64) { _w =>
+            let r: Result<linq.sql.UpdateOutcome, sql.Error> = try orm12_sqlite_file_worker(path, 0i64)
+            r
+        }
+        let updated: u64 = 0u64
+        let stale: u64 = 0u64
+        for r in results {
+            match move r {
+                Result.Ok { value: outcome } => {
+                    match outcome {
+                        linq.sql.UpdateOutcome.Updated { rows } => { let _ = rows; updated += 1u64 },
+                        linq.sql.UpdateOutcome.Stale => { stale += 1u64 },
+                        linq.sql.UpdateOutcome.NotFound => { assert false }
+                    }
+                },
+                Result.Err { error } => { let _ = error; assert false }
+            }
+        }
+        std.test.assert_eq("orm12 sqlite concurrent updated", updated, 1u64)
+        std.test.assert_eq("orm12 sqlite concurrent stale", stale, 1u64)
+        provide { sql.sqlite.Open(path, .{}) } {
+            let row: OrmUser = linq.sql.from<OrmUser>()
+                .where(linq.sql.eq(OrmUser.c().id, 1i64))
+                .query_one()?
+            std.test.assert_eq("orm12 sqlite concurrent final title", row.title, "w")
+            std.test.assert_eq("orm12 sqlite concurrent final version", row.version, 1i64)
+        }
+    }
+}
