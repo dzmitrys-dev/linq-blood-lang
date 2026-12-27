@@ -1,0 +1,268 @@
+/// Typed DELETE builder over `@derive(sql.Table)` metadata (namespace `linq.sql`).
+namespace linq.sql
+
+/// Typed DELETE builder built from `@derive(sql.Table)` metadata (C# `ExecuteDelete`/`Where`
+/// delete analogue): move-chain `where`/`where_if`/`where_eq`/`allow_unbounded`/`returning_star`/
+/// `with_prepare`, read-borrow `to_query`/`to_query_for`/`build`/`to_sql` and execution
+/// `exec`/`returning_*`. Requires at least one WHERE predicate unless `allow_unbounded` is called
+/// explicitly; errors are deferred (first error wins) and rendered only through `pkg/sql`
+/// `QueryBuilder`/`Query.build(dialect)`.
+pub struct DeleteQ<T> {
+    priv table: sql.Query,
+    priv wheres: Vec<sql.Query>,
+    priv unbounded: bool,
+    priv returning: bool,
+    priv prepare_mode: sql.PrepareMode,
+    priv err: Option<sql.Error>
+}
+
+/// Start a typed DELETE builder for the derived table `T` (C# `ExecuteDelete` builder analogue);
+/// starts from `T.table()` with no WHERE predicates, so building/executing requires at least one
+/// `where`/`where_eq` call or an explicit `allow_unbounded()`. All subsequent errors are deferred
+/// (first error wins).
+pub fn delete<T: sql.Table>() -> DeleteQ<T> {
+    DeleteQ<T> {
+        table: T.table(),
+        wheres: Vec.new<sql.Query>(),
+        unbounded: false,
+        returning: false,
+        prepare_mode: sql.PrepareMode.Auto,
+        err: Option<sql.Error>.None
+    }
+}
+
+priv fn delete_note_err<T>(move q: DeleteQ<T>, e: sql.Error) -> DeleteQ<T> {
+    let out: DeleteQ<T> = move q
+    if out.err is Option.None {
+        out.err = Option.Some { value: e }
+    }
+    out
+}
+
+/// Append a WHERE predicate (`sql.Query`; C# `Where` analogue). Predicates combine with `AND`
+/// through `sql.where_all` (one predicate is rendered unwrapped, two or more are each
+/// parenthesized). An errored predicate preserves its original deferred `sql.Error`; an empty or
+/// blank predicate records deferred `sql.Error.Usage` instead of being silently dropped, so a
+/// filterless DELETE can never slip through. Values inside typed predicates are always bound
+/// `sql.Val` parameters.
+pub fn DeleteQ.where<T>(move q: DeleteQ<T>, move pred: sql.Query) -> DeleteQ<T> {
+    let out: DeleteQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    match query_deferred_error(pred) {
+        Option.Some { value } => { return delete_note_err(out, value) },
+        Option.None => ()
+    }
+    if pred.is_empty() { return delete_note_err(out, sql.Error.Usage) }
+    match (try pred.build(.Sqlite)) {
+        Result.Ok { value } => {
+            let (s, params) = value
+            if s.trim().len() == 0u64 && params.len() == 0u64 && pred.param_count() == 0u64 {
+                return delete_note_err(out, sql.Error.Usage)
+            }
+        },
+        Result.Err { error } => { return delete_note_err(out, error) }
+    }
+    out.wheres.push(move pred)
+    out
+}
+
+/// Conditionally append a WHERE predicate (C# `if (cond) query = query.Where(pred)` analogue):
+/// when `cond` is true this behaves exactly like `where`; when false an ok predicate is dropped,
+/// while an errored predicate preserves its original deferred `sql.Error` so a broken filter is
+/// never silently lost.
+pub fn DeleteQ.where_if<T>(move q: DeleteQ<T>, cond: bool, move pred: sql.Query) -> DeleteQ<T> {
+    if cond {
+        return q.where(move pred)
+    }
+    match query_deferred_error(pred) {
+        Option.Some { value } => delete_note_err(move q, value),
+        Option.None => q
+    }
+}
+
+/// Append a typed equality predicate `col = value` (C# `Where(x => x.Col == value)` analogue):
+/// delegates to `linq.sql.eq`, so an `Option.None` value renders `IS NULL` (never the 3VL trap
+/// `= NULL`), an `Option.Some` binds the inner value as a `sql.Val` parameter, and the column is a
+/// typed `sql.Col<T>`/`Expr<T>` rather than raw identifier text.
+pub fn DeleteQ.where_eq<T, U, C: ColumnRef<U>, X: Operand<U>>(
+    move q: DeleteQ<T>,
+    col: C,
+    value: X
+) -> DeleteQ<T> {
+    q.where(eq(col, value))
+}
+
+/// Explicitly permit building/executing this DELETE with zero WHERE predicates (C# "delete all"
+/// opt-in; mirrors `sql.Update.allow_unbounded`). Without this call a DELETE with no WHERE
+/// renders a deferred `sql.Error.Usage` at build/exec.
+pub fn DeleteQ.allow_unbounded<T>(move q: DeleteQ<T>) -> DeleteQ<T> {
+    let out: DeleteQ<T> = move q
+    out.unbounded = true
+    out
+}
+
+/// Append `RETURNING *` to the DELETE (C# delete + fetch-back analogue); gated by
+/// `DialectCaps.has_returning` in `to_query_for`/`build`/`to_sql`/execution (MySQL fails with
+/// deferred `sql.Error.Usage`).
+pub fn DeleteQ.returning_star<T>(move q: DeleteQ<T>) -> DeleteQ<T> {
+    let out: DeleteQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    out.returning = true
+    out
+}
+
+/// Attach a `sql.PrepareMode` to the rendered `sql.Query` (C# prepared-statement strategy
+/// analogue); propagated through `to_query`/`to_query_for`/`build`/`to_sql`/`exec`/`returning_*`,
+/// including errored queries.
+pub fn DeleteQ.with_prepare<T>(move q: DeleteQ<T>, mode: sql.PrepareMode) -> DeleteQ<T> {
+    let out: DeleteQ<T> = move q
+    out.prepare_mode = mode
+    out
+}
+
+priv fn render_delete<T>(q: DeleteQ<T>, default_cols: Option<Vec<str>>) -> sql.Query {
+    match q.err {
+        Option.Some { value } => { return error_query(value, q.prepare_mode) },
+        Option.None => ()
+    }
+    let b = sql.begin(8u64, 64u64)
+    b.lit("DELETE FROM ")
+    b.push_query(q.table)
+    if q.wheres.len() > 0u64 {
+        let w: sql.Query = sql.where_all(q.wheres)
+        if w.is_empty() {
+            if !q.unbounded {
+                b.record_error(sql.Error.Usage)
+                return b.finish().with_prepare(q.prepare_mode)
+            }
+        } else {
+            b.lit(" ")
+            b.push_query(w)
+        }
+    } else if !q.unbounded {
+        b.record_error(sql.Error.Usage)
+        return b.finish().with_prepare(q.prepare_mode)
+    }
+    if q.returning {
+        b.lit(" RETURNING *")
+    } else {
+        match default_cols {
+            Option.Some { value: cols } => {
+                if cols.len() == 0u64 {
+                    b.record_error(sql.Error.Usage)
+                    return b.finish().with_prepare(q.prepare_mode)
+                }
+                b.lit(" RETURNING ")
+                for i in 0u64..cols.len() {
+                    if i > 0u64 { b.lit(", ") }
+                    b.push_ident(cols[i])
+                }
+            },
+            Option.None => ()
+        }
+    }
+    b.finish().with_prepare(q.prepare_mode)
+}
+
+priv fn delete_query_for<T>(q: DeleteQ<T>, dialect: sql.Dialect, default_cols: Option<Vec<str>>) -> sql.Query {
+    let rendered: sql.Query = render_delete(q, default_cols)
+    if !rendered.is_ok() { return rendered }
+    let caps: sql.DialectCaps = dialect.caps()
+    if (q.returning || default_cols is Option.Some { .. }) && !caps.has_returning {
+        return error_query(sql.Error.Usage, q.prepare_mode)
+    }
+    if rendered.param_count() > caps.max_bind_params {
+        return error_query(sql.Error.Usage, q.prepare_mode)
+    }
+    rendered
+}
+
+/// Render the DELETE builder into a dialect-neutral `sql.Query` (C# `ToQuery` preview analogue);
+/// read-borrows `q`, preserves `PrepareMode`, applies the structural mandatory-WHERE guard and
+/// does not apply dialect gates or the bind-limit check (documented preview/composition form —
+/// execution must use `to_query_for`/`build`).
+pub fn DeleteQ.to_query<T>(q: DeleteQ<T>) -> sql.Query {
+    render_delete(q, Option<Vec<str>>.None)
+}
+
+/// Render the DELETE builder as a dialect-native `sql.Query` for `dialect` (read-borrows `q`):
+/// applies `DialectCaps.has_returning` and the dialect bind-parameter limit
+/// (`max_bind_params`: SQLite 32,766 / PostgreSQL 32,767), returning an errored `sql.Query`
+/// preserving `PrepareMode` on failure so execution cannot bypass the limits.
+pub fn DeleteQ.to_query_for<T>(q: DeleteQ<T>, dialect: sql.Dialect) -> sql.Query {
+    delete_query_for(q, dialect, Option<Vec<str>>.None)
+}
+
+/// Build the DELETE statement for `dialect` returning SQL text and bound `sql.Val` parameters
+/// (C# `Build` analogue); read-borrows `q` and applies the same mandatory-WHERE guard, dialect
+/// `has_returning` gate and bind-limit check as `to_query_for`. Building without a WHERE
+/// predicate (and without `allow_unbounded()`) fails `sql.Error.Usage`.
+pub fn DeleteQ.build<T>(q: DeleteQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error } {
+    let query: sql.Query = delete_query_for(q, dialect, Option<Vec<str>>.None)
+    query.build(dialect)?
+}
+
+/// Render the DELETE statement for `dialect` as SQL text only (C# preview/`ToSql` analogue);
+/// read-borrows `q` and applies the same guards/gates/bind-limit as `build`.
+pub fn DeleteQ.to_sql<T>(q: DeleteQ<T>, dialect: sql.Dialect) -> str fails { sql.Error } {
+    let (s, _params) = q.build(dialect)?
+    s
+}
+
+/// Execute the DELETE against the ambient `sql.Db` dialect and return the affected row count
+/// (C# `ExecuteDelete` analogue); deferred builder errors (including the mandatory-WHERE guard)
+/// fail before any `Db` call and `sql.Error` propagates through `?`.
+pub fn DeleteQ.exec<T>(q: DeleteQ<T>) -> i64 needs { sql.Db } fails { sql.Error } {
+    match q.err {
+        Option.Some { value } => fail value,
+        Option.None => ()
+    }
+    let query: sql.Query = delete_query_for(q, sql.Db.dialect(), Option<Vec<str>>.None)
+    query.exec()?
+}
+
+/// Execute the DELETE for `sql.Db.dialect()` and decode the single returned row as `R: sql.Row`
+/// (C# delete + fetch-back analogue); defaults to `RETURNING <R.columns()>` (each column name
+/// validated/quoted through `push_ident`) unless `returning_star()` was called, requires
+/// `DialectCaps.has_returning`, fails `sql.Error.Usage` on empty `R.columns()`, and propagates
+/// `sql.Error`. Call with a binding annotation (`let row: T = q.returning_one()?`) because Blood
+/// 0.0.24 requires all type arguments on generic-receiver methods.
+pub fn DeleteQ.returning_one<T, R: sql.Row>(q: DeleteQ<T>) -> R needs { sql.Db } fails { sql.Error } {
+    match q.err {
+        Option.Some { value } => fail value,
+        Option.None => ()
+    }
+    let cols: Vec<str> = R.columns()
+    let query: sql.Query = delete_query_for(q, sql.Db.dialect(), Option<Vec<str>>.Some { value: cols })
+    query.returning_one<R>()?
+}
+
+/// Execute the DELETE for `sql.Db.dialect()` and decode zero or one returned row as
+/// `Option<R: sql.Row>`; defaults to `RETURNING <R.columns()>` (validated via `push_ident`)
+/// unless `returning_star()` was called, requires `DialectCaps.has_returning`, fails
+/// `sql.Error.Usage` on empty `R.columns()`, and propagates `sql.Error`. Annotate the binding
+/// (`let row: Option<T> = q.returning_opt()?`).
+pub fn DeleteQ.returning_opt<T, R: sql.Row>(q: DeleteQ<T>) -> Option<R> needs { sql.Db } fails { sql.Error } {
+    match q.err {
+        Option.Some { value } => fail value,
+        Option.None => ()
+    }
+    let cols: Vec<str> = R.columns()
+    let query: sql.Query = delete_query_for(q, sql.Db.dialect(), Option<Vec<str>>.Some { value: cols })
+    query.returning_opt<R>()?
+}
+
+/// Execute the DELETE for `sql.Db.dialect()` and decode every returned row as `Vec<R: sql.Row>`;
+/// defaults to `RETURNING <R.columns()>` (validated via `push_ident`) unless `returning_star()`
+/// was called, requires `DialectCaps.has_returning`, fails `sql.Error.Usage` on empty
+/// `R.columns()`, and propagates `sql.Error`. Annotate the binding
+/// (`let rows: Vec<T> = q.returning_all()?`).
+pub fn DeleteQ.returning_all<T, R: sql.Row>(q: DeleteQ<T>) -> Vec<R> needs { sql.Db } fails { sql.Error } {
+    match q.err {
+        Option.Some { value } => fail value,
+        Option.None => ()
+    }
+    let cols: Vec<str> = R.columns()
+    let query: sql.Query = delete_query_for(q, sql.Db.dialect(), Option<Vec<str>>.Some { value: cols })
+    query.returning_all<R>()?
+}
