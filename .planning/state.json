@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": null,
+  "milestone": "v0.1.0",
   "phases": [
     {
       "number": "1",
@@ -41,8 +41,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (plan phase 7)",
-    "reason": "Phase 7 of 7 — needs a plan"
+    "label": "Advance to the next step",
+    "reason": "Phase 7 of 7 · executing"
   },
-  "updated_at": "2026-12-27T01:16:03.538Z"
+  "updated_at": "2026-12-27T02:01:14.205Z"
 }
