@@ -4,16 +4,16 @@ milestone: v0.1.0
 current_phase: 07
 current_phase_name: Quality Gates, Docs & Publish Readiness
 status: executing
-stopped_at: Completed 07-02-PLAN.md
-last_updated: "2026-12-27T02:42:15.598Z"
+stopped_at: Completed 07-05-PLAN.md
+last_updated: "2026-12-27T02:50:12.431Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 06 complete, transitioned to Phase 7
-state_head: 4ad13a16fdbbfe010d627099a8dd55cddf9eb499
+state_head: 9e0feee52d98f9031d1c0c7c3385189e71dbbf37
 progress:
   total_phases: 7
   completed_phases: 6
   total_plans: 38
-  completed_plans: 36
+  completed_plans: 37
 ---
 
 # Project State
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 07 (Quality Gates, Docs & Publish Readiness) — READY TO EXECUTE
-Plan: 5 of 6
+Plan: 6 of 6
 Status: Ready to execute
 Last activity: 2026-12-27 — Phase 06 complete, transitioned to Phase 7
 Progress: [█████████░] 86%
@@ -96,6 +96,7 @@ Progress: [█████████░] 86%
 | Phase 07 P03 | 3 min (184 s) | 2 tasks | 9 files |
 | Phase 07 P04 | 8 min | 2 tasks | 2 files |
 | Phase 07 P02 | 3 min (237 s) | 3 tasks | 13 files |
+| Phase 07 P05 | 5 min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -318,6 +319,11 @@ Recent decisions affecting current work:
 - [Phase 07]: docs/operators.md mapping/omissions/type names and contract/sql-builder cross-links audited consistent; --mapping-only exit 0 with no doc edits needed
 - [Phase 07]: No TDD RED/GREEN sequence: plan type=execute, tasks type=auto without tdd=true and documentation-only; commits 6b3b130, 4f3cc1e, 4ad13a1
 - [Phase 07]: Shared requirements QUAL-01 and QUAL-02 (also declared by 07-01) ready and marked complete after 07-02 SUMMARY; full blood gates green (220 passed dev+release, lint 0, 9 verified deps)
+- [Phase 07]: 07-05 added src/bench.blood with 29 private bench_* functions (21 core direct/eager/lazy + 8 buffering eager/lazy), deterministic last-iteration black_box checksums, eager xs.clone() cost disclosed, lazy Range sources; blood bench --json save/compare green (D-04, QUAL-05)
+- [Phase 07]: 07-05 observed allocation contrast: direct and lazy streaming 0 allocs/0 heap/0 copies vs eager allocations (where 9/16448/1, select 10/24648/1, fold 1/8200/1 isolating clone); buffering measured separately (order_by 29/28, group_by 91/94, distinct 36/35, chunk 198/197 allocs)
+- [Phase 07]: 07-05 docs/benchmarks.md (Blood 0.0.24, Clang 21.1.8, x86-64-v3) records observed --samples 5 tables, buffering section, 9 @budget wrappers (lazy zero allocation 4 tests), lazy buffering allocates, same-host baseline caveat and profile (2 allocs/128B)
+- [Phase 07]: 07-05 benchmarks/baseline.json is blood bench --save v1 (29 rows, x86_64-unknown-linux-gnu), compare exit 0 at samples 3 and 5; same-host only, not a CI gate
+- [Phase 07]: 07-05 has no TDD RED/GREEN sequence: plan type=execute, tasks auto without tdd=true; commits d6c0d08 feat and 9e0feee docs; QUAL-05 declared only by 07-05 and marked complete
 
 ### Pending Todos
 
@@ -336,6 +342,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T02:42:15.334Z
-Stopped at: Completed 07-02-PLAN.md
+Last session: 2026-12-27T02:50:12.084Z
+Stopped at: Completed 07-05-PLAN.md
 Resume file: None

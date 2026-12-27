@@ -174,12 +174,12 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Four runnable examples (E/L/Q/S) live outside the library package, compile, and pass.
   4. Benchmarks compare eager vs lazy vs direct loops with allocation measurements via `blood bench`/`profile`, streaming operations are confirmed with `@budget`, buffering operations are measured separately, and results are reproducible.
   5. Publish readiness is complete: README (installation, manifest `Dep`/`Grant`, both dialects, limitations), `blood-resource.json`, MIT `LICENSE`, version tag, HOL/awesome-blood update, and a fresh-consumer `blood pkg add` smoke test all succeed.
-**Plans**: 4/6 plans executed
+**Plans**: 5/6 plans executed
 - [x] 07-01-PLAN.md
 - [x] 07-02-PLAN.md
 - [x] 07-03-PLAN.md
 - [x] 07-04-PLAN.md
-- [ ] 07-05-PLAN.md
+- [x] 07-05-PLAN.md
 - [ ] 07-06-PLAN.md
 - [ ] `07-01-PLAN.md` — Tracer: `scripts/doc_audit.py` doc-coverage gates, trait-method docs, Form S type names and root `linq` `///` docs
 - [ ] `07-02-PLAN.md` — Form L/Q/S `///` docs, complete C# System.Linq mapping/omissions and full doc-audit gate
@@ -201,4 +201,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | 4. Method-Chain Query DSL | 3/3 | Complete    | 2026-12-26 |
 | 5. Typed SQL Builder Core | 6/6 | Complete    | 2026-12-27 |
 | 6. SQL Writes, Execution & Transactions | 6/6 | Complete    | 2026-12-27 |
-| 7. Quality Gates, Docs & Publish Readiness | 4/6 | In Progress | - |
+| 7. Quality Gates, Docs & Publish Readiness | 5/6 | In Progress | - |
