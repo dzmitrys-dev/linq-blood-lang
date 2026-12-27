@@ -138,6 +138,63 @@ pub fn InsertQ.default_values<T>(move q: InsertQ<T>) -> InsertQ<T> {
     out
 }
 
+/// Add one typed conflict-target column for upsert (`ON CONFLICT (<col>, ...)`; C#
+/// `AddOrUpdate`/`ON CONFLICT` target analogue). Call repeatedly for multi-column targets; an
+/// exact duplicate target records deferred `sql.Error.Usage`. At least one target is required
+/// before `do_nothing`/`do_update`. v1 limitations: no `excluded` column references, no conflict
+/// `WHERE`/partial-index filter target, and no multi-row chunking (a conflicting upsert fails
+/// with the dialect's deferred `sql.Error`).
+pub fn InsertQ.on_conflict<T, U>(move q: InsertQ<T>, col: sql.Col<U>) -> InsertQ<T> {
+    let out: InsertQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    let name: str = sql.Col.name(col)
+    for i in 0u64..out.conflict_names.len() {
+        if out.conflict_names[i] == name { return insert_note_err(out, sql.Error.Usage) }
+    }
+    out.conflict_names.push(name)
+    out.conflict_cols.push(column_query(col))
+    out
+}
+
+/// Finish upsert conflict handling with `DO NOTHING` (C# `AddOrUpdate` no-op analogue): renders
+/// `ON CONFLICT (<targets>) DO NOTHING`. Requires a conflict target and cannot be combined with
+/// `do_update`; violations record deferred `sql.Error.Usage` (first error wins). v1 limitations:
+/// no `excluded` references, no conflict `WHERE`/partial-index target, no multi-row chunking.
+pub fn InsertQ.do_nothing<T>(move q: InsertQ<T>) -> InsertQ<T> {
+    let out: InsertQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    if out.conflict_cols.len() == 0u64 { return insert_note_err(out, sql.Error.Usage) }
+    if out.conflict_mode is ConflictMode.DoUpdate { return insert_note_err(out, sql.Error.Usage) }
+    out.conflict_mode = ConflictMode.DoNothing
+    out
+}
+
+/// Add one typed `DO UPDATE SET <col> = <value>` assignment for upsert (C# `AddOrUpdate` update
+/// analogue). The column must come from a typed `sql.Col<U>` and the value binds as a
+/// `sql.Val` parameter through `sql.ToVal.to_val` (never SQL text). Requires a conflict target,
+/// cannot be mixed with `do_nothing`, and rejects duplicate assignment columns; each violation
+/// records deferred `sql.Error.Usage`. Call repeatedly for multiple assignments (call order is
+/// preserved). v1 limitations: no `excluded` references, no conflict `WHERE`/partial-index target,
+/// and no multi-row chunking.
+pub fn InsertQ.do_update<T, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, value: U) -> InsertQ<T> {
+    let out: InsertQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    if out.conflict_cols.len() == 0u64 { return insert_note_err(out, sql.Error.Usage) }
+    if out.conflict_mode is ConflictMode.DoNothing { return insert_note_err(out, sql.Error.Usage) }
+    let name: str = sql.Col.name(col)
+    for i in 0u64..out.assign_names.len() {
+        if out.assign_names[i] == name { return insert_note_err(out, sql.Error.Usage) }
+    }
+    let val: sql.Val = match (try sql.ToVal.to_val(value)) {
+        Result.Ok { value: ok_val } => ok_val,
+        Result.Err { error } => { return insert_note_err(out, error) }
+    }
+    out.conflict_mode = ConflictMode.DoUpdate
+    out.assign_names.push(name)
+    out.upsert_assigns.push((column_query(col), val))
+    out
+}
+
 /// Append `RETURNING *` to the INSERT (C# insert + fetch-back analogue); gated by
 /// `DialectCaps.has_returning` in `to_query_for`/`build`/`to_sql`/execution (MySQL fails with
 /// deferred `sql.Error.Usage`).
