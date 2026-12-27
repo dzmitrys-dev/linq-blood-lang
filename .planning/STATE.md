@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 06
 current_phase_name: SQL Writes, Execution & Transactions
 status: executing
-stopped_at: Completed 06-03-PLAN.md
-last_updated: "2026-12-27T00:11:20.571Z"
+stopped_at: Completed 06-04-PLAN.md
+last_updated: "2026-12-27T00:17:47.309Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 05 complete, transitioned to Phase 6
-state_head: 81b0319851a326b7e2434a51afdb4b0476b498d0
+state_head: bed5544f3652f91b284e42f2119db0c737b3e9e2
 progress:
   total_phases: 7
   completed_phases: 5
   total_plans: 32
-  completed_plans: 29
+  completed_plans: 30
   percent: 71
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 06 (SQL Writes, Execution & Transactions) — READY TO EXECUTE
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Ready to execute
 Last activity: 2026-12-27 — Phase 05 complete, transitioned to Phase 6
 Progress: [███████░░░] 71%
@@ -88,6 +88,7 @@ Progress: [███████░░░] 71%
 | Phase 06 P01 | 4 min (279 s) | 2 tasks | 2 files |
 | Phase 06 P02 | 3 min (208 s) | 2 tasks | 4 files |
 | Phase 06 P03 | 4 min (254 s) | 2 tasks | 2 files |
+| Phase 06 P04 | 3 min (201 s) | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -275,6 +276,12 @@ Recent decisions affecting current work:
 - [Phase 06]: to_query re-encodes deterministic sql.Update.build output with rehole_qmark/rehole_dollar (tries .Sqlite then .Postgres, applies structural guards only, documents raw sql.frag literal ?/$n caveat); to_query_for renders target dialect, rejects bind-limit overflow and returns errored Query preserving PrepareMode.Auto; build/exec/returning_* remain the execution path (D-02, D-08, SQL-07, SQL-14, T-06-14)
 - [Phase 06]: TDD RED evidence recorded semantically for both 06-03 tasks: Blood 0.0.24 output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1..5 and 06-01/06-02 precedent
 - [Phase 06]: Shared requirement IDs SQL-07, SQL-11, SQL-12, SQL-14, SQL-15 (also declared by sibling Phase 6 plans 06-04..06-06) stayed blocked by the ready-ids gate; none marked complete here
+- [Phase 06]: SelectQ execution surface is exactly five extension methods (query_as, query_one, query_opt, scalar, scalar_opt) in src/sql_exec.blood; no free functions in linq.sql, no SelectQ.exec and no implicit-transaction wrappers (D-05, SQL-11, T-06-16)
+- [Phase 06]: Every helper renders through q.to_query_for(sql.Db.dialect()) before delegating to pkg/sql Query runners so dialect gates, native offset and bind-limit apply before execution; deferred builder errors fail before any SQL runs (D-05, SQL-11, T-06-16, T-06-19)
+- [Phase 06]: Row decoding delegates entirely to pkg/sql sql.Row/FromVal semantics: alias via @sql.Row(column: ...), duplicate/missing requested columns -> sql.Error.Decode, extra ignored, Option NULL -> None, strict FromVal types (D-07, SQL-15, T-06-18)
+- [Phase 06]: Transaction interop proven without implicit tx: sql.tx_write + provide { sql.InTx(tx.id()) } commit/rollback, direct sql.tx tx.exec(to_query_for(d)), sql.tx_with(.Deferred) tx.query_opt<XUser>, uncommitted visibility via query_opt/query_one/scalar_opt (D-05, D-06, SQL-11, SQL-12, SQL-14, T-06-17)
+- [Phase 06]: TDD RED evidence recorded semantically for 06-04 Task 1: Blood 0.0.24 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1..5 and 06-01..06-03 precedent
+- [Phase 06]: Shared requirement IDs SQL-11, SQL-12, SQL-14, SQL-15 (also declared by sibling Phase 6 plans 06-05/06-06) stayed blocked by the ready-ids gate; none marked complete here
 
 ### Pending Todos
 
@@ -293,6 +300,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T00:11:20.385Z
-Stopped at: Completed 06-03-PLAN.md
+Last session: 2026-12-27T00:17:47.126Z
+Stopped at: Completed 06-04-PLAN.md
 Resume file: None
