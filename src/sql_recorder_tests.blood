@@ -1,0 +1,451 @@
+namespace linq
+
+/// Table fixture for Recorder call-sequence tests (table `wusers`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "wusers")
+pub struct RUser {
+    pub id: i64,
+    @sql.Table(unique: true) pub email: str,
+    pub bio: Option<str>,
+    pub age: i64
+}
+
+/// Patch fixture for Recorder patch-parity tests.
+@derive(sql.Patch, Eq, Show)
+pub struct RUserPatch {
+    pub email: std.FieldPatch<str>,
+    pub bio: sql.FieldPatch<Option<str>>,
+    pub age: sql.FieldPatch<i64>
+}
+
+/// Row fixture projecting a single `id` column.
+@derive(Copy, sql.Row)
+pub struct RIdRow {
+    pub id: i64
+}
+
+/// Table fixture with SQL column defaults (table `wdefaults`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "wdefaults")
+pub struct RDefault {
+    @sql.Table(default_expr: "1") pub id: i64,
+    @sql.Table(default_expr: "'d'") pub label: str
+}
+
+test "sql recorder write exec and returning" {
+    provide { sql.Recorder(.Postgres) } {
+        sql.RecorderCtrl.reset()
+        sql.RecorderCtrl.push_exec(3i64)
+        let inserted: i64 = linq.sql.insert<RUser>()
+            .set(RUser.c().id, 1i64)
+            .set(RUser.c().email, "a")
+            .exec()?
+        std.test.assert_eq("rec insert exec ret", inserted, 3i64)
+        let calls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        std.test.assert_eq("rec insert calls len", calls.len(), 3u64)
+        match calls[2] {
+            sql.RecordedCall.Exec { sql: s, params: p } => {
+                let (want_s, want_p) = linq.sql.insert<RUser>()
+                    .set(RUser.c().id, 1i64)
+                    .set(RUser.c().email, "a")
+                    .build(.Postgres)?
+                std.test.assert_eq("rec insert sql matches build", s, want_s)
+                std.test.assert_eq(
+                    "rec insert sql exact",
+                    s,
+                    "INSERT INTO \"wusers\" (\"id\", \"email\") VALUES ($1, $2)"
+                )
+                std.test.assert_eq("rec insert params match build", p, want_p)
+                std.test.assert_eq(
+                    "rec insert params exact",
+                    p,
+                    std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Text("a")])
+                )
+            },
+            _ => assert false
+        }
+
+        sql.RecorderCtrl.clear_calls()
+        sql.RecorderCtrl.push_exec(1i64)
+        let del_changed: i64 = linq.sql.delete<RUser>().where_eq(RUser.c().id, 5i64).exec()?
+        std.test.assert_eq("rec delete exec ret", del_changed, 1i64)
+        let dcalls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        std.test.assert_eq("rec delete calls len", dcalls.len(), 3u64)
+        match dcalls[2] {
+            sql.RecordedCall.Exec { sql: s, params: p } => {
+                std.test.assert_eq("rec delete sql", s, "DELETE FROM \"wusers\" WHERE \"id\" = $1")
+                std.test.assert_eq("rec delete params", p, std.slice.to_vec([sql.Val.Int(5i64)]))
+            },
+            _ => assert false
+        }
+
+        sql.RecorderCtrl.reset()
+        sql.RecorderCtrl.push_exec(1i64)
+        let upd_changed: i64 = linq.sql.update<RUser>()
+            .set(RUser.c().age, 5i64)
+            .where_eq(RUser.c().id, 1i64)
+            .exec()?
+        std.test.assert_eq("rec update exec ret", upd_changed, 1i64)
+        let ucalls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        std.test.assert_eq("rec update exec calls len", ucalls.len(), 2u64)
+        match ucalls[1] {
+            sql.RecordedCall.Exec { sql: s, params: p } => {
+                std.test.assert_eq("rec update exec sql", s, "UPDATE \"wusers\" SET \"age\" = $1 WHERE \"id\" = $2")
+                std.test.assert_eq(
+                    "rec update exec params",
+                    p,
+                    std.slice.to_vec([sql.Val.Int(5i64), sql.Val.Int(1i64)])
+                )
+            },
+            _ => assert false
+        }
+
+        sql.RecorderCtrl.reset()
+        sql.RecorderCtrl.push_rows(sql.Rows {
+            columns: ["id", "email", "bio", "age"],
+            items: [sql.Record { vals: [sql.int(1i64), sql.text("a"), sql.Val.Null, sql.int(7i64)] }]
+        })
+        let got: RUser = linq.sql.insert<RUser>()
+            .set(RUser.c().id, 1i64)
+            .set(RUser.c().email, "a")
+            .set(RUser.c().bio, Option<str>.None)
+            .set(RUser.c().age, 7i64)
+            .returning_one()?
+        std.test.assert_eq("rec insert returning age", got.age, 7i64)
+        let rcalls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        std.test.assert_eq("rec insert returning calls len", rcalls.len(), 3u64)
+        match rcalls[2] {
+            sql.RecordedCall.Returning { sql: s, params: p } => {
+                std.test.assert_eq(
+                    "rec insert returning sql",
+                    s,
+                    "INSERT INTO \"wusers\" (\"id\", \"email\", \"bio\", \"age\") VALUES ($1, $2, $3, $4) RETURNING \"id\", \"email\", \"bio\", \"age\""
+                )
+                std.test.assert_eq("rec insert returning params len", p.len(), 4u64)
+            },
+            _ => assert false
+        }
+
+        sql.RecorderCtrl.reset()
+        sql.RecorderCtrl.push_rows(sql.Rows {
+            columns: ["id", "email", "bio", "age"],
+            items: []
+        })
+        let opt: Option<RUser> = linq.sql.delete<RUser>()
+            .where_eq(RUser.c().id, 1i64)
+            .returning_opt()?
+        assert opt is Option.None
+        let docalls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        std.test.assert_eq("rec delete returning calls len", docalls.len(), 3u64)
+        match docalls[2] {
+            sql.RecordedCall.Returning { sql: s, params: _ } => {
+                std.test.assert_eq(
+                    "rec delete returning sql",
+                    s,
+                    "DELETE FROM \"wusers\" WHERE \"id\" = $1 RETURNING \"id\", \"email\", \"bio\", \"age\""
+                )
+            },
+            _ => assert false
+        }
+
+        sql.RecorderCtrl.reset()
+        sql.RecorderCtrl.push_rows(sql.Rows {
+            columns: ["id", "email", "bio", "age"],
+            items: [sql.Record { vals: [sql.int(1i64), sql.text("a"), sql.Val.Null, sql.int(7i64)] }]
+        })
+        let upd: RUser = linq.sql.update<RUser>()
+            .set(RUser.c().age, 8i64)
+            .where_eq(RUser.c().id, 1i64)
+            .returning_one()?
+        std.test.assert_eq("rec update returning age", upd.age, 7i64)
+        let urcalls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        std.test.assert_eq("rec update returning calls len", urcalls.len(), 2u64)
+        match urcalls[1] {
+            sql.RecordedCall.Returning { sql: s, params: p } => {
+                std.test.assert_eq(
+                    "rec update returning sql",
+                    s,
+                    "UPDATE \"wusers\" SET \"age\" = $1 WHERE \"id\" = $2 RETURNING \"id\", \"email\", \"bio\", \"age\""
+                )
+                std.test.assert_eq(
+                    "rec update returning params",
+                    p,
+                    std.slice.to_vec([sql.Val.Int(8i64), sql.Val.Int(1i64)])
+                )
+            },
+            _ => assert false
+        }
+
+        sql.RecorderCtrl.reset()
+        sql.RecorderCtrl.push_exec_err(sql.Error.UniqueViolation)
+        let err_res: Result<i64, sql.Error> = try linq.sql.insert<RUser>()
+            .set(RUser.c().id, 1i64)
+            .set(RUser.c().email, "a")
+            .exec()
+        match move err_res {
+            Result.Err { error } => std.test.assert_eq("rec exec err propagated", error, sql.Error.UniqueViolation),
+            Result.Ok { .. } => assert false
+        }
+
+        sql.RecorderCtrl.reset()
+        sql.RecorderCtrl.push_rows_err(sql.Error.Decode)
+        let rerr: Result<Vec<RUser>, sql.Error> = try linq.sql.from<RUser>().query_as()
+        match move rerr {
+            Result.Err { error } => std.test.assert_eq("rec rows err propagated", error, sql.Error.Decode),
+            Result.Ok { .. } => assert false
+        }
+    }
+}
+
+test "sql recorder sqlite write parity" {
+    provide { sql.Recorder(.Sqlite) } {
+        sql.RecorderCtrl.reset()
+        sql.RecorderCtrl.push_exec(1i64)
+        let inserted: i64 = linq.sql.insert<RUser>()
+            .set(RUser.c().id, 1i64)
+            .set(RUser.c().email, "a")
+            .exec()?
+        std.test.assert_eq("rec sqlite insert exec ret", inserted, 1i64)
+        let calls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        std.test.assert_eq("rec sqlite insert calls len", calls.len(), 3u64)
+        match calls[2] {
+            sql.RecordedCall.Exec { sql: s, params: p } => {
+                std.test.assert_eq("rec sqlite insert sql", s, "INSERT INTO \"wusers\" (\"id\", \"email\") VALUES (?, ?)")
+                std.test.assert_eq(
+                    "rec sqlite insert params",
+                    p,
+                    std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Text("a")])
+                )
+            },
+            _ => assert false
+        }
+
+        sql.RecorderCtrl.reset()
+        sql.RecorderCtrl.push_begin(5u64)
+        sql.RecorderCtrl.push_exec(1i64)
+        let tx_out = sql.tx_write(|mut tx: sql.Tx| -> i64 {
+            provide { sql.InTx(tx.id()) } {
+                linq.sql.insert<RUser>()
+                    .set(RUser.c().id, 1i64)
+                    .set(RUser.c().email, "a")
+                    .exec()?
+            }
+        })?
+        std.test.assert_eq("rec sqlite tx insert ret", tx_out, 1i64)
+        let tcalls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        std.test.assert_eq("rec sqlite tx calls len", tcalls.len(), 5u64)
+        match tcalls[0] {
+            sql.RecordedCall.Begin { mode } => std.test.assert_eq("rec sqlite tx begin mode", mode, sql.TxMode.Immediate),
+            _ => assert false
+        }
+        match tcalls[3] {
+            sql.RecordedCall.TxExec { tx_id, sql: s, params: p } => {
+                std.test.assert_eq("rec sqlite tx exec id", tx_id, 5u64)
+                std.test.assert_eq(
+                    "rec sqlite tx exec sql",
+                    s,
+                    "INSERT INTO \"wusers\" (\"id\", \"email\") VALUES (?, ?)"
+                )
+                std.test.assert_eq(
+                    "rec sqlite tx exec params",
+                    p,
+                    std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Text("a")])
+                )
+            },
+            _ => assert false
+        }
+        match tcalls[4] {
+            sql.RecordedCall.Commit { tx_id } => std.test.assert_eq("rec sqlite tx commit id", tx_id, 5u64),
+            _ => assert false
+        }
+
+        sql.RecorderCtrl.reset()
+        sql.RecorderCtrl.push_begin(6u64)
+        sql.RecorderCtrl.push_exec(1i64)
+        let failed: Result<i64, sql.Error> = try sql.tx_write(|mut tx: sql.Tx| -> i64 {
+            provide { sql.InTx(tx.id()) } {
+                let _ = linq.sql.insert<RUser>()
+                    .set(RUser.c().id, 1i64)
+                    .set(RUser.c().email, "a")
+                    .exec()?
+                fail sql.Error.Constraint
+            }
+        })
+        assert failed.is_err()
+        let rcalls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        std.test.assert_eq("rec sqlite rollback calls len", rcalls.len(), 5u64)
+        match rcalls[4] {
+            sql.RecordedCall.Rollback { tx_id } => std.test.assert_eq("rec sqlite rollback id", tx_id, 6u64),
+            _ => assert false
+        }
+
+        let (s_upd, p_upd) = linq.sql.update<RUser>()
+            .set(RUser.c().age, 5i64)
+            .where_eq(RUser.c().id, 1i64)
+            .build(.Sqlite)?
+        std.test.assert_eq("rec sqlite update sql", s_upd, "UPDATE \"wusers\" SET \"age\" = ? WHERE \"id\" = ?")
+        std.test.assert_eq(
+            "rec sqlite update params",
+            p_upd,
+            std.slice.to_vec([sql.Val.Int(5i64), sql.Val.Int(1i64)])
+        )
+    }
+}
+
+test "sql recorder update patch parity" {
+    provide { sql.Recorder(.Postgres) } {
+        sql.RecorderCtrl.reset()
+        sql.RecorderCtrl.push_rows(sql.Rows {
+            columns: ["id", "email", "bio", "age"],
+            items: [sql.Record {
+                vals: [sql.int(1i64), sql.text("new@example.com"), sql.Val.Null, sql.int(30i64)]
+            }]
+        })
+        let patch = RUserPatch {
+            email: std.FieldPatch.Set { value: "new@example.com" },
+            bio: sql.FieldPatch.Clear,
+            age: sql.FieldPatch.Unchanged
+        }
+        let _p: RUser = sql.patch_one<RUser, RUserPatch, i64>(1i64, patch)?
+        let pcalls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        std.test.assert_eq("rec patch_one calls len", pcalls.len(), 2u64)
+        let patch_sql: str = ""
+        match pcalls[1] {
+            sql.RecordedCall.Returning { sql: s, params: _ } => { patch_sql = s },
+            _ => assert false
+        }
+
+        sql.RecorderCtrl.reset()
+        sql.RecorderCtrl.push_rows(sql.Rows {
+            columns: ["id", "email", "bio", "age"],
+            items: [sql.Record {
+                vals: [sql.int(1i64), sql.text("new@example.com"), sql.Val.Null, sql.int(30i64)]
+            }]
+        })
+        let patch2 = RUserPatch {
+            email: std.FieldPatch.Set { value: "new@example.com" },
+            bio: sql.FieldPatch.Clear,
+            age: sql.FieldPatch.Unchanged
+        }
+        let uq: RUser = linq.sql.update<RUser>()
+            .apply_patch(patch2)
+            .where_eq(RUser.c().id, 1i64)
+            .returning_one()?
+        std.test.assert_eq("rec update patch applied email", uq.email, "new@example.com")
+        let ucalls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        std.test.assert_eq("rec update patch calls len", ucalls.len(), 2u64)
+        match ucalls[1] {
+            sql.RecordedCall.Returning { sql: s, params: _ } => {
+                std.test.assert_eq("rec update patch sql parity", s, patch_sql)
+            },
+            _ => assert false
+        }
+    }
+
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(RUser.create_table_sql(.Sqlite))?
+        let _ = RUser.insert(RUser {
+            id: 1i64,
+            email: "txp0@example.com",
+            bio: Option<str>.None,
+            age: 20i64
+        })?
+        let txpatch = RUserPatch {
+            email: std.FieldPatch.Set { value: "txp@example.com" },
+            bio: sql.FieldPatch.Unchanged,
+            age: sql.FieldPatch.Unchanged
+        }
+        let txgot = sql.tx(|mut tx: sql.Tx| -> RUser {
+            sql.Tx.patch_one<RUser, RUserPatch, i64>(tx, 1i64, txpatch)?
+        })?
+        std.test.assert_eq("rec tx patch_one email", txgot.email, "txp@example.com")
+    }
+}
+
+test "sql recorder injection safety" {
+    let evil: str = "x'); DROP TABLE \"wusers\"; --"
+
+    let (s, p) = linq.sql.insert<RUser>()
+        .set(RUser.c().id, 1i64)
+        .set(RUser.c().email, evil.clone())
+        .build(.Sqlite)?
+    assert !s.contains("DROP TABLE")
+    assert !s.contains("wusers\"; --")
+    std.test.assert_eq("rec inj insert params len", p.len(), 2u64)
+    std.test.assert_eq("rec inj insert email param", p[1], sql.Val.Text(evil.clone()))
+
+    let (su, pu) = linq.sql.update<RUser>()
+        .set(RUser.c().email, evil.clone())
+        .where_eq(RUser.c().id, 1i64)
+        .build(.Sqlite)?
+    assert !su.contains("DROP TABLE")
+    std.test.assert_eq("rec inj update sql no payload", su.contains("DROP TABLE"), false)
+    std.test.assert_eq("rec inj update email param", pu[0], sql.Val.Text(evil.clone()))
+
+    let (sd, pd) = linq.sql.delete<RUser>()
+        .where_eq(RUser.c().email, evil.clone())
+        .build(.Sqlite)?
+    assert !sd.contains("DROP TABLE")
+    std.test.assert_eq("rec inj delete email param", pd[0], sql.Val.Text(evil.clone()))
+
+    let bad_col: Result<sql.Col<i64>, sql.Error> = try sql.Col.new<i64>("x; DROP TABLE", "id")
+    assert bad_col.is_err()
+}
+
+test "sql recorder sqlpg and caps" {
+    let max_size: u64 = sql.pg.DEFAULT_MAX_SIZE
+    std.test.assert_eq("rec sqlpg max size", max_size, 10u64)
+    let stmt_cap: u64 = sql.pg.DEFAULT_STMT_CACHE_CAP
+    std.test.assert_eq("rec sqlpg stmt cache cap", stmt_cap, 64u64)
+    let pc: Option<sql.pg.PoolConfig> = Option<sql.pg.PoolConfig>.None
+    assert pc is Option.None
+
+    let sq_d: sql.Dialect = sql.Dialect.Sqlite
+    let sq: sql.DialectCaps = sq_d.caps()
+    std.test.assert_eq("rec caps sqlite dollar", sq.dollar_params, false)
+    std.test.assert_eq("rec caps sqlite returning", sq.has_returning, true)
+    std.test.assert_eq("rec caps sqlite on_conflict", sq.has_on_conflict, true)
+    std.test.assert_eq("rec caps sqlite set_default", sq.has_set_default, false)
+    std.test.assert_eq("rec caps sqlite max_bind", sq.max_bind_params, 32_766u64)
+
+    let pg_d: sql.Dialect = sql.Dialect.Postgres
+    let pg: sql.DialectCaps = pg_d.caps()
+    std.test.assert_eq("rec caps pg dollar", pg.dollar_params, true)
+    std.test.assert_eq("rec caps pg returning", pg.has_returning, true)
+    std.test.assert_eq("rec caps pg on_conflict", pg.has_on_conflict, true)
+    std.test.assert_eq("rec caps pg set_default", pg.has_set_default, true)
+    std.test.assert_eq("rec caps pg max_bind", pg.max_bind_params, 32_767u64)
+
+    let my_d: sql.Dialect = sql.Dialect.Mysql
+    let my: sql.DialectCaps = my_d.caps()
+    std.test.assert_eq("rec caps mysql dollar", my.dollar_params, false)
+    std.test.assert_eq("rec caps mysql returning", my.has_returning, false)
+    std.test.assert_eq("rec caps mysql on_conflict", my.has_on_conflict, false)
+    std.test.assert_eq("rec caps mysql set_default", my.has_set_default, true)
+    std.test.assert_eq("rec caps mysql max_bind", my.max_bind_params, 65_535u64)
+
+    let dk_d: sql.Dialect = sql.Dialect.Duckdb
+    let dk: sql.DialectCaps = dk_d.caps()
+    std.test.assert_eq("rec caps duckdb dollar", dk.dollar_params, true)
+    std.test.assert_eq("rec caps duckdb returning", dk.has_returning, true)
+    std.test.assert_eq("rec caps duckdb on_conflict", dk.has_on_conflict, true)
+    std.test.assert_eq("rec caps duckdb set_default", dk.has_set_default, true)
+    std.test.assert_eq("rec caps duckdb max_bind", dk.max_bind_params, 65_535u64)
+}
+
+test "sql recorder migrate memorywith" {
+    let migrations: Vec<sql.Migration> = [
+        sql.Migration {
+            version: 1,
+            name: "wdefaults_ddl",
+            up: RDefault.create_table_sql(.Sqlite)
+        }
+    ]
+    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: migrations }) } {
+        let count: i64 = sql.scalar<i64>("SELECT COUNT(*) FROM \"wdefaults\"", [])?
+        std.test.assert_eq("rec memorywith migrated count", count, 0i64)
+        let created: RDefault = linq.sql.insert<RDefault>().default_values().returning_one()?
+        std.test.assert_eq("rec memorywith default id", created.id, 1i64)
+        std.test.assert_eq("rec memorywith default label", created.label, "d")
+    }
+}
