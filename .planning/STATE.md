@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 06
 current_phase_name: SQL Writes, Execution & Transactions
 status: executing
-stopped_at: Completed 06-04-PLAN.md
-last_updated: "2026-12-27T00:17:47.309Z"
+stopped_at: Completed 06-05-PLAN.md
+last_updated: "2026-12-27T00:24:59.513Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 05 complete, transitioned to Phase 6
-state_head: bed5544f3652f91b284e42f2119db0c737b3e9e2
+state_head: d6b85ce181fc586362e0cb4085899203c33e0dfd
 progress:
   total_phases: 7
   completed_phases: 5
   total_plans: 32
-  completed_plans: 30
+  completed_plans: 31
   percent: 71
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 06 (SQL Writes, Execution & Transactions) — READY TO EXECUTE
-Plan: 5 of 6
+Plan: 6 of 6
 Status: Ready to execute
 Last activity: 2026-12-27 — Phase 05 complete, transitioned to Phase 6
 Progress: [███████░░░] 71%
@@ -89,6 +89,7 @@ Progress: [███████░░░] 71%
 | Phase 06 P02 | 3 min (208 s) | 2 tasks | 4 files |
 | Phase 06 P03 | 4 min (254 s) | 2 tasks | 2 files |
 | Phase 06 P04 | 3 min (201 s) | 2 tasks | 2 files |
+| Phase 06 P05 | 2 min (165 s) | 3 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -282,6 +283,12 @@ Recent decisions affecting current work:
 - [Phase 06]: Transaction interop proven without implicit tx: sql.tx_write + provide { sql.InTx(tx.id()) } commit/rollback, direct sql.tx tx.exec(to_query_for(d)), sql.tx_with(.Deferred) tx.query_opt<XUser>, uncommitted visibility via query_opt/query_one/scalar_opt (D-05, D-06, SQL-11, SQL-12, SQL-14, T-06-17)
 - [Phase 06]: TDD RED evidence recorded semantically for 06-04 Task 1: Blood 0.0.24 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1..5 and 06-01..06-03 precedent
 - [Phase 06]: Shared requirement IDs SQL-11, SQL-12, SQL-14, SQL-15 (also declared by sibling Phase 6 plans 06-05/06-06) stayed blocked by the ready-ids gate; none marked complete here
+- [Phase 06]: SQLite Memory integration tests prove the full write lifecycle (insert/select/update/patch/delete returning, defaults, guards), transactions commit/rollback/direct/savepoint and sql.migrate/MemoryWith/derived CRUD coexistence (D-03..D-07, SQL-06..09, SQL-11, SQL-12, SQL-14, SQL-15)
+- [Phase 06]: Recorder tests assert exact RecordedCall sequences and SQL/params for Postgres/SQLite write and tx paths, patch_one/apply_patch SQL parity, injection-safe bound params, sql.pg compile smoke and DialectCaps matrix (D-06, D-07, SQL-12, SQL-14, SQL-15, T-06-20..T-06-24)
+- [Phase 06]: All four API forms verified from namespace consumer_all with local CFUser fixture: linq.from_vec, linq.iter.from, linq.query.from_vec and linq.sql build plus SQLite Memory insert-select-update-delete execution (PKG-05, D-09, SQL-11, SQL-12, SQL-14)
+- [Phase 06]: Tasks in 06-05 are type auto without tdd=true (test-only against already implemented 06-01..06-04 API), so no TDD RED/GREEN commit sequence applies; commits are three test(06-05) commits
+- [Phase 06]: Shared requirements PKG-05, SQL-06, SQL-07, SQL-08, SQL-09, SQL-11, SQL-12, SQL-14, SQL-15 stayed blocked by the ready-ids gate because sibling 06-06 declares all of them without a SUMMARY yet; none marked complete here
+- [Phase 06]: Task 2 Recorder tx tests push_exec(1i64) alongside push_begin because sql.Recorder defaults Exec to 0; Task 1 savepoint helper uses Result match instead of bare assert to keep needs { sql.Db } fails { sql.Error } (both confined to new test files)
 
 ### Pending Todos
 
@@ -300,6 +307,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T00:17:47.126Z
-Stopped at: Completed 06-04-PLAN.md
+Last session: 2026-12-27T00:24:59.334Z
+Stopped at: Completed 06-05-PLAN.md
 Resume file: None
