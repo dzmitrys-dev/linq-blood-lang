@@ -17,9 +17,9 @@
 
 - `blood check` — `ok: check`
 - `blood lint` — `ok: 0 lint findings`
-- `LINQ_PG_URL=postgres://postgres@127.0.0.1:32781/ferrohex_test BLOOD_NO_VERDICT_CACHE=1 blood test` — 264 passed
-- `LINQ_PG_URL=... BLOOD_NO_VERDICT_CACHE=1 blood test --release` — 264 passed
-- `BLOOD_NO_VERDICT_CACHE=1 blood test` (no DB env) — 264 passed
+- `LINQ_PG_URL=postgres://postgres@127.0.0.1:32781/ferrohex_test BLOOD_NO_VERDICT_CACHE=1 blood test` — 265 passed
+- `LINQ_PG_URL=... BLOOD_NO_VERDICT_CACHE=1 blood test --release` — 265 passed
+- `BLOOD_NO_VERDICT_CACHE=1 blood test` (no DB env) — 265 passed
 - `python3 scripts/doc_audit.py` — all gates 0, `mapping=ok`
 - `node scripts/api-snapshot.mjs` — `since 0.4.0: 0 changed or removed, 0 of them not announced, 0 added`
 - `npm run record:check --prefix site`, `npm run build --prefix site` — 25 pages, 1,292 links
