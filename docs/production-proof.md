@@ -35,7 +35,7 @@ Evidence is updated as Phases 11–13 land. Items without a row are not claimed 
 | Performance | Peak memory for a batched read of 1,000,000 rows | Phase 12 `each_batch` test (bounded batch memory) and 1M live PostgreSQL probe if available | In progress |
 | Performance | p99 at a fixed request rate with a full pool | Not yet measured; needs a load harness | Pending |
 | Compatibility | CI covers the oldest supported PostgreSQL and current one | `.github/workflows/ci.yml` `postgres` job: PostgreSQL 14 and 18 | Implemented |
-| Compatibility | PgBouncer transaction mode is tested | Pending CI service/test wiring | Pending |
+| Compatibility | PgBouncer transaction mode is tested | `.github/workflows/ci.yml` `pgbouncer` job runs `src/sql_pgbouncer_tests.blood` with PgBouncer 1.26 transaction mode and `stmt_cache: .Off`; verified locally with `edoburu/pgbouncer:latest` and local `LINQ_PGBOUNCER_URL` | Implemented |
 | Compatibility | A migration during traffic does not leave broken cached statements | `pkg/sql`/`pkg/sql.pg` `Pg.clear_stmt_caches` + migration tests; linq relies on `sql.Db` | Upstream + documented |
 | Security | Hostile values never appear in SQL text; tags and aliases are validated | `src/sql_phase8_tests.blood` injection tests; `src/sql_update_tests.blood`; `scripts/check-presentation.mjs` guard; `docs/contract.md` invariants | Done |
 | Security | Logs contain no parameter values | `pkg/sql` `SlowLog` logs SQL text without params; verified in `src/sql_tag_tests.blood` when tag feature lands | In progress |

@@ -68,6 +68,33 @@ jobs:
       - if: always()
         run: docker rm -f pg-test
 
+  # PgBouncer in transaction mode with statement caching off (consumer-side pattern).
+  pgbouncer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup-blood
+      - name: Start PostgreSQL and PgBouncer
+        run: |
+          docker run -d --name pg-bouncer-postgres \
+            -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=linq_test \
+            -p 5432:5432 postgres:18
+          for i in $(seq 1 40); do
+            docker exec pg-bouncer-postgres pg_isready -U postgres -d linq_test && break
+            sleep 1
+          done
+          docker run -d --name pg-bouncer --network host \
+            -e DB_HOST=127.0.0.1 -e DB_PORT=5432 -e DB_USER=postgres -e DB_NAME=linq_test \
+            -e AUTH_TYPE=trust -e POOL_MODE=transaction -e LISTEN_PORT=6432 \
+            edoburu/pgbouncer:latest
+          sleep 2
+          docker logs pg-bouncer | tail -5
+      - run: LINQ_PGBOUNCER_URL=postgres://postgres@127.0.0.1:6432/linq_test blood test --release -k pgbouncer
+      - if: always()
+        run: docker rm -f pg-bouncer pg-bouncer-postgres
+
   # Deterministic allocation metrics must not grow above the recorded baseline.
   allocations:
     runs-on: ubuntu-24.04
