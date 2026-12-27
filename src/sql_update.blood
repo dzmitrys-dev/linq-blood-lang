@@ -65,7 +65,8 @@ priv fn update_set_val<T>(move q: UpdateQ<T>, name: str, move val: sql.Val) -> U
 /// Assign `col = value` binding `value` as a `sql.Val` parameter through `sql.ToVal.to_val`
 /// (C# property assignment; `ToVal` failures such as `u64` above `i64::MAX` defer
 /// `sql.Error.Usage`). Duplicate columns record deferred `sql.Error.Usage`.
-pub fn UpdateQ.set<T, U: sql.ToVal>(move q: UpdateQ<T>, col: sql.Col<U>, value: U) -> UpdateQ<T> {
+pub fn UpdateQ.set<T: sql.Table, U: sql.ToVal>(move q: UpdateQ<T>, col: sql.Col<U>, value: U) -> UpdateQ<T> {
+    if sql.Col.table(col) != T.table_name() { return update_note_err(move q, sql.Error.Usage) }
     let name: str = sql.Col.name(col)
     match (try sql.ToVal.to_val(value)) {
         Result.Ok { value: ok_val } => update_set_val(move q, name, move ok_val),
@@ -75,9 +76,12 @@ pub fn UpdateQ.set<T, U: sql.ToVal>(move q: UpdateQ<T>, col: sql.Col<U>, value: 
 
 /// Assign `col = NULL` without a bind parameter (C# nullable clear; renders `"col" = NULL`).
 /// Duplicate columns record deferred `sql.Error.Usage`.
-pub fn UpdateQ.set_null<T, U>(move q: UpdateQ<T>, col: sql.Col<U>) -> UpdateQ<T> {
+pub fn UpdateQ.set_null<T: sql.Table, U>(move q: UpdateQ<T>, col: sql.Col<U>) -> UpdateQ<T> {
     let UpdateQ { u, err, dynamic_shape } = move q
     if err is Option.Some { .. } { return UpdateQ { u: u, err: err, dynamic_shape: dynamic_shape } }
+    if sql.Col.table(col) != T.table_name() {
+        return UpdateQ { u: u, err: Option.Some { value: sql.Error.Usage }, dynamic_shape: dynamic_shape }
+    }
     let name: str = sql.Col.name(col)
     match move u {
         Option.Some { value } => {
@@ -98,9 +102,12 @@ pub fn UpdateQ.set_null<T, U>(move q: UpdateQ<T>, col: sql.Col<U>) -> UpdateQ<T>
 /// Assign `col = DEFAULT` without a bind parameter (C# default-value reset); building for a
 /// dialect without `DialectCaps.has_set_default` (SQLite) fails `sql.Error.Usage`, while
 /// PostgreSQL renders `"col" = DEFAULT`.
-pub fn UpdateQ.set_default<T, U>(move q: UpdateQ<T>, col: sql.Col<U>) -> UpdateQ<T> {
+pub fn UpdateQ.set_default<T: sql.Table, U>(move q: UpdateQ<T>, col: sql.Col<U>) -> UpdateQ<T> {
     let UpdateQ { u, err, dynamic_shape } = move q
     if err is Option.Some { .. } { return UpdateQ { u: u, err: err, dynamic_shape: dynamic_shape } }
+    if sql.Col.table(col) != T.table_name() {
+        return UpdateQ { u: u, err: Option.Some { value: sql.Error.Usage }, dynamic_shape: dynamic_shape }
+    }
     let name: str = sql.Col.name(col)
     match move u {
         Option.Some { value } => {
@@ -123,9 +130,12 @@ pub fn UpdateQ.set_default<T, U>(move q: UpdateQ<T>, col: sql.Col<U>) -> UpdateQ
 /// (`.Some(Option.Some(v))` sets, `.Some(Option.None)` sets NULL, `.None` skips); use `set_null`
 /// or `set(col, Option.None)` to clear a nullable column. When no SET remains at all, building
 /// fails `sql.Error.Usage`.
-pub fn UpdateQ.set_if_some<T, U: sql.ToVal>(move q: UpdateQ<T>, col: sql.Col<U>, opt: Option<U>) -> UpdateQ<T> {
+pub fn UpdateQ.set_if_some<T: sql.Table, U: sql.ToVal>(move q: UpdateQ<T>, col: sql.Col<U>, opt: Option<U>) -> UpdateQ<T> {
     let UpdateQ { u, err, dynamic_shape } = move q
     if err is Option.Some { .. } { return UpdateQ { u: u, err: err, dynamic_shape: dynamic_shape } }
+    if sql.Col.table(col) != T.table_name() {
+        return UpdateQ { u: u, err: Option.Some { value: sql.Error.Usage }, dynamic_shape: dynamic_shape }
+    }
     let name: str = sql.Col.name(col)
     match move u {
         Option.Some { value } => {
@@ -150,7 +160,7 @@ pub fn UpdateQ.set_if_some<T, U: sql.ToVal>(move q: UpdateQ<T>, col: sql.Col<U>,
 /// SQLite build fails `sql.Error.Usage`, PostgreSQL renders `DEFAULT`), `.Set(v)` binds `v` as a
 /// `sql.Val` parameter. Nullary variants (`.Clear`/`.Default`/`.Unchanged`) need a typed local
 /// such as `let p: sql.FieldPatch<Option<str>> = sql.FieldPatch.Clear`.
-pub fn UpdateQ.set_patch<T, U: sql.ToVal, F: sql.PatchField>(
+pub fn UpdateQ.set_patch<T: sql.Table, U: sql.ToVal, F: sql.PatchField>(
     move q: UpdateQ<T>,
     col: sql.Col<U>,
     patch: F,
@@ -158,6 +168,9 @@ pub fn UpdateQ.set_patch<T, U: sql.ToVal, F: sql.PatchField>(
 ) -> UpdateQ<T> {
     let UpdateQ { u, err, dynamic_shape } = move q
     if err is Option.Some { .. } { return UpdateQ { u: u, err: err, dynamic_shape: dynamic_shape } }
+    if sql.Col.table(col) != T.table_name() {
+        return UpdateQ { u: u, err: Option.Some { value: sql.Error.Usage }, dynamic_shape: dynamic_shape }
+    }
     let name: str = sql.Col.name(col)
     match move u {
         Option.Some { value } => {
@@ -269,12 +282,20 @@ pub fn UpdateQ.where_if<T>(move q: UpdateQ<T>, cond: bool, pred: sql.Query) -> U
 /// delegates to `linq.sql.eq`, so `Option.None` renders `IS NULL` (never the 3VL trap `= NULL`),
 /// `Option.Some` binds the inner value as a `sql.Val` parameter, and the column is a typed
 /// `sql.ColumnRef`/`sql.Operand` pair rather than raw identifier text.
-pub fn UpdateQ.where_eq<T, U, C: ColumnRef<U>, X: Operand<U>>(
+pub fn UpdateQ.where_eq<T: sql.Table, U, C: ColumnRef<U>, X: Operand<U>>(
     move q: UpdateQ<T>,
     col: C,
     value: X
 ) -> UpdateQ<T> {
-    update_append_where(move q, eq(col, value))
+    let out: UpdateQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    match col.column_table() {
+        Option.Some { value: tbl } => {
+            if tbl != T.table_name() { return update_note_err(out, sql.Error.Usage) }
+        },
+        Option.None => ()
+    }
+    update_append_where(out, eq(col, value))
 }
 
 /// Explicitly permit building/executing this UPDATE with zero WHERE predicates (C# "update all"

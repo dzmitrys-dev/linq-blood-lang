@@ -448,7 +448,9 @@ Write builders share the deferred first-error-wins model, bind every value as
 `sql.Val`, gate `RETURNING` on `has_returning`, upsert on `has_on_conflict`,
 `set_default`/patch `.Default` on `has_set_default`, and reject exceedance of
 `max_bind_params` on `build`/`to_query_for` (and on the `SelectQ`/`InsertQ`/
-`DeleteQ` execution paths; `UpdateQ.exec` relies on the adapter).
+`DeleteQ` execution paths; `UpdateQ.exec` relies on the adapter). Typed
+`sql.Col` arguments to column methods must belong to `T` (`sql.Col.table(col)`
+== `T.table_name()`); a foreign handle records deferred `sql.Error.Usage`.
 `returning_one`/`returning_opt`/`returning_all<R: sql.Row>`
 default to `RETURNING <R.columns()>` unless `returning_star()` was called. See
 [docs/sql-builder.md](sql-builder.md#write-builders) and

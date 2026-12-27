@@ -18,6 +18,16 @@ pub struct UUserPatch {
     pub age: sql.FieldPatch<i64>
 }
 
+/// Second table fixture used to verify foreign-column rejection (table `uorders`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "uorders")
+pub struct UOrder {
+    pub id: i64,
+    pub email: str,
+    pub bio: Option<str>,
+    pub age: i64
+}
+
 test "sql write update golden" {
     let q1 = linq.sql.update<UUser>()
         .set(UUser.c().age, 31i64)
@@ -198,6 +208,73 @@ test "sql write update guards and errors" {
         Result.Err { error } => std.test.assert_eq("update empty where err", error, sql.Error.Usage),
         Result.Ok { .. } => assert false
     }
+}
+
+test "sql write update rejects foreign table columns" {
+    let q_set = linq.sql.update<UUser>()
+        .set(UOrder.c().age, 1i64)
+        .where_eq(UUser.c().id, 1i64)
+    assert !q_set.to_query().is_ok()
+    let r_set: Result<(str, Vec<sql.Val>), sql.Error> = try q_set.build(.Sqlite)
+    match move r_set {
+        Result.Err { error } => std.test.assert_eq("update foreign set err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_null = linq.sql.update<UUser>().set_null(UOrder.c().bio)
+    let r_null: Result<(str, Vec<sql.Val>), sql.Error> = try q_null.build(.Sqlite)
+    match move r_null {
+        Result.Err { error } => std.test.assert_eq("update foreign set_null err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_default = linq.sql.update<UUser>().set_default(UOrder.c().age)
+    let r_default: Result<(str, Vec<sql.Val>), sql.Error> = try q_default.build(.Sqlite)
+    match move r_default {
+        Result.Err { error } => std.test.assert_eq("update foreign set_default err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_some = linq.sql.update<UUser>().set_if_some(UOrder.c().email, Option<str>.Some("x"))
+    let r_some: Result<(str, Vec<sql.Val>), sql.Error> = try q_some.build(.Sqlite)
+    match move r_some {
+        Result.Err { error } => std.test.assert_eq("update foreign set_if_some err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let p_age: sql.FieldPatch<i64> = sql.FieldPatch.Set { value: 2i64 }
+    let q_patch = linq.sql.update<UUser>().set_patch(UOrder.c().age, p_age)
+    let r_patch: Result<(str, Vec<sql.Val>), sql.Error> = try q_patch.build(.Sqlite)
+    match move r_patch {
+        Result.Err { error } => std.test.assert_eq("update foreign set_patch err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_where = linq.sql.update<UUser>()
+        .set(UUser.c().age, 1i64)
+        .where_eq(UOrder.c().id, 1i64)
+    assert !q_where.to_query().is_ok()
+    let r_where: Result<(str, Vec<sql.Val>), sql.Error> = try q_where.build(.Sqlite)
+    match move r_where {
+        Result.Err { error } => std.test.assert_eq("update foreign where_eq err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    // Computed Expr operands carry no table metadata and remain accepted.
+    let q_expr = linq.sql.update<UUser>()
+        .set(UUser.c().age, 1i64)
+        .where_eq(linq.sql.col(UUser.c().id), 1i64)
+    let (s_expr, p_expr) = q_expr.build(.Sqlite)?
+    std.test.assert_eq(
+        "update expr where_eq sqlite sql",
+        s_expr,
+        "UPDATE \"wusers\" SET \"age\" = ? WHERE \"id\" = ?"
+    )
+    std.test.assert_eq(
+        "update expr where_eq sqlite params",
+        p_expr,
+        std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(1i64)])
+    )
 }
 
 test "sql write update sqlite returning" {

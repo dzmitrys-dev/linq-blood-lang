@@ -28,6 +28,8 @@ pub enum CompareOp {
 pub trait ColumnRef<T> {
     /// Write this reference into a query builder.
     fn write_column(x: Self, mut b: sql.QueryBuilder) from {}
+    /// Table name carried by a typed `sql.Col`; `Option.None` for computed `Expr` references.
+    fn column_table(x: Self) -> Option<str> { Option<str>.None }
 }
 
 /// Typed right-hand side of a predicate (C# comparison operand); every value binds as a
@@ -164,6 +166,9 @@ impl<T> Operand<T> for Expr<T> {
 /// `sql.Col<T>` is a typed column reference (C# column handle) rendered by pkg/sql quoting.
 impl<T> ColumnRef<T> for sql.Col<T> {
     fn write_column(x: sql.Col<T>, mut b: sql.QueryBuilder) { b.col(x) }
+    fn column_table(x: sql.Col<T>) -> Option<str> {
+        Option<str>.Some { value: sql.Col.table(x) }
+    }
 }
 
 /// A typed column is a column-to-column operand (C# `col1 == col2` comparison without a parameter).

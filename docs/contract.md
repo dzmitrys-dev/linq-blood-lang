@@ -983,6 +983,13 @@ new dependency (`pkg/sql` remains the only runtime dependency).
   WHERE predicates are never silently dropped; `UpdateQ` and `DeleteQ` refuse
   zero WHERE predicates without `allow_unbounded()`; `UpdateQ` refuses zero
   SET columns.
+- Column table ownership: typed `sql.Col` handles passed to
+  `InsertQ.set`/`set_many`/`on_conflict`/`do_update`,
+  `UpdateQ.set`/`set_null`/`set_default`/`set_if_some`/`set_patch`/`where_eq`,
+  and `DeleteQ.where_eq` must satisfy `sql.Col.table(col) == T.table_name()`;
+  a foreign handle records deferred `sql.Error.Usage`. Computed `Expr`
+  operands, `@derive(sql.Patch)` field names, and arbitrary `where(pred)`
+  fragments carry no table metadata and are not checked.
 - `returning_star()` appends `RETURNING *`. `returning_one<R: sql.Row>()`,
   `returning_opt<R>()` and `returning_all<R>()` default to
   `RETURNING <R.columns()>` (each name validated via `push_ident`) unless

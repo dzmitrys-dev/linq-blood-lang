@@ -86,12 +86,20 @@ pub fn DeleteQ.where_if<T>(move q: DeleteQ<T>, cond: bool, move pred: sql.Query)
 /// delegates to `linq.sql.eq`, so an `Option.None` value renders `IS NULL` (never the 3VL trap
 /// `= NULL`), an `Option.Some` binds the inner value as a `sql.Val` parameter, and the column is a
 /// typed `sql.Col<T>`/`Expr<T>` rather than raw identifier text.
-pub fn DeleteQ.where_eq<T, U, C: ColumnRef<U>, X: Operand<U>>(
+pub fn DeleteQ.where_eq<T: sql.Table, U, C: ColumnRef<U>, X: Operand<U>>(
     move q: DeleteQ<T>,
     col: C,
     value: X
 ) -> DeleteQ<T> {
-    q.where(eq(col, value))
+    let out: DeleteQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    match col.column_table() {
+        Option.Some { value: tbl } => {
+            if tbl != T.table_name() { return delete_note_err(out, sql.Error.Usage) }
+        },
+        Option.None => ()
+    }
+    out.where(eq(col, value))
 }
 
 /// Explicitly permit building/executing this DELETE with zero WHERE predicates (C# "delete all"

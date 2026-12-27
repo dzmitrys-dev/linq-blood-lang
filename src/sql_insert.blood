@@ -67,9 +67,10 @@ priv fn insert_note_err<T>(move q: InsertQ<T>, e: sql.Error) -> InsertQ<T> {
 /// (never SQL text). Duplicate columns, mixing with `set_many` rows other than one, mixing with
 /// `default_values()` and `ToVal` failures (`u64 > i64::MAX`) record a deferred `sql.Error` on
 /// the builder (first error wins).
-pub fn InsertQ.set<T, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, value: U) -> InsertQ<T> {
+pub fn InsertQ.set<T: sql.Table, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, value: U) -> InsertQ<T> {
     let out: InsertQ<T> = move q
     if out.err is Option.Some { .. } { return out }
+    if sql.Col.table(col) != T.table_name() { return insert_note_err(out, sql.Error.Usage) }
     let name: str = sql.Col.name(col)
     for i in 0u64..out.col_names.len() {
         if out.col_names[i] == name { return insert_note_err(out, sql.Error.Usage) }
@@ -97,9 +98,10 @@ pub fn InsertQ.set<T, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, value: 
 /// (row-major order across columns at render time). Every column must carry the same row count
 /// and the list must be non-empty; duplicate columns, row-count mismatch, an empty list, mixing
 /// with `default_values()` and `ToVal` failures record a deferred `sql.Error` (first error wins).
-pub fn InsertQ.set_many<T, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, values: [U]) -> InsertQ<T> {
+pub fn InsertQ.set_many<T: sql.Table, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, values: [U]) -> InsertQ<T> {
     let out: InsertQ<T> = move q
     if out.err is Option.Some { .. } { return out }
+    if sql.Col.table(col) != T.table_name() { return insert_note_err(out, sql.Error.Usage) }
     let name: str = sql.Col.name(col)
     for i in 0u64..out.col_names.len() {
         if out.col_names[i] == name { return insert_note_err(out, sql.Error.Usage) }
@@ -146,9 +148,10 @@ pub fn InsertQ.default_values<T>(move q: InsertQ<T>) -> InsertQ<T> {
 /// before `do_nothing`/`do_update`. v1 limitations: no `excluded` column references, no conflict
 /// `WHERE`/partial-index filter target, and no multi-row chunking (a conflicting upsert fails
 /// with the dialect's deferred `sql.Error`).
-pub fn InsertQ.on_conflict<T, U>(move q: InsertQ<T>, col: sql.Col<U>) -> InsertQ<T> {
+pub fn InsertQ.on_conflict<T: sql.Table, U>(move q: InsertQ<T>, col: sql.Col<U>) -> InsertQ<T> {
     let out: InsertQ<T> = move q
     if out.err is Option.Some { .. } { return out }
+    if sql.Col.table(col) != T.table_name() { return insert_note_err(out, sql.Error.Usage) }
     let name: str = sql.Col.name(col)
     for i in 0u64..out.conflict_names.len() {
         if out.conflict_names[i] == name { return insert_note_err(out, sql.Error.Usage) }
@@ -178,9 +181,10 @@ pub fn InsertQ.do_nothing<T>(move q: InsertQ<T>) -> InsertQ<T> {
 /// records deferred `sql.Error.Usage`. Call repeatedly for multiple assignments (call order is
 /// preserved). v1 limitations: no `excluded` references, no conflict `WHERE`/partial-index target,
 /// and no multi-row chunking.
-pub fn InsertQ.do_update<T, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, value: U) -> InsertQ<T> {
+pub fn InsertQ.do_update<T: sql.Table, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, value: U) -> InsertQ<T> {
     let out: InsertQ<T> = move q
     if out.err is Option.Some { .. } { return out }
+    if sql.Col.table(col) != T.table_name() { return insert_note_err(out, sql.Error.Usage) }
     if out.conflict_cols.len() == 0u64 { return insert_note_err(out, sql.Error.Usage) }
     if out.conflict_mode is ConflictMode.DoNothing { return insert_note_err(out, sql.Error.Usage) }
     let name: str = sql.Col.name(col)

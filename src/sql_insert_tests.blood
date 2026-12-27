@@ -32,6 +32,16 @@ pub struct WIdRow {
     pub id: i64
 }
 
+/// Second table fixture used to verify foreign-column rejection (table `worders`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "worders")
+pub struct WOrder {
+    pub id: i64,
+    pub email: str,
+    pub bio: Option<str>,
+    pub age: i64
+}
+
 test "sql write insert golden" {
     let q1 = linq.sql.insert<WUser>()
         .set(WUser.c().id, 1i64)
@@ -559,6 +569,48 @@ test "sql write insert default values upsert rejected" {
             ),
             Result.Ok { .. } => assert false
         }
+    }
+}
+
+test "sql write insert rejects foreign table columns" {
+    let q_set = linq.sql.insert<WUser>().set(WOrder.c().id, 1i64)
+    assert !q_set.to_query().is_ok()
+    let r_set: Result<(str, Vec<sql.Val>), sql.Error> = try q_set.build(.Sqlite)
+    match move r_set {
+        Result.Err { error } => std.test.assert_eq("insert foreign set err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_many = linq.sql.insert<WUser>().set_many(WOrder.c().id, [1i64, 2i64])
+    assert !q_many.to_query().is_ok()
+    let r_many: Result<(str, Vec<sql.Val>), sql.Error> = try q_many.build(.Sqlite)
+    match move r_many {
+        Result.Err { error } => std.test.assert_eq("insert foreign set_many err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_oc = linq.sql.insert<WUser>()
+        .set(WUser.c().id, 1i64)
+        .set(WUser.c().email, "a")
+        .on_conflict(WOrder.c().email)
+        .do_nothing()
+    assert !q_oc.to_query().is_ok()
+    let r_oc: Result<(str, Vec<sql.Val>), sql.Error> = try q_oc.build(.Sqlite)
+    match move r_oc {
+        Result.Err { error } => std.test.assert_eq("insert foreign on_conflict err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_du = linq.sql.insert<WUser>()
+        .set(WUser.c().id, 1i64)
+        .set(WUser.c().email, "a")
+        .on_conflict(WUser.c().email)
+        .do_update(WOrder.c().age, 1i64)
+    assert !q_du.to_query().is_ok()
+    let r_du: Result<(str, Vec<sql.Val>), sql.Error> = try q_du.build(.Sqlite)
+    match move r_du {
+        Result.Err { error } => std.test.assert_eq("insert foreign do_update err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
     }
 }
 

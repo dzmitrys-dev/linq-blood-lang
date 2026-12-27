@@ -10,6 +10,16 @@ pub struct DUser {
     pub age: i64
 }
 
+/// Second table fixture used to verify foreign-column rejection (table `dorders`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "dorders")
+pub struct DOrder {
+    pub id: i64,
+    pub email: str,
+    pub bio: Option<str>,
+    pub age: i64
+}
+
 test "sql write delete golden" {
     let q1 = linq.sql.delete<DUser>().where_eq(DUser.c().id, 1i64)
     let (s1, p1) = q1.build(.Sqlite)?
@@ -250,6 +260,29 @@ test "sql write delete guards and errors" {
     let (s_some, p_some) = q_some.build(.Sqlite)?
     std.test.assert_eq("delete where_eq some sqlite sql", s_some, "DELETE FROM \"wusers\" WHERE \"bio\" = ?")
     std.test.assert_eq("delete where_eq some sqlite params", p_some, std.slice.to_vec([sql.Val.Text("x")]))
+}
+
+test "sql write delete rejects foreign table columns" {
+    let q_foreign = linq.sql.delete<DUser>().where_eq(DOrder.c().id, 1i64)
+    assert !q_foreign.to_query().is_ok()
+    let r_foreign: Result<(str, Vec<sql.Val>), sql.Error> = try q_foreign.build(.Sqlite)
+    match move r_foreign {
+        Result.Err { error } => std.test.assert_eq("delete foreign where_eq err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+    // Computed Expr operands carry no table metadata and remain accepted.
+    let q_expr = linq.sql.delete<DUser>().where_eq(linq.sql.col(DUser.c().id), 1i64)
+    let (s_expr, p_expr) = q_expr.build(.Sqlite)?
+    std.test.assert_eq(
+        "delete expr where_eq sqlite sql",
+        s_expr,
+        "DELETE FROM \"wusers\" WHERE \"id\" = ?"
+    )
+    std.test.assert_eq(
+        "delete expr where_eq sqlite params",
+        p_expr,
+        std.slice.to_vec([sql.Val.Int(1i64)])
+    )
 }
 
 test "sql write delete pg dollar quote predicate" {

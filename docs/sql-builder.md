@@ -410,6 +410,14 @@ check); `to_query_for(dialect)` applies dialect capabilities and the bind
 limit and returns an errored `sql.Query` preserving the builder's
 `PrepareMode` on failure.
 
+Typed `sql.Col` handles passed to column methods (`InsertQ.set`/`set_many`/
+`on_conflict`/`do_update`, `UpdateQ.set`/`set_null`/`set_default`/`set_if_some`/
+`set_patch`/`where_eq`, `DeleteQ.where_eq`) are table-checked: `sql.Col.table(col)`
+must equal `T.table_name()`, otherwise deferred `sql.Error.Usage` is recorded.
+Computed `Expr` operands (`linq.sql.col`/`col_as`), patch field names resolved by
+`@derive(sql.Patch)`, and arbitrary `where(pred)` fragments carry no table
+metadata and are not validated this way.
+
 ### INSERT and upsert — `InsertQ<T>`
 
 `linq.sql.insert<T>()` starts from `T.table()` and returns `InsertQ<T>`.
