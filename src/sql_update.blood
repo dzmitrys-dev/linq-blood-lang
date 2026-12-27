@@ -309,15 +309,30 @@ pub fn UpdateQ.to_sql<T>(q: UpdateQ<T>, dialect: sql.Dialect) -> str fails { sql
 }
 
 /// Re-encode a rendered SQLite/MySQL-style `?`-placeholder statement into a neutral `sql.Query`
-/// (`lit` chunks + `push_val` holes); a placeholder/parameter count mismatch records deferred
-/// `sql.Error.Usage` and returns an errored query.
-priv fn rehole_qmark(rendered: str, params: Vec<sql.Val>) -> sql.Query {
+/// (`lit` chunks + `push_val` holes), skipping quoted literals/identifiers and comments using
+/// `pkg/sql`'s lexical span scanner for `dialect` so `?` inside them is preserved as SQL text.
+/// A placeholder/parameter count mismatch records deferred `sql.Error.Usage` and returns an
+/// errored query.
+priv fn rehole_qmark(rendered: str, params: Vec<sql.Val>, dialect: sql.Dialect) -> sql.Query {
     let b = sql.begin(params.len(), rendered.len())
     let bs: [u8] = rendered
     let n: u64 = bs.len()
     let start: u64 = 0u64
     let pi: u64 = 0u64
-    for i in 0u64..n {
+    let i: u64 = 0u64
+    while i < n {
+        let span_res: Result<u64, sql.Error> = try sql.internal.skip_sql_span(rendered, i, dialect)
+        let span_end: u64 = match move span_res {
+            Result.Ok { value } => value,
+            Result.Err { error } => {
+                b.record_error(error)
+                return b.finish()
+            }
+        }
+        if span_end > i {
+            i = span_end
+            continue
+        }
         if bs[i] == 63u8 {
             let chunk: view str = rendered[start..i]
             b.lit(chunk.clone())
@@ -329,6 +344,7 @@ priv fn rehole_qmark(rendered: str, params: Vec<sql.Val>) -> sql.Query {
             pi += 1u64
             start = i + 1u64
         }
+        i += 1u64
     }
     if pi != params.len() {
         b.record_error(sql.Error.Usage)
@@ -342,10 +358,14 @@ priv fn rehole_qmark(rendered: str, params: Vec<sql.Val>) -> sql.Query {
 }
 
 /// Re-encode a rendered PostgreSQL/DuckDB-style `$1..$n`-placeholder statement into a neutral
-/// `sql.Query` (`lit` chunks + `push_val` holes); placeholders must be consecutive starting at
-/// `$1` and match `params.len()`, otherwise deferred `sql.Error.Usage` is recorded and an errored
-/// query is returned.
-priv fn rehole_dollar(rendered: str, params: Vec<sql.Val>) -> sql.Query {
+/// `sql.Query` (`lit` chunks + `push_val` holes), skipping quoted literals/identifiers, comments,
+/// and dollar-quoted literals using `pkg/sql`'s lexical span scanner for `dialect` so a literal
+/// `$` (for example `'$1'` or `$$abc$$`) is not mistaken for a placeholder. A `$` starts a
+/// placeholder only where `sql.internal.can_start_dollar_token` allows it and ASCII digits follow;
+/// number accumulation is checked (`u64` overflow records deferred `sql.Error.Usage`).
+/// Placeholders must be consecutive starting at `$1` and match `params.len()`, otherwise deferred
+/// `sql.Error.Usage` is recorded and an errored query is returned.
+priv fn rehole_dollar(rendered: str, params: Vec<sql.Val>, dialect: sql.Dialect) -> sql.Query {
     let b = sql.begin(params.len(), rendered.len())
     let bs: [u8] = rendered
     let n: u64 = bs.len()
@@ -353,27 +373,47 @@ priv fn rehole_dollar(rendered: str, params: Vec<sql.Val>) -> sql.Query {
     let i: u64 = 0u64
     let next_idx: u64 = 1u64
     while i < n {
-        if bs[i] == 36u8 {
+        let span_res: Result<u64, sql.Error> = try sql.internal.skip_sql_span(rendered, i, dialect)
+        let span_end: u64 = match move span_res {
+            Result.Ok { value } => value,
+            Result.Err { error } => {
+                b.record_error(error)
+                return b.finish()
+            }
+        }
+        if span_end > i {
+            i = span_end
+            continue
+        }
+        if bs[i] == 36u8 && sql.internal.can_start_dollar_token(rendered, i) {
             let j0: u64 = i + 1u64
             let j: u64 = j0
             let acc: u64 = 0u64
+            let bad: bool = false
             while j < n && bs[j] >= 48u8 && bs[j] <= 57u8 {
-                acc = acc * 10u64 + (bs[j] - 48u8).to_u64()
+                let d: u64 = (bs[j] - 48u8).to_u64()
+                if acc > (std.u64.MAX - d) / 10u64 {
+                    bad = true
+                    break
+                }
+                acc = acc * 10u64 + d
                 j += 1u64
             }
-            if j == j0 || acc != next_idx || acc > params.len() {
-                b.record_error(sql.Error.Usage)
-                return b.finish()
+            if j > j0 {
+                if bad || acc != next_idx || acc > params.len() {
+                    b.record_error(sql.Error.Usage)
+                    return b.finish()
+                }
+                let chunk: view str = rendered[start..i]
+                b.lit(chunk.clone())
+                b.push_val(params[acc - 1u64].clone())
+                next_idx += 1u64
+                i = j
+                start = j
+                continue
             }
-            let chunk: view str = rendered[start..i]
-            b.lit(chunk.clone())
-            b.push_val(params[acc - 1u64].clone())
-            next_idx += 1u64
-            i = j
-            start = j
-        } else {
-            i += 1u64
         }
+        i += 1u64
     }
     if next_idx - 1u64 != params.len() {
         b.record_error(sql.Error.Usage)
@@ -390,9 +430,9 @@ priv fn rehole_dollar(rendered: str, params: Vec<sql.Val>) -> sql.Query {
 /// `DialectCaps.dollar_params`.
 priv fn update_rehole(rendered: str, params: Vec<sql.Val>, dialect: sql.Dialect) -> sql.Query {
     if dialect.caps().dollar_params {
-        rehole_dollar(rendered, params)
+        rehole_dollar(rendered, params, dialect)
     } else {
-        rehole_qmark(rendered, params)
+        rehole_qmark(rendered, params, dialect)
     }
 }
 
@@ -402,12 +442,13 @@ priv fn update_rehole(rendered: str, params: Vec<sql.Val>, dialect: sql.Dialect)
 /// SQLite render fails (e.g. `SET DEFAULT` gated on SQLite), and returns an errored `sql.Query`
 /// when both fail. Structural guards apply (`q.err`, zero SET, no WHERE without
 /// `allow_unbounded()`), while dialect capability gates and the bind-parameter limit do not
-/// (documented preview form — do not execute a `to_query()` preview for gated UPDATEs). Caveat:
-/// re-encoding assumes rendered SQL has no literal `?`/`$n` outside placeholders; typed
-/// predicates bind values, but a raw `sql.frag` containing literal `?`/`$n` in `where` may be
-/// misread. Execution uses `build`/`exec`/`returning_*`, which delegate to `sql.Update` directly
-/// and are unaffected. `UpdateQ` has no `with_prepare` because `pkg/sql` `Update` auto-caches
-/// static-shape statements.
+/// (documented preview form — do not execute a `to_query()` preview for gated UPDATEs).
+/// Re-encoding skips quoted literals/identifiers and comments via `pkg/sql`'s lexical span
+/// scanner, so literal `?`/`$n` inside them is preserved; an unquoted placeholder-shaped token
+/// in raw `sql.frag` is still interpreted as a placeholder (count/sequence mismatch records
+/// `sql.Error.Usage`, and numeric overflow is checked). Execution uses
+/// `build`/`exec`/`returning_*`, which delegate to `sql.Update` directly and are unaffected.
+/// `UpdateQ` has no `with_prepare` because `pkg/sql` `Update` auto-caches static-shape statements.
 pub fn UpdateQ.to_query<T>(q: UpdateQ<T>) -> sql.Query {
     match q.err {
         Option.Some { value } => { return error_query(value, sql.PrepareMode.Auto) },
@@ -419,14 +460,14 @@ pub fn UpdateQ.to_query<T>(q: UpdateQ<T>) -> sql.Query {
             match move r_sq {
                 Result.Ok { value } => {
                     let (s, params) = value
-                    rehole_qmark(s, params)
+                    rehole_qmark(s, params, .Sqlite)
                 },
                 Result.Err { error: sq_err } => {
                     let r_pg: Result<(str, Vec<sql.Val>), sql.Error> = try sql.Update.build(value, .Postgres)
                     match move r_pg {
                         Result.Ok { value } => {
                             let (s, params) = value
-                            rehole_dollar(s, params)
+                            rehole_dollar(s, params, .Postgres)
                         },
                         Result.Err { .. } => error_query(sq_err, sql.PrepareMode.Auto)
                     }
@@ -442,8 +483,9 @@ pub fn UpdateQ.to_query<T>(q: UpdateQ<T>) -> sql.Query {
 /// the dialect bind-parameter limit (`params.len() > max_bind_params`: SQLite 32,766 /
 /// PostgreSQL 32,767 -> `sql.Error.Usage`), and re-encodes placeholders into a neutral
 /// `sql.Query` (`$n` when `DialectCaps.dollar_params`, else `?`). Gate/limit/build failures return
-/// an errored `sql.Query` preserving `PrepareMode.Auto`; the raw-`sql.frag` literal-placeholder
-/// caveat documented on `to_query` applies here too (typed predicates bind values).
+/// an errored `sql.Query` preserving `PrepareMode.Auto`; re-encoding skips quoted literals,
+/// identifiers, comments, and dollar-quoted literals, while an unquoted placeholder-shaped token
+/// in raw `sql.frag` is still interpreted as a placeholder (as documented on `to_query`).
 pub fn UpdateQ.to_query_for<T>(q: UpdateQ<T>, dialect: sql.Dialect) -> sql.Query {
     match q.err {
         Option.Some { value } => { return error_query(value, sql.PrepareMode.Auto) },

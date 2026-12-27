@@ -469,3 +469,93 @@ test "sql write update to_query and bind limit" {
     let r_over_pg: Result<(str, Vec<sql.Val>), sql.Error> = try over.build(.Postgres)
     assert r_over_pg.is_ok()
 }
+
+test "sql write update to_query placeholder scanning" {
+    let q_over = linq.sql.update<UUser>()
+        .set(UUser.c().age, 1i64)
+        .where(sql.frag("x = $99999999999999999999999999"))
+    let tq_over = q_over.to_query_for(.Postgres)
+    assert !tq_over.is_ok()
+    let r_over: Result<(str, Vec<sql.Val>), sql.Error> = try tq_over.build(.Postgres)
+    match move r_over {
+        Result.Err { error } => std.test.assert_eq(
+            "update to_query_for pg overflow err",
+            error,
+            sql.Error.Usage
+        ),
+        Result.Ok { .. } => assert false
+    }
+
+    let q_lit = linq.sql.update<UUser>()
+        .set(UUser.c().age, 31i64)
+        .where(sql.frag(r"email <> '$1'"))
+    let (s_lit, p_lit) = q_lit.build(.Postgres)?
+    std.test.assert_eq(
+        "update pg literal dollar sql",
+        s_lit,
+        r#"UPDATE "wusers" SET "age" = $1 WHERE email <> '$1'"#
+    )
+    let tq_lit = q_lit.to_query_for(.Postgres)
+    assert tq_lit.is_ok()
+    let (ts_lit, tp_lit) = tq_lit.build(.Postgres)?
+    std.test.assert_eq("update to_query_for pg literal dollar sql parity", ts_lit, s_lit)
+    std.test.assert_eq("update to_query_for pg literal dollar params parity", tp_lit, p_lit)
+
+    let q_dq = linq.sql.update<UUser>()
+        .set(UUser.c().age, 32i64)
+        .where(sql.frag(r"bio::text <> $$abc$$"))
+    let (s_dq, p_dq) = q_dq.build(.Postgres)?
+    std.test.assert_eq(
+        "update pg dollar quote sql",
+        s_dq,
+        r#"UPDATE "wusers" SET "age" = $1 WHERE bio::text <> $$abc$$"#
+    )
+    let tq_dq = q_dq.to_query_for(.Postgres)
+    assert tq_dq.is_ok()
+    let (ts_dq, tp_dq) = tq_dq.build(.Postgres)?
+    std.test.assert_eq("update to_query_for pg dollar quote sql parity", ts_dq, s_dq)
+    std.test.assert_eq("update to_query_for pg dollar quote params parity", tp_dq, p_dq)
+
+    let q_tag = linq.sql.update<UUser>()
+        .set(UUser.c().age, 33i64)
+        .where(sql.frag(r"bio <> $q$abc $1$q$"))
+    let (s_tag, p_tag) = q_tag.build(.Postgres)?
+    std.test.assert_eq(
+        "update pg tagged dollar quote sql",
+        s_tag,
+        r#"UPDATE "wusers" SET "age" = $1 WHERE bio <> $q$abc $1$q$"#
+    )
+    let tq_tag = q_tag.to_query_for(.Postgres)
+    assert tq_tag.is_ok()
+    let (ts_tag, tp_tag) = tq_tag.build(.Postgres)?
+    std.test.assert_eq("update to_query_for pg tagged dollar sql parity", ts_tag, s_tag)
+    std.test.assert_eq("update to_query_for pg tagged dollar params parity", tp_tag, p_tag)
+
+    let q_comment = linq.sql.update<UUser>()
+        .set(UUser.c().age, 34i64)
+        .where(sql.frag(r"age > 10 -- $1"))
+    let tq_comment = q_comment.to_query_for(.Postgres)
+    assert tq_comment.is_ok()
+    let (ts_comment, tp_comment) = tq_comment.build(.Postgres)?
+    assert ts_comment.contains(r"-- $1")
+    std.test.assert_eq(
+        "update to_query_for pg comment params",
+        tp_comment,
+        std.slice.to_vec([sql.Val.Int(34i64)])
+    )
+
+    let q_lit_sq = linq.sql.update<UUser>()
+        .set(UUser.c().age, 35i64)
+        .where(sql.frag("email <> '?'"))
+    let (s_lit_sq, p_lit_sq) = q_lit_sq.build(.Sqlite)?
+    std.test.assert_eq(
+        "update sqlite literal qmark sql",
+        s_lit_sq,
+        "UPDATE \"wusers\" SET \"age\" = ? WHERE email <> '?'"
+    )
+    let tq_lit_sq = q_lit_sq.to_query_for(.Sqlite)
+    assert tq_lit_sq.is_ok()
+    let (ts_lit_sq, tp_lit_sq) = tq_lit_sq.build(.Sqlite)?
+    std.test.assert_eq("update to_query_for sqlite literal qmark sql parity", ts_lit_sq, s_lit_sq)
+    std.test.assert_eq("update to_query_for sqlite literal qmark params parity", tp_lit_sq, p_lit_sq)
+}
