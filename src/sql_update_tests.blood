@@ -10,6 +10,14 @@ pub struct UUser {
     pub age: i64
 }
 
+/// Patch fixture for UPDATE patch interop tests (`std.FieldPatch`/`sql.FieldPatch` fields).
+@derive(sql.Patch, Eq, Show)
+pub struct UUserPatch {
+    pub email: std.FieldPatch<str>,
+    pub bio: sql.FieldPatch<Option<str>>,
+    pub age: sql.FieldPatch<i64>
+}
+
 test "sql write update golden" {
     let q1 = linq.sql.update<UUser>()
         .set(UUser.c().age, 31i64)
@@ -248,4 +256,216 @@ test "sql write update sqlite returning" {
             Result.Ok { .. } => assert false
         }
     }
+}
+
+test "sql write update patch" {
+    let p_age: sql.FieldPatch<i64> = sql.FieldPatch.Set { value: 9i64 }
+    let p_bio: sql.FieldPatch<Option<str>> = sql.FieldPatch.Clear
+    let p_email: std.FieldPatch<str> = std.FieldPatch.Set { value: "p@example.com" }
+    let q1 = linq.sql.update<UUser>()
+        .set_patch(UUser.c().age, p_age)
+        .set_patch(UUser.c().bio, p_bio)
+        .set_patch(UUser.c().email, p_email, true)
+        .where_eq(UUser.c().id, 1i64)
+    let (s1, p1) = q1.build(.Sqlite)?
+    std.test.assert_eq(
+        "update patch sqlite sql",
+        s1,
+        "UPDATE \"wusers\" SET \"age\" = ?, \"bio\" = NULL, \"email\" = ? WHERE \"id\" = ?"
+    )
+    std.test.assert_eq(
+        "update patch params",
+        p1,
+        std.slice.to_vec([sql.Val.Int(9i64), sql.Val.Text("p@example.com"), sql.Val.Int(1i64)])
+    )
+
+    let p_clear: std.FieldPatch<str> = std.FieldPatch.Clear
+    let q2 = linq.sql.update<UUser>()
+        .set_patch(UUser.c().email, p_clear, true)
+        .where_eq(UUser.c().id, 1i64)
+    let r2: Result<(str, Vec<sql.Val>), sql.Error> = try q2.build(.Sqlite)
+    match move r2 {
+        Result.Err { error } => std.test.assert_eq("update patch clear not null err", error, sql.Error.Constraint),
+        Result.Ok { .. } => assert false
+    }
+
+    let p_default: sql.FieldPatch<i64> = sql.FieldPatch.Default
+    let q3 = linq.sql.update<UUser>()
+        .set_patch(UUser.c().age, p_default)
+        .where_eq(UUser.c().id, 1i64)
+    let r3: Result<(str, Vec<sql.Val>), sql.Error> = try q3.build(.Sqlite)
+    match move r3 {
+        Result.Err { error } => std.test.assert_eq("update patch default sqlite err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+    let (s3, p3) = q3.build(.Postgres)?
+    std.test.assert_eq(
+        "update patch default pg sql",
+        s3,
+        "UPDATE \"wusers\" SET \"age\" = DEFAULT WHERE \"id\" = $1"
+    )
+    std.test.assert_eq("update patch default pg params", p3, std.slice.to_vec([sql.Val.Int(1i64)]))
+
+    let patch = UUserPatch {
+        email: std.FieldPatch.Set { value: "new@example.com" },
+        bio: sql.FieldPatch.Clear,
+        age: sql.FieldPatch.Unchanged
+    }
+    let q4 = linq.sql.update<UUser>().apply_patch(patch).where_eq(UUser.c().id, 1i64)
+    let (s4, p4) = q4.build(.Sqlite)?
+    std.test.assert_eq(
+        "update apply patch sqlite sql",
+        s4,
+        "UPDATE \"wusers\" SET \"email\" = ?, \"bio\" = NULL WHERE \"id\" = ?"
+    )
+    std.test.assert_eq(
+        "update apply patch params",
+        p4,
+        std.slice.to_vec([sql.Val.Text("new@example.com"), sql.Val.Int(1i64)])
+    )
+    let (tq4s, tq4p) = q4.to_query().build(.Sqlite)?
+    std.test.assert_eq("update apply patch to_query sqlite sql", tq4s, s4)
+    std.test.assert_eq("update apply patch to_query sqlite params", tq4p, p4)
+
+    let p_unchanged: sql.FieldPatch<i64> = sql.FieldPatch.Unchanged
+    let q5 = linq.sql.update<UUser>()
+        .set_patch(UUser.c().age, p_unchanged)
+        .where_eq(UUser.c().id, 1i64)
+    let r5: Result<(str, Vec<sql.Val>), sql.Error> = try q5.build(.Sqlite)
+    match move r5 {
+        Result.Err { error } => std.test.assert_eq("update patch unchanged zero set err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+}
+
+test "sql write update sqlite patch" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(UUser.create_table_sql(.Sqlite))?
+        let seeded: i64 = linq.sql.insert<UUser>()
+            .set(UUser.c().id, 1i64)
+            .set(UUser.c().email, "alice@example.com")
+            .set(UUser.c().bio, Option<str>.Some("bio"))
+            .set(UUser.c().age, 30i64)
+            .exec()?
+        std.test.assert_eq("update sqlite patch seed", seeded, 1i64)
+
+        let patch1 = UUserPatch {
+            email: std.FieldPatch.Set { value: "alice2@example.com" },
+            bio: sql.FieldPatch.Unchanged,
+            age: sql.FieldPatch.Set { value: 43i64 }
+        }
+        let patched: UUser = linq.sql.update<UUser>()
+            .apply_patch(patch1)
+            .where_eq(UUser.c().id, 1i64)
+            .returning_one()?
+        std.test.assert_eq("update sqlite apply patch email", patched.email, "alice2@example.com")
+        std.test.assert_eq("update sqlite apply patch age", patched.age, 43i64)
+
+        let patch2 = UUserPatch {
+            email: std.FieldPatch.Unchanged,
+            bio: sql.FieldPatch.Set { value: Option<str>.Some("bio2") },
+            age: sql.FieldPatch.Unchanged
+        }
+        let got2: UUser = sql.patch_one<UUser, UUserPatch, i64>(1i64, patch2)?
+        std.test.assert_eq("update sqlite patch_one bio", got2.bio, Option<str>.Some("bio2"))
+
+        let p_clear: std.FieldPatch<str> = std.FieldPatch.Clear
+        let r_clear: Result<i64, sql.Error> = try linq.sql.update<UUser>()
+            .set_patch(UUser.c().email, p_clear, true)
+            .where_eq(UUser.c().id, 1i64)
+            .exec()
+        match move r_clear {
+            Result.Err { error } => std.test.assert_eq(
+                "update sqlite clear not null exec err",
+                error,
+                sql.Error.Constraint
+            ),
+            Result.Ok { .. } => assert false
+        }
+    }
+}
+
+test "sql write update to_query and bind limit" {
+    let q1 = linq.sql.update<UUser>()
+        .set(UUser.c().age, 31i64)
+        .where_eq(UUser.c().id, 1i64)
+    let (s1, p1) = q1.build(.Sqlite)?
+    let (tq1s, tq1p) = q1.to_query().build(.Sqlite)?
+    std.test.assert_eq("update to_query sqlite sql parity", tq1s, s1)
+    std.test.assert_eq("update to_query sqlite params parity", tq1p, p1)
+    let (s1p, p1p) = q1.build(.Postgres)?
+    let (tq1ps, tq1pp) = q1.to_query().build(.Postgres)?
+    std.test.assert_eq("update to_query pg sql parity", tq1ps, s1p)
+    std.test.assert_eq("update to_query pg params parity", tq1pp, p1p)
+
+    let q_def = linq.sql.update<UUser>()
+        .set_default(UUser.c().age)
+        .where_eq(UUser.c().id, 1i64)
+    let (sd, pd) = q_def.build(.Postgres)?
+    let (tq_ds, tq_dp) = q_def.to_query().build(.Postgres)?
+    std.test.assert_eq("update default to_query pg sql parity", tq_ds, sd)
+    std.test.assert_eq("update default to_query pg params parity", tq_dp, pd)
+    let tq_for_sq = q_def.to_query_for(.Sqlite)
+    assert !tq_for_sq.is_ok()
+    std.test.assert_eq(
+        "update default to_query_for sqlite prepare mode",
+        tq_for_sq.prepare_mode(),
+        sql.PrepareMode.Auto
+    )
+    assert q_def.to_query_for(.Postgres).is_ok()
+
+    let q_no_where = linq.sql.update<UUser>().set(UUser.c().age, 1i64)
+    assert !q_no_where.to_query().is_ok()
+    let q_unbounded = linq.sql.update<UUser>()
+        .set(UUser.c().age, 1i64)
+        .allow_unbounded()
+    assert q_unbounded.to_query().is_ok()
+    let (s_unb, _p_unb) = q_unbounded.build(.Sqlite)?
+    std.test.assert_eq("update to_query allow unbounded sqlite sql", s_unb, "UPDATE \"wusers\" SET \"age\" = ?")
+
+    let q_blank = linq.sql.update<UUser>()
+        .set(UUser.c().age, 1i64)
+        .where(sql.frag("   "))
+    let r_blank: Result<(str, Vec<sql.Val>), sql.Error> = try q_blank.build(.Sqlite)
+    match move r_blank {
+        Result.Err { error } => std.test.assert_eq("update blank where build err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+    assert !q_blank.to_query().is_ok()
+
+    let wif = linq.sql.update<UUser>()
+        .set(UUser.c().age, 1i64)
+        .where_if(false, sql.frag("   "))
+        .allow_unbounded()
+    let (s_wif, _p_wif) = wif.build(.Sqlite)?
+    std.test.assert_eq(
+        "update where_if false blank allow unbounded sqlite sql",
+        s_wif,
+        "UPDATE \"wusers\" SET \"age\" = ?"
+    )
+
+    let many: Vec<i64> = Vec.with_capacity<i64>(32767u64)
+    for i in 0u64..32767u64 {
+        many.push(i.to_i64())
+    }
+    let view: [i64] = many.view_of()
+
+    let at_limit = linq.sql.update<UUser>()
+        .set(UUser.c().age, 1i64)
+        .where(linq.sql.in_list(UUser.c().id, view[0..32765u64]))
+    let r_limit: Result<(str, Vec<sql.Val>), sql.Error> = try at_limit.build(.Sqlite)
+    assert r_limit.is_ok()
+
+    let over = linq.sql.update<UUser>()
+        .set(UUser.c().age, 1i64)
+        .where(linq.sql.in_list(UUser.c().id, view[0..32766u64]))
+    let r_over_sqlite: Result<(str, Vec<sql.Val>), sql.Error> = try over.build(.Sqlite)
+    match move r_over_sqlite {
+        Result.Err { error } => std.test.assert_eq("update bind limit sqlite err", error, sql.Error.Usage),
+        Result.Ok { .. } => assert false
+    }
+    assert !over.to_query_for(.Sqlite).is_ok()
+    assert over.to_query_for(.Postgres).is_ok()
+    let r_over_pg: Result<(str, Vec<sql.Val>), sql.Error> = try over.build(.Postgres)
+    assert r_over_pg.is_ok()
 }
