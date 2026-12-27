@@ -1,0 +1,81 @@
+namespace consumer_all
+
+/// Local table fixture for all-four-forms consumer tests (table `cf_users`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "cf_users")
+pub struct CFUser {
+    pub id: i64,
+    pub email: str,
+    pub bio: Option<str>
+}
+
+test "forms consumer all four forms" {
+    let evens: Vec<u64> = linq.from_vec(std.slice.to_vec([1u64, 2u64, 3u64, 4u64]))
+        .where({ x => x % 2u64 == 0u64 })
+        .select({ move x => x * 10u64 })
+        .to_vec()
+    std.test.assert_eq("forms eager len", evens.len(), 2u64)
+    std.test.assert_eq("forms eager first", evens[0], 20u64)
+
+    let lazy_out: Vec<u64> = linq.iter.from(0u64..10u64)
+        .where({ x => x % 2u64 == 0u64 })
+        .take(3u64)
+        .to_vec()
+    std.test.assert_eq("forms lazy len", lazy_out.len(), 3u64)
+
+    let qout: Vec<u64> = linq.query.from_vec(std.slice.to_vec([1u64, 2u64, 3u64]))
+        .where({ x => x > 1u64 })
+        .select({ move x => x * 2u64 })
+        .to_vec()
+    std.test.assert_eq("forms dsl len", qout.len(), 2u64)
+    std.test.assert_eq("forms dsl first", qout[0], 4u64)
+
+    let ins = linq.sql.insert<CFUser>()
+        .set(CFUser.c().id, 1i64)
+        .set(CFUser.c().email, "cf@example.com")
+        .set(CFUser.c().bio, Option<str>.None)
+        .on_conflict(CFUser.c().email)
+        .do_nothing()
+        .returning_star()
+    let (ins_sql, ins_params) = ins.build(.Sqlite)?
+    assert ins_sql.contains("INSERT INTO \"cf_users\"")
+    std.test.assert_eq("forms sql insert params len", ins_params.len(), 3u64)
+
+    let upd_sql: str = linq.sql.update<CFUser>()
+        .set(CFUser.c().email, "cf2@example.com")
+        .where_eq(CFUser.c().id, 1i64)
+        .to_sql(.Postgres)?
+    std.test.assert_eq("forms sql update", upd_sql, "UPDATE \"cf_users\" SET \"email\" = $1 WHERE \"id\" = $2")
+
+    let del_sql: str = linq.sql.delete<CFUser>().where_eq(CFUser.c().id, 1i64).to_sql(.Sqlite)?
+    std.test.assert_eq("forms sql delete", del_sql, "DELETE FROM \"cf_users\" WHERE \"id\" = ?")
+
+    let sel_sql: str = linq.sql.from<CFUser>()
+        .select(CFUser.c().id)
+        .where(linq.sql.eq(CFUser.c().bio, Option<str>.None))
+        .to_sql(.Sqlite)?
+    std.test.assert_eq("forms sql select", sel_sql, "SELECT \"id\" FROM \"cf_users\" WHERE \"bio\" IS NULL")
+}
+
+test "forms consumer execute sqlite" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(CFUser.create_table_sql(.Sqlite))?
+        let inserted: CFUser = linq.sql.insert<CFUser>()
+            .set(CFUser.c().id, 1i64)
+            .set(CFUser.c().email, "cf@example.com")
+            .set(CFUser.c().bio, Option<str>.None)
+            .returning_one()?
+        std.test.assert_eq("forms exec insert id", inserted.id, 1i64)
+        let rows: Vec<CFUser> = linq.sql.from<CFUser>().query_as()?
+        std.test.assert_eq("forms exec select len", rows.len(), 1u64)
+        let updated: CFUser = linq.sql.update<CFUser>()
+            .set(CFUser.c().email, "cf2@example.com")
+            .where_eq(CFUser.c().id, 1i64)
+            .returning_one()?
+        std.test.assert_eq("forms exec update email", updated.email, "cf2@example.com")
+        let deleted: Vec<CFUser> = linq.sql.delete<CFUser>()
+            .where_eq(CFUser.c().id, 1i64)
+            .returning_all()?
+        std.test.assert_eq("forms exec delete len", deleted.len(), 1u64)
+    }
+}
