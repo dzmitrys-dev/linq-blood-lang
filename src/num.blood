@@ -107,6 +107,7 @@ impl Num for f64 {
 /// Sum all elements in encounter order (C# `Sum()`): folds with `Num.checked_add`, so
 /// integer overflow fails `std.Overflow`; an empty sequence returns `Num.zero()`. Float
 /// sums never fail (IEEE `NaN`/`Infinity` propagate).
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).sum()?` -> `6`.
 pub fn Seq.sum<T: Num>(move s: Seq<T>) -> T fails { std.Overflow } {
     let acc: T = Num.zero()
     for x in move s.items {
@@ -119,6 +120,7 @@ pub fn Seq.sum<T: Num>(move s: Seq<T>) -> T fails { std.Overflow } {
 /// and divided by the count as `f64`; an empty sequence fails `std.NotFound`. Integer sums
 /// are never computed, so `sum` overflow does not affect `average`; values above 2^53 lose
 /// precision, and `NaN`/`Infinity` propagate.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3, 4])).average()?` -> `2.5`.
 pub fn Seq.average<T: Num>(move s: Seq<T>) -> f64 fails { std.NotFound } {
     let n = s.items.len()
     if n == 0 {

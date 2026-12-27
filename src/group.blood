@@ -8,6 +8,7 @@ namespace linq
 /// never call `Map.remove`, and `Map` iteration order is only guaranteed until a
 /// removal. NaN keys follow the `std.Map` limitation (repeated NaN keys insert as
 /// separate entries; no runtime guard).
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3, 4])).group_by({ x => x % 2 })`.
 pub fn Seq.group_by<T, K: std.Eq + std.Hash>(move s: Seq<T>, key: T -> K) -> Map<K, Vec<T>> {
     let out: Map<K, Vec<T>> = Map.new()
     for x in move s.items {
@@ -25,6 +26,7 @@ pub fn Seq.group_by<T, K: std.Eq + std.Hash>(move s: Seq<T>, key: T -> K) -> Map
 /// per outer, fetched with `get_cloned`); an empty outer or empty inner yields an
 /// empty `Seq`. The key selectors `T -> K` / `I -> K` read-borrow, while
 /// `result: (move T, move I) -> R` consumes both matched elements.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2])).join(linq.from_vec(std.slice.to_vec([2u64, 3])), { x => x }, { y => y }, { move x, move y => (x, y) })` -> `[(2, 2)]`.
 pub fn Seq.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>(
     move s: Seq<T>,
     move inner: Seq<I>,
@@ -54,6 +56,7 @@ pub fn Seq.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>(
 /// Requires only `I: std.Clone` (bucket cloned per outer; no `T: Clone`); an empty
 /// outer yields an empty `Seq`. The key selectors read-borrow, while
 /// `result: (move T, move Vec<I>) -> R` consumes the outer element and its bucket.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2])).group_join(linq.from_vec(std.slice.to_vec([2u64, 2, 3])), { x => x }, { y => y }, { move x, move bucket => (x, bucket.len()) })`.
 pub fn Seq.group_join<T, I: std.Clone, K: std.Eq + std.Hash, R>(
     move s: Seq<T>,
     move inner: Seq<I>,

@@ -3,6 +3,7 @@ namespace linq
 /// Flatten the owned `Vec<U>` produced for each element (C# `SelectMany`), preserving
 /// encounter order; an empty inner `Vec` contributes nothing, and an empty source yields an
 /// empty `Seq`. The callback `(move T) -> Vec<U>` consumes each element; no `Clone` bounds.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2])).select_many({ move x => std.slice.to_vec([x, x * 10]) }).to_vec()` -> `[1, 10, 2, 20]`.
 pub fn Seq.select_many<T, U>(move s: Seq<T>, f: (move T) -> Vec<U>) -> Seq<U> {
     let out: Vec<U> = []
     for x in move s.items {
@@ -16,6 +17,7 @@ pub fn Seq.select_many<T, U>(move s: Seq<T>, f: (move T) -> Vec<U>) -> Seq<U> {
 
 /// Reverse element order in place (C# `Reverse`); an empty sequence yields an empty `Seq`,
 /// and no `T: Clone` bound is required.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).reverse().to_vec()` -> `[3, 2, 1]`.
 pub fn Seq.reverse<T>(move s: Seq<T>) -> Seq<T> {
     let out = s.items
     out.reverse()
@@ -25,6 +27,7 @@ pub fn Seq.reverse<T>(move s: Seq<T>) -> Seq<T> {
 /// Keep elements while the read-borrow predicate holds (C# `TakeWhile`), preserving order;
 /// the predicate is not called after the first `false` (short-circuit); all-true keeps every
 /// element, all-false and empty yield an empty `Seq`.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).take_while({ x => x < 3 }).to_vec()` -> `[1, 2]`.
 pub fn Seq.take_while<T>(move s: Seq<T>, keep: T -> bool) -> Seq<T> {
     let out: Vec<T> = []
     for x in move s.items {
@@ -41,6 +44,7 @@ pub fn Seq.take_while<T>(move s: Seq<T>, keep: T -> bool) -> Seq<T> {
 /// order; once the predicate first returns `false`, that element and every later element are
 /// kept without calling the predicate again; all-true yields an empty `Seq`, all-false keeps
 /// every element.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).skip_while({ x => x < 3 }).to_vec()` -> `[3]`.
 pub fn Seq.skip_while<T>(move s: Seq<T>, keep: T -> bool) -> Seq<T> {
     let out: Vec<T> = []
     let skipping = true
@@ -63,6 +67,7 @@ pub fn Seq.skip_while<T>(move s: Seq<T>, keep: T -> bool) -> Seq<T> {
 /// Split the sequence into chunks of at most `size` elements (C# `Chunk`), returned as
 /// `Seq<Vec<T>>` in order with a final partial chunk when the length is not divisible.
 /// `size == 0` returns an empty `Seq` (never hangs or traps); no `T: Clone` bound is required.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3, 4, 5])).chunk(2).to_vec()` -> `[[1, 2], [3, 4], [5]]`.
 pub fn Seq.chunk<T>(move s: Seq<T>, size: u64) -> Seq<Vec<T>> {
     let out: Vec<Vec<T>> = []
     if size == 0 {
@@ -86,6 +91,7 @@ pub fn Seq.chunk<T>(move s: Seq<T>, size: u64) -> Seq<Vec<T>> {
 /// pairs in order; an empty side yields an empty `Seq`, and both sides are moved without a
 /// `Clone` bound. Both inputs are reversed before popping from the front so unequal lengths
 /// pair the leading elements rather than the suffix of the longer side.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64, 2])).zip(linq.from_vec(std.slice.to_vec(["a", "b"]))).to_vec()` -> `[(1, "a"), (2, "b")]`.
 pub fn Seq.zip<T, U>(move s: Seq<T>, move other: Seq<U>) -> Seq<(T, U)> {
     let left = s.items
     let right = other.items
@@ -105,6 +111,7 @@ pub fn Seq.zip<T, U>(move s: Seq<T>, move other: Seq<U>) -> Seq<(T, U)> {
 /// Return `s` unchanged when non-empty, or a single-element sequence holding `fallback`
 /// when empty (C# `DefaultIfEmpty`); only the explicit fallback exists (no implicit
 /// `default(T)`), and `fallback` moves without a `Clone` bound.
+/// Example: `linq.empty<u64>().default_if_empty(0).to_vec()` -> `[0]`.
 pub fn Seq.default_if_empty<T>(move s: Seq<T>, move fallback: T) -> Seq<T> {
     let out: Vec<T> = []
     if s.items.len() == 0 {
@@ -119,6 +126,7 @@ pub fn Seq.default_if_empty<T>(move s: Seq<T>, move fallback: T) -> Seq<T> {
 
 /// Concatenate two sequences in order (C# `Concat`), consuming both; elements move without
 /// a `Clone` bound, and an empty side simply contributes nothing.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64])).concat(linq.from_vec(std.slice.to_vec([2u64]))).to_vec()` -> `[1, 2]`.
 pub fn Seq.concat<T>(move s: Seq<T>, move other: Seq<T>) -> Seq<T> {
     let out: Vec<T> = []
     for x in move s.items {
@@ -133,6 +141,7 @@ pub fn Seq.concat<T>(move s: Seq<T>, move other: Seq<T>) -> Seq<T> {
 /// Append one element after the sequence (C# `Append`), consuming both; order is preserved,
 /// elements move without a `Clone` bound, and an empty sequence yields a single-element
 /// sequence.
+/// Example: `linq.from_vec(std.slice.to_vec([1u64])).append(2).to_vec()` -> `[1, 2]`.
 pub fn Seq.append<T>(move s: Seq<T>, move value: T) -> Seq<T> {
     let out: Vec<T> = []
     for x in move s.items {
@@ -145,6 +154,7 @@ pub fn Seq.append<T>(move s: Seq<T>, move value: T) -> Seq<T> {
 /// Prepend one element before the sequence (C# `Prepend`), consuming both; order is preserved,
 /// elements move without a `Clone` bound, and an empty sequence yields a single-element
 /// sequence.
+/// Example: `linq.from_vec(std.slice.to_vec([2u64])).prepend(1).to_vec()` -> `[1, 2]`.
 pub fn Seq.prepend<T>(move s: Seq<T>, move value: T) -> Seq<T> {
     let out: Vec<T> = []
     out.push(value)

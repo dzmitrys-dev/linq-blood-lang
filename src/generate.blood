@@ -6,6 +6,7 @@ namespace linq
 /// otherwise the last element is checked with `start.checked_add(count - 1)` and fails
 /// `std.Overflow` when it exceeds `std.u64.MAX`. Large counts allocate proportionally
 /// (caller responsibility).
+/// Example: `linq.range(1u64, 3)?.to_vec()` -> `[1, 2, 3]`.
 pub fn range(start: u64, count: u64) -> Seq<u64> fails { std.Overflow } {
     let out: Vec<u64> = []
     if count == 0 {
@@ -22,6 +23,7 @@ pub fn range(start: u64, count: u64) -> Seq<u64> fails { std.Overflow } {
 /// Repeat `value` `count` times (C# `Enumerable.Repeat`): requires `T: std.Clone` because
 /// `value` is read-borrowed and each element is a clone; `count == 0` returns an empty `Seq`;
 /// works for non-`Copy` elements such as `str`.
+/// Example: `linq.repeat(7u64, 3).to_vec()` -> `[7, 7, 7]`.
 pub fn repeat<T: std.Clone>(value: T, count: u64) -> Seq<T> {
     let out: Vec<T> = []
     let i: u64 = 0
@@ -34,6 +36,7 @@ pub fn repeat<T: std.Clone>(value: T, count: u64) -> Seq<T> {
 
 /// Empty `Seq<T>` (C# `Enumerable.Empty`); performs no allocation for elements and has no
 /// bounds on `T`.
+/// Example: `linq.empty<u64>().count()` -> `0`.
 pub fn empty<T>() -> Seq<T> {
     Seq { items: Vec.new() }
 }
