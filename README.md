@@ -5,13 +5,16 @@
   </picture>
 </p>
 
+[![CI](https://github.com/dzmitrys-dev/linq-blood-lang/actions/workflows/ci.yml/badge.svg)](https://github.com/dzmitrys-dev/linq-blood-lang/actions/workflows/ci.yml)
+
 linq is a query library for the [Blood](https://github.com/anomalyco/blood) programming language.
 Filter, sort, group and join lists in memory, or process a stream one item at a time. A typed SQL
 builder covers SQLite and PostgreSQL. Most names follow C# LINQ.
 
 > **Pre-alpha.** Version 0.4.0 needs Blood 0.0.24, which is pre-alpha too. It fixes the four SQL
-> defects of 0.1.0 and adds rows, relations, keyset paging and safe writes; see
-> [what changed](docs/upgrade/0.2.md) and [0.3.0 notes](docs/releases/0.3.0.md).
+> defects of 0.1.0 and adds rows, relations, keyset paging, safe writes and production proof; see
+> [what changed](docs/upgrade/0.2.md), [0.3.0 notes](docs/releases/0.3.0.md) and
+> [0.4.0 notes](docs/releases/0.4.0.md).
 
 [Documentation](https://dzmitrys-dev.github.io/linq-blood-lang/docs/) ·
 [Coming from C#](https://dzmitrys-dev.github.io/linq-blood-lang/docs/csharp/) ·
