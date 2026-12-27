@@ -1,0 +1,36 @@
+/// Query tags for logs and prepared statements (namespace `linq.sql`).
+namespace linq.sql
+
+priv fn tag_valid(tag: str) -> bool {
+    let n: u64 = tag.len()
+    if n == 0u64 || n > 64u64 { return false }
+    let bs: [u8] = tag
+    for i in 0u64..n {
+        let b: u8 = bs[i]
+        let ok: bool = (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+            || (b >= 48u8 && b <= 57u8) || b == 95u8 || b == 46u8 || b == 58u8 || b == 45u8
+        if !ok { return false }
+    }
+    true
+}
+
+/// Attach a fixed, validated SQL comment tag (`/*<tag>*/ `) before a rendered query (C# query
+/// tag / log-correlation analogue). The tag appears in `sql.SlowLog` `sql` output and in recorded
+/// SQL, but does not disable prepared statements: the returned `sql.Query` keeps the original
+/// static/dynamic shape and `PrepareMode`. Tags must be 1–64 ASCII letters, digits, `_`, `.`, `:`
+/// or `-`; invalid tags record deferred `sql.Error.Usage`. Never pass request IDs or user input
+/// (a changing tag changes the prepared-statement cache key).
+/// Example: `linq.sql.tag_query(q.build(.Sqlite)?, "posts.list")` or `linq.sql.tag_query(q.to_query_for(dialect), "posts.list")`.
+pub fn tag_query(move q: sql.Query, tag: str) -> sql.Query {
+    let b = sql.begin(0u64, tag.len() + 8u64)
+    if !tag_valid(tag) {
+        b.record_error(sql.Error.Usage)
+        return b.finish()
+    }
+    let mode: sql.PrepareMode = q.prepare_mode()
+    b.lit("/*")
+    b.lit(tag)
+    b.lit("*/ ")
+    b.push_query(q)
+    b.finish().with_prepare(mode)
+}
