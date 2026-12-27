@@ -395,17 +395,17 @@ test "sql aggregate expressions" {
     std.test.assert_eq("count col pg sql", s_cnt_pg, "COUNT(\"bio\")")
 
     let (s_sum, p_sum) = linq.sql.sum(ExprUser.c().age).build(.Sqlite)?
-    std.test.assert_eq("sum col sql", s_sum, "SUM(\"age\")")
+    std.test.assert_eq("sum col sql", s_sum, "CAST(SUM(\"age\") AS BIGINT)")
     std.test.assert_eq("sum col params", p_sum.len(), 0u64)
     let (s_sum_pg, _) = linq.sql.sum(ExprUser.c().age).build(.Postgres)?
-    std.test.assert_eq("sum col pg sql", s_sum_pg, "SUM(\"age\")")
+    std.test.assert_eq("sum col pg sql", s_sum_pg, "CAST(SUM(\"age\") AS BIGINT)")
 
     let avg_age: linq.sql.Expr<f64> = linq.sql.avg(ExprUser.c().age)
     let (s_avg, p_avg) = avg_age.build(.Sqlite)?
-    std.test.assert_eq("avg col sql", s_avg, "AVG(\"age\")")
+    std.test.assert_eq("avg col sql", s_avg, "CAST(AVG(\"age\") AS DOUBLE PRECISION)")
     std.test.assert_eq("avg col params", p_avg.len(), 0u64)
     let (s_avg_pg, p_avg_pg) = avg_age.build(.Postgres)?
-    std.test.assert_eq("avg col pg sql", s_avg_pg, "AVG(\"age\")")
+    std.test.assert_eq("avg col pg sql", s_avg_pg, "CAST(AVG(\"age\") AS DOUBLE PRECISION)")
     std.test.assert_eq("avg col pg params", p_avg_pg.len(), 0u64)
 
     let (s_min, p_min) = linq.sql.min(ExprUser.c().age).build(.Sqlite)?
@@ -420,17 +420,17 @@ test "sql aggregate expressions" {
     std.test.assert_eq("max col pg sql", s_max_pg, "MAX(\"age\")")
 
     let (s_sum_expr, p_sum_expr) = linq.sql.sum(linq.sql.add(ExprUser.c().age, 1i64)).build(.Sqlite)?
-    std.test.assert_eq("sum expr sql", s_sum_expr, "SUM((\"age\" + ?))")
+    std.test.assert_eq("sum expr sql", s_sum_expr, "CAST(SUM((\"age\" + ?)) AS BIGINT)")
     std.test.assert_eq("sum expr params", p_sum_expr, std.slice.to_vec([sql.Val.Int(1i64)]))
     let (s_sum_expr_pg, p_sum_expr_pg) = linq.sql.sum(linq.sql.add(ExprUser.c().age, 1i64)).build(.Postgres)?
-    std.test.assert_eq("sum expr pg sql", s_sum_expr_pg, "SUM((\"age\" + $1))")
+    std.test.assert_eq("sum expr pg sql", s_sum_expr_pg, "CAST(SUM((\"age\" + $1)) AS BIGINT)")
     std.test.assert_eq("sum expr pg params", p_sum_expr_pg, std.slice.to_vec([sql.Val.Int(1i64)]))
 
     let (s_having, p_having) = linq.sql.gt(linq.sql.sum(ExprUser.c().age), 100i64).build(.Sqlite)?
-    std.test.assert_eq("sum gt sql", s_having, "SUM(\"age\") > ?")
+    std.test.assert_eq("sum gt sql", s_having, "CAST(SUM(\"age\") AS BIGINT) > ?")
     std.test.assert_eq("sum gt params", p_having, std.slice.to_vec([sql.Val.Int(100i64)]))
     let (s_having_pg, p_having_pg) = linq.sql.gt(linq.sql.sum(ExprUser.c().age), 100i64).build(.Postgres)?
-    std.test.assert_eq("sum gt pg sql", s_having_pg, "SUM(\"age\") > $1")
+    std.test.assert_eq("sum gt pg sql", s_having_pg, "CAST(SUM(\"age\") AS BIGINT) > $1")
     std.test.assert_eq("sum gt pg params", p_having_pg, std.slice.to_vec([sql.Val.Int(100i64)]))
 }
 

@@ -32,7 +32,7 @@ provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
 ```
 
 A function that runs a query says so in its signature: `needs { sql.Db }`. For another database
-you change `provide`, not the function. The exceptions are in the [known defects](/linq-blood-lang/docs/status/).
+you change `provide`, not the function. Limits are on the [status page](/linq-blood-lang/docs/status/).
 
 ## PostgreSQL
 
@@ -47,7 +47,8 @@ Grant { via: ["sql.pg", "pg", "tls.io"], caps: [.Fs, .Net] }
 
 :::caution
 Blood's TLS and cryptography are unaudited. Keep the connection inside a private network or on the same
-machine. The tests of linq 0.1.0 compare PostgreSQL text; they do not run a PostgreSQL server.
+machine. CI runs the shared query suite on a live PostgreSQL 18; for local live tests set `LINQ_PG_URL`
+to a PostgreSQL URL. The default test run checks SQLite and golden PostgreSQL SQL without a server.
 :::
 
 With PgBouncer, set `PoolConfig { stmt_cache: .Off }`.

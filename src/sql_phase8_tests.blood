@@ -1,0 +1,338 @@
+namespace linq
+
+/// Phase 8 users fixture (table `p8_users`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "p8_users")
+pub struct P8User {
+    pub id: i64,
+    @sql.Table(unique: true) pub email: str,
+    pub city: Option<str>,
+    pub age: i64,
+    pub score: f64
+}
+
+/// Phase 8 orders fixture (table `p8_orders`) with a nullable foreign key.
+@derive(Copy, sql.Table, Eq, Show)
+@sql.Table(name: "p8_orders")
+pub struct P8Order {
+    pub id: i64,
+    pub user_id: Option<i64>,
+    pub total: i64
+}
+
+/// Row fixture projecting one id column.
+@derive(Copy, sql.Row)
+pub struct P8Id {
+    pub id: i64
+}
+
+priv fn p8_seed() -> () needs { sql.Db } fails { sql.Error } {
+    sql.exec_script(P8User.create_table_sql(.Sqlite))?
+    sql.exec_script(P8Order.create_table_sql(.Sqlite))?
+    let cities: [Option<str>] = [
+        Option<str>.Some { value: "Oslo" },
+        Option<str>.Some { value: "Oslo" },
+        Option<str>.Some { value: "Rome" },
+        Option<str>.None
+    ]
+    let _ = linq.sql.insert<P8User>()
+        .set_many(P8User.c().id, [1i64, 2i64, 3i64, 4i64])
+        .set_many(P8User.c().email, ["a@example.com", "b@example.com", "c@example.com", "d@example.com"])
+        .set_many(P8User.c().city, cities)
+        .set_many(P8User.c().age, [30i64, 30i64, 40i64, 50i64])
+        .set_many(P8User.c().score, [1.5f64, 2.5f64, 3.5f64, 4.5f64])
+        .exec()?
+    let user_ids: [Option<i64>] = [
+        Option<i64>.Some { value: 1i64 },
+        Option<i64>.Some { value: 1i64 },
+        Option<i64>.None,
+        Option<i64>.Some { value: 2i64 }
+    ]
+    let _ = linq.sql.insert<P8Order>()
+        .set_many(P8Order.c().id, [10i64, 11i64, 12i64, 13i64])
+        .set_many(P8Order.c().user_id, user_ids)
+        .set_many(P8Order.c().total, [5i64, 7i64, 9i64, 4i64])
+        .exec()?
+}
+
+test "p8 count rows sqlite semantics" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        p8_seed()?
+        let distinct_ages: u64 = linq.sql.from<P8User>()
+            .select(P8User.c().age)
+            .distinct()
+            .count()
+            .scalar()?
+        std.test.assert_eq("count distinct ages", distinct_ages, 3u64)
+
+        let limited: u64 = linq.sql.from<P8User>().order_by(linq.sql.asc(P8User.c().id)).limit(2u64).count().scalar()?
+        std.test.assert_eq("count limit", limited, 2u64)
+        let offset: u64 = linq.sql.from<P8User>().order_by(linq.sql.asc(P8User.c().id)).offset(2u64).count().scalar()?
+        std.test.assert_eq("count offset", offset, 2u64)
+        let page: u64 = linq.sql.from<P8User>().order_by(linq.sql.asc(P8User.c().id)).limit(2u64).offset(1u64).count().scalar()?
+        std.test.assert_eq("count limit offset", page, 2u64)
+
+        let one_group: u64 = linq.sql.from<P8User>()
+            .where(linq.sql.eq(P8User.c().age, 30i64))
+            .group_by(P8User.c().age)
+            .count()
+            .scalar()?
+        std.test.assert_eq("count one group", one_group, 1u64)
+
+        let groups: u64 = linq.sql.from<P8User>()
+            .select(P8User.c().age)
+            .group_by(P8User.c().age)
+            .count()
+            .scalar()?
+        std.test.assert_eq("count groups", groups, 3u64)
+
+        let union_count: u64 = linq.sql.from<P8User>()
+            .select(P8User.c().age)
+            .union(linq.sql.from<P8User>().select(P8User.c().age))
+            .count()
+            .scalar()?
+        std.test.assert_eq("count union", union_count, 3u64)
+        let union_all_count: u64 = linq.sql.from<P8User>()
+            .select(P8User.c().age)
+            .union_all(linq.sql.from<P8User>().select(P8User.c().age))
+            .count()
+            .scalar()?
+        std.test.assert_eq("count union all", union_all_count, 8u64)
+    }
+}
+
+test "p8 sum avg sqlite types and overflow" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        p8_seed()?
+        let total_age: i64 = linq.sql.from<P8User>()
+            .select_as(linq.sql.sum(P8User.c().age), "s")
+            .scalar()?
+        std.test.assert_eq("sum age sqlite", total_age, 150i64)
+        let avg_age: f64 = linq.sql.from<P8User>()
+            .select_as(linq.sql.avg(P8User.c().age), "a")
+            .scalar()?
+        std.test.assert_eq("avg age sqlite", avg_age, 37.5f64)
+        let total_score: f64 = linq.sql.from<P8User>()
+            .select_as(linq.sql.sum(P8User.c().score), "s")
+            .scalar()?
+        std.test.assert_eq("sum score sqlite", total_score, 12.0f64)
+        let avg_score: f64 = linq.sql.from<P8User>()
+            .select_as(linq.sql.avg(P8User.c().score), "a")
+            .scalar()?
+        std.test.assert_eq("avg score sqlite", avg_score, 3.0f64)
+
+        let _ = linq.sql.insert<P8User>()
+            .set(P8User.c().id, 5i64)
+            .set(P8User.c().email, "e@example.com")
+            .set(P8User.c().city, Option<str>.None)
+            .set(P8User.c().age, std.i64.MAX)
+            .set(P8User.c().score, 0.0f64)
+            .exec()?
+        let r_over: Result<i64, sql.Error> = try linq.sql.from<P8User>()
+            .select_as(linq.sql.sum(P8User.c().age), "s")
+            .scalar()
+        assert r_over.is_err()
+    }
+}
+
+test "p8 update expression golden and sqlite roundtrip" {
+    let q = linq.sql.update<P8User>()
+        .set_expr(P8User.c().age, linq.sql.add(P8User.c().age, 1i64))
+        .where_eq(P8User.c().id, 1i64)
+    let (s, p) = q.build(.Sqlite)?
+    std.test.assert_eq(
+        "update expr sqlite sql",
+        s,
+        "UPDATE \"p8_users\" SET \"age\" = (\"age\" + ?) WHERE \"id\" = ?"
+    )
+    std.test.assert_eq("update expr sqlite params", p, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(1i64)]))
+    let (sp, pp) = q.build(.Postgres)?
+    std.test.assert_eq(
+        "update expr pg sql",
+        sp,
+        "UPDATE \"p8_users\" SET \"age\" = (\"age\" + $1) WHERE \"id\" = $2"
+    )
+    std.test.assert_eq("update expr pg params", pp, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(1i64)]))
+
+    let dup = linq.sql.update<P8User>()
+        .set_expr(P8User.c().age, linq.sql.add(P8User.c().age, 1i64))
+        .set(P8User.c().age, 2i64)
+        .where_eq(P8User.c().id, 1i64)
+    let r_dup: Result<(str, Vec<sql.Val>), sql.Error> = try dup.build(.Sqlite)
+    assert r_dup.is_err()
+
+    let foreign = linq.sql.update<P8User>()
+        .set_expr(P8Order.c().total, linq.sql.add(P8Order.c().total, 1i64))
+        .where_eq(P8User.c().id, 1i64)
+    let r_foreign: Result<(str, Vec<sql.Val>), sql.Error> = try foreign.build(.Sqlite)
+    assert r_foreign.is_err()
+
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        p8_seed()?
+        let changed: i64 = linq.sql.update<P8User>()
+            .set_expr(P8User.c().age, linq.sql.add(P8User.c().age, 1i64))
+            .where_eq(P8User.c().id, 1i64)
+            .exec()?
+        std.test.assert_eq("update expr sqlite changed", changed, 1i64)
+        let age: i64 = linq.sql.from<P8User>()
+            .select(P8User.c().age)
+            .where(linq.sql.eq(P8User.c().id, 1i64))
+            .scalar()?
+        std.test.assert_eq("update expr sqlite age", age, 31i64)
+    }
+}
+
+test "p8 upsert excluded golden and sqlite roundtrip" {
+    let cities: [Option<str>] = [Option<str>.Some { value: "Oslo" }, Option<str>.Some { value: "Rome" }]
+    let q = linq.sql.insert<P8User>()
+        .set_many(P8User.c().id, [1i64, 2i64])
+        .set_many(P8User.c().email, ["a@example.com", "b@example.com"])
+        .set_many(P8User.c().city, cities)
+        .set_many(P8User.c().age, [30i64, 40i64])
+        .set_many(P8User.c().score, [1.0f64, 2.0f64])
+        .on_conflict(P8User.c().email)
+        .do_update(P8User.c().age, linq.sql.excluded(P8User.c().age))
+    let (s, p) = q.build(.Sqlite)?
+    std.test.assert_eq(
+        "upsert excluded sqlite sql",
+        s,
+        "INSERT INTO \"p8_users\" (\"id\", \"email\", \"city\", \"age\", \"score\") VALUES (?, ?, ?, ?, ?), (?, ?, ?, ?, ?) ON CONFLICT (\"email\") DO UPDATE SET \"age\" = excluded.\"age\""
+    )
+    std.test.assert_eq("upsert excluded sqlite params len", p.len(), 10u64)
+    let (sp, _) = q.build(.Postgres)?
+    std.test.assert_eq(
+        "upsert excluded pg sql",
+        sp,
+        "INSERT INTO \"p8_users\" (\"id\", \"email\", \"city\", \"age\", \"score\") VALUES ($1, $2, $3, $4, $5), ($6, $7, $8, $9, $10) ON CONFLICT (\"email\") DO UPDATE SET \"age\" = excluded.\"age\""
+    )
+    let q2 = linq.sql.insert<P8User>()
+        .set(P8User.c().id, 1i64)
+        .set(P8User.c().email, "a@example.com")
+        .set(P8User.c().city, Option<str>.None)
+        .set(P8User.c().age, 31i64)
+        .set(P8User.c().score, 1.0f64)
+        .on_conflict(P8User.c().email)
+        .do_update_excluded(P8User.c().age)
+    std.test.assert_eq("do_update_excluded sql parity", q2.to_sql(.Sqlite)?, "INSERT INTO \"p8_users\" (\"id\", \"email\", \"city\", \"age\", \"score\") VALUES (?, ?, ?, ?, ?) ON CONFLICT (\"email\") DO UPDATE SET \"age\" = excluded.\"age\"")
+
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        p8_seed()?
+        let cities2: [Option<str>] = [Option<str>.None, Option<str>.None]
+        let changed: i64 = linq.sql.insert<P8User>()
+            .set_many(P8User.c().id, [1i64, 9i64])
+            .set_many(P8User.c().email, ["a@example.com", "new@example.com"])
+            .set_many(P8User.c().city, cities2)
+            .set_many(P8User.c().age, [31i64, 41i64])
+            .set_many(P8User.c().score, [1.0f64, 2.0f64])
+            .on_conflict(P8User.c().email)
+            .do_update(P8User.c().age, linq.sql.excluded(P8User.c().age))
+            .exec()?
+        std.test.assert_eq("upsert excluded sqlite exec", changed, 2i64)
+        let rows: Vec<P8User> = linq.sql.from<P8User>()
+            .where(linq.sql.in_list(P8User.c().id, [1i64, 9i64]))
+            .order_by(linq.sql.asc(P8User.c().id))
+            .query_as()?
+        std.test.assert_eq("upsert excluded rows len", rows.len(), 2u64)
+        std.test.assert_eq("upsert excluded row1 age", rows[0].age, 31i64)
+        std.test.assert_eq("upsert excluded row2 age", rows[1].age, 41i64)
+    }
+}
+
+test "p8 option comparisons join sqlite and golden" {
+    let (seq_sql, seq_params) = linq.sql.eq_opt(P8Order.c().user_id, 7i64).build(.Sqlite)?
+    std.test.assert_eq("eq_opt sqlite sql", seq_sql, "\"user_id\" = ?")
+    std.test.assert_eq("eq_opt sqlite params", seq_params, std.slice.to_vec([sql.Val.Int(7i64)]))
+    let (sne_sql, _) = linq.sql.ne_opt(P8Order.c().user_id, 7i64).build(.Postgres)?
+    std.test.assert_eq("ne_opt pg sql", sne_sql, "\"user_id\" <> $1")
+    assert linq.sql.lt_opt(P8Order.c().user_id, 7i64).is_ok()
+    assert linq.sql.le_opt(P8Order.c().user_id, 7i64).is_ok()
+    assert linq.sql.gt_opt(P8Order.c().user_id, 7i64).is_ok()
+    assert linq.sql.ge_opt(P8Order.c().user_id, 7i64).is_ok()
+
+    let q = linq.sql.from_as<P8Order>("o")
+        .join(P8User.table(), "u", linq.sql.eq_opt(
+            linq.sql.col_as(P8Order.c().user_id, "o"),
+            linq.sql.col_as(P8User.c().id, "u")
+        ))
+        .select(linq.sql.col_as(P8Order.c().id, "o"))
+        .order_by(linq.sql.asc(linq.sql.col_as(P8Order.c().id, "o")))
+    let (s, p) = q.build(.Sqlite)?
+    std.test.assert_eq(
+        "option join sqlite sql",
+        s,
+        "SELECT \"o\".\"id\" FROM \"p8_orders\" AS \"o\" INNER JOIN \"p8_users\" AS \"u\" ON \"o\".\"user_id\" = \"u\".\"id\" ORDER BY \"o\".\"id\" ASC NULLS LAST"
+    )
+    std.test.assert_eq("option join sqlite params len", p.len(), 0u64)
+
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        p8_seed()?
+        let rows: Vec<P8Id> = q.query_as()?
+        std.test.assert_eq("option join rows len", rows.len(), 3u64)
+        std.test.assert_eq("option join row0", rows[0].id, 10i64)
+        std.test.assert_eq("option join row1", rows[1].id, 11i64)
+        std.test.assert_eq("option join row2", rows[2].id, 13i64)
+    }
+}
+
+test "p8 for_update golden gates and lock clearing" {
+    let q_base = linq.sql.from<P8User>().where(linq.sql.eq(P8User.c().id, 1i64))
+    let (s1, p1) = q_base.for_update().build(.Postgres)?
+    std.test.assert_eq(
+        "for update pg sql",
+        s1,
+        "SELECT \"id\", \"email\", \"city\", \"age\", \"score\" FROM \"p8_users\" WHERE \"id\" = $1 FOR UPDATE"
+    )
+    std.test.assert_eq("for update pg params", p1, std.slice.to_vec([sql.Val.Int(1i64)]))
+    let (s2, _) = linq.sql.from<P8User>().where(linq.sql.eq(P8User.c().id, 1i64)).for_update(.SkipLocked).build(.Postgres)?
+    assert s2.ends_with(" FOR UPDATE SKIP LOCKED")
+    let (s3, _) = linq.sql.from<P8User>().where(linq.sql.eq(P8User.c().id, 1i64)).for_update(.NoWait).build(.Postgres)?
+    assert s3.ends_with(" FOR UPDATE NOWAIT")
+
+    let q_sq = linq.sql.from<P8User>().where(linq.sql.eq(P8User.c().id, 1i64)).for_update()
+    let r_sq: Result<(str, Vec<sql.Val>), sql.Error> = try q_sq.build(.Sqlite)
+    assert r_sq.is_err()
+    assert !q_sq.to_query_for(.Sqlite).is_ok()
+    assert q_sq.to_query_for(.Postgres).is_ok()
+
+    let q_compound = linq.sql.from<P8User>().select(P8User.c().id)
+        .union(linq.sql.from<P8User>().select(P8User.c().id))
+        .for_update()
+    let r_comp: Result<(str, Vec<sql.Val>), sql.Error> = try q_compound.build(.Postgres)
+    assert r_comp.is_err()
+
+    let (sc, _) = linq.sql.from<P8User>().where(linq.sql.eq(P8User.c().id, 1i64)).for_update().count().build(.Postgres)?
+    assert sc.starts_with("SELECT COUNT(*) AS \"count\" FROM \"p8_users\"")
+    assert !sc.contains("FOR UPDATE")
+}
+
+test "p8 foreign columns rejected and joined later allowed" {
+    let q_proj = linq.sql.from<P8User>().select(P8Order.c().total)
+    assert !q_proj.to_query().is_ok()
+    let r_proj: Result<(str, Vec<sql.Val>), sql.Error> = try q_proj.build(.Sqlite)
+    assert r_proj.is_err()
+    let r_proj_pg: Result<(str, Vec<sql.Val>), sql.Error> = try q_proj.build(.Postgres)
+    assert r_proj_pg.is_err()
+
+    let q_as = linq.sql.from<P8User>().select_as(P8Order.c().total, "t")
+    assert !q_as.to_query().is_ok()
+    let q_expr = linq.sql.from<P8User>().select(linq.sql.col_as(P8Order.c().total, "o"))
+    assert !q_expr.to_query().is_ok()
+    let q_group = linq.sql.from<P8User>().group_by(P8Order.c().user_id)
+    assert !q_group.to_query().is_ok()
+
+    let q_join_later = linq.sql.from_as<P8User>("u")
+        .select(linq.sql.col_as(P8Order.c().total, "o"))
+        .join(P8Order.table(), "o", linq.sql.eq_opt(
+            linq.sql.col_as(P8Order.c().user_id, "o"),
+            linq.sql.col_as(P8User.c().id, "u")
+        ))
+    let (sj, _) = q_join_later.build(.Sqlite)?
+    std.test.assert_eq(
+        "foreign column joined later sql",
+        sj,
+        "SELECT \"o\".\"total\" FROM \"p8_users\" AS \"u\" INNER JOIN \"p8_orders\" AS \"o\" ON \"o\".\"user_id\" = \"u\".\"id\""
+    )
+
+    let q_unknown = linq.sql.from_query<P8User>(P8User.table()).select(P8Order.c().total)
+    assert q_unknown.to_query().is_ok()
+}

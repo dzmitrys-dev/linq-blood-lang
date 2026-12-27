@@ -810,9 +810,12 @@ the next section.
 ### Strict `Option` typing, 3VL and empty predicate semantics (D-03)
 
 - Operand types are tied to the column type `T` via `ColumnRef<T>` /
-  `Operand<T>`: a nullable `Col<Option<U>>` requires `Option<U>` operands
-  (`Some(v)` binds `v`, `None` maps to the null test); there is no implicit
-  unwrapping and non-nullable columns reject `Option` operands.
+  `Operand<T>`: `eq`..`ge` on a nullable `Col<Option<U>>` require `Option<U>`
+  operands (`Some(v)` binds `v`, `None` maps to the null test); there is no
+  implicit unwrapping and non-nullable columns reject `Option` operands.
+  `eq_opt`/`ne_opt`/`lt_opt`/`le_opt`/`gt_opt`/`ge_opt` compare a nullable
+  `Option<U>` column/expression with a plain `U` value, `Col<U>` or `Expr<U>`
+  (SQL 3VL: NULL yields UNKNOWN).
 - `eq(col, None)` renders `IS NULL` and `ne(col, None)` renders `IS NOT NULL`;
   the builder **never renders `= NULL`** and never relies on SQL three-valued
   logic (3VL) for `None` equality.
@@ -837,7 +840,9 @@ Form S has **no 1:1 equivalence** with the in-memory forms for `group_by`,
   over to SQL filters (`IS NULL` / `IS NOT NULL` are explicit).
 - Collation and text comparison, `LIKE` case sensitivity (SQLite ASCII
   case-insensitive, PostgreSQL case-sensitive) and NULL ordering defaults
-  differ by dialect; `asc`/`desc` always emit explicit `NULLS LAST`.
+  differ by dialect: `asc` emits `ASC NULLS LAST`; `desc` emits plain `DESC`
+  (PostgreSQL NULLs first and index-friendly, SQLite NULLs last); `order(...)`
+  selects explicit placement.
 - `COUNT(*)` counts rows including NULLs while `COUNT(col)` ignores NULLs;
   `SUM`/`AVG`/`MIN`/`MAX` ignore NULLs and return SQL NULL on empty/all-NULL
   input.
@@ -857,13 +862,20 @@ Form S has **no 1:1 equivalence** with the in-memory forms for `group_by`,
   `sql.Error.Usage`.
 - `group_by(col)` chains columns in call order; `having(pred)` combines with
   `AND`; aggregate expressions (`count_all`, `count`, `sum`, `avg`, `min`,
-  `max`) are usable in projections, `HAVING` and `ORDER BY`. The builder does
-  not validate grouped-column rules; the database rejects invalid SQL.
+  `max`) are usable in projections, `HAVING` and `ORDER BY`. `sum` casts
+  integer columns to `BIGINT` and `avg` casts to `DOUBLE PRECISION` (both
+  require `T: NumericCast`; overflow is a database error), so SQLite and
+  PostgreSQL decode the documented number types. The builder does not validate
+  grouped-column rules; the database rejects invalid SQL.
 - Set operations (`union`, `union_all`, `intersect`, `intersect_all`,
   `except`, `except_all`) apply outer `order_by`/`limit`/`offset`/`first`,
   `with` and `with_prepare` to the whole compound. A first-arm tail before a
-  set operation, a second arm that is compound/has a CTE/has a tail, or
-  `count()` on a compound record deferred `sql.Error.Usage`; body mutators
+  set operation, or a second arm that is compound/has a CTE/has a tail, records
+  deferred `sql.Error.Usage`; `count()` wraps a compound in a subquery and
+  counts its rows. `for_update(mode)` attaches `FOR UPDATE` / `SKIP LOCKED` /
+  `NOWAIT` on PostgreSQL; SQLite rejects locking queries with
+  `sql.Error.Usage`, compound queries reject locking, and `count()` clears the
+  lock. Body mutators
   after a set operation (`select*`, `distinct`, `where*`, `group_by`,
   `having`, `join`, `left_join`) are rejected with deferred `sql.Error.Usage`
   while outer tail, `with` and `with_prepare` remain allowed.
@@ -879,11 +891,9 @@ Form S has **no 1:1 equivalence** with the in-memory forms for `group_by`,
 - All SQL text is assembled through the public `pkg/sql` `QueryBuilder` /
   `Query` API (`begin`, `lit`, `push_query`, `push_to_val`, `push_val`,
   `push_ident`, `record_error`, `finish`) and rendered only by
-  `sql.Query.build(dialect)`. There is no hand-built SQL string; the one
-  placeholder re-encoding bridge is `UpdateQ.to_query`/`to_query_for`
-  (below), which splits `pkg/sql` `sql.Update.build` output back into
-  `QueryBuilder` `lit`/`push_val` holes (skipping quoted literals, comments
-  and dollar-quoted literals) because `pkg/sql` `Update` has no `to_query`.
+  `sql.Query.build(dialect)`. There is no hand-built SQL string; `UpdateQ`
+  renders its own `sql.Query` directly without placeholder re-encoding and
+  `src/` does not call `sql.internal.*`.
 - Every value is a bound `sql.Val` parameter and never appears in SQL text.
 - Identifiers are validated through `pkg/sql` (`^[A-Za-z_][A-Za-z0-9_]*$`,
   128-byte maximum) and quoted double on SQLite/PostgreSQL; identifiers come
@@ -895,7 +905,12 @@ Form S has **no 1:1 equivalence** with the in-memory forms for `group_by`,
   builder output, typed handles (`T.table()`, `T.cols_as(...)`) or fixed
   validated fragments; never pass raw user input through `sql.frag` /
   `sql.unsafe_raw` in any of these positions. `from_subquery` takes a typed
-  `SelectQ` plus a validated alias.
+  `SelectQ` plus a validated alias. Typed columns passed to `select`,
+  `select_as` and `group_by` are checked at render time against the query's
+  `from`/`join` tables (`T.table()`/validated join handles): a foreign table
+  records deferred `sql.Error.Usage`; columns from a table joined after the
+  projection are allowed. Opaque sources (`from_query`/`from_cte`/
+  `from_subquery`) and raw `sql.Query` predicates/orderings are not checked.
 - Placeholders are `?` for SQLite and `$1`, `$2`, ... for PostgreSQL;
   subqueries, CTE bodies and compound arms splice `sql.Query` through
   `push_query`, which rebases `$n` placeholders and propagates deferred
@@ -927,10 +942,9 @@ Form S has **no 1:1 equivalence** with the in-memory forms for `group_by`,
 - Identifiers through `push_ident`/`sql.ident` (aliases in `from_as`, joins,
   `select_as`, CTE names, `from_cte`, `count()`'s `"count"` alias),
   `sql.unsafe_raw`, and `in_list`/`not_in_list` mark the query dynamic-shape.
-- `UpdateQ` tracks dynamic-shape predicates appended through `where`/
-  `where_if`/`where_eq` and propagates that flag into `sql.Update` and into
-  the re-encoded `to_query`/`to_query_for` queries, so `PrepareMode.Auto`
-  skips automatic caching on both execution paths for dynamic shapes.
+- `UpdateQ` keeps static/dynamic query shape from its own rendered clauses and
+  WHERE predicates in `to_query`/`to_query_for` and execution, so
+  `PrepareMode.Auto` skips automatic caching for dynamic shapes.
 - `with_prepare(mode)` attaches a `sql.PrepareMode` and propagates it through
   `to_query`, `to_query_for` and `build`; use `sql.PrepareMode.Always` to
   cache dynamic-shape queries.
@@ -985,11 +999,15 @@ new dependency (`pkg/sql` remains the only runtime dependency).
   SET columns.
 - Column table ownership: typed `sql.Col` handles passed to
   `InsertQ.set`/`set_many`/`on_conflict`/`do_update`,
-  `UpdateQ.set`/`set_null`/`set_default`/`set_if_some`/`set_patch`/`where_eq`,
-  and `DeleteQ.where_eq` must satisfy `sql.Col.table(col) == T.table_name()`;
-  a foreign handle records deferred `sql.Error.Usage`. Computed `Expr`
-  operands, `@derive(sql.Patch)` field names, and arbitrary `where(pred)`
-  fragments carry no table metadata and are not checked.
+  `UpdateQ.set`/`set_expr`/`set_null`/`set_default`/`set_if_some`/`set_patch`/
+  `where_eq`, and `DeleteQ.where_eq` must satisfy
+  `sql.Col.table(col) == T.table_name()`; a foreign handle records deferred
+  `sql.Error.Usage`. Typed `SelectQ.select`/`select_as`/`group_by` columns are
+  checked at render against `from`/`join` tables (columns from tables joined
+  later are accepted; opaque `from_query`/`from_cte`/`from_subquery` sources
+  and raw fragments are not checked). Computed `Expr` operands without table
+  metadata, `@derive(sql.Patch)` field names, and arbitrary `where(pred)`
+  fragments are not checked.
 - `returning_star()` appends `RETURNING *`. `returning_one<R: sql.Row>()`,
   `returning_opt<R>()` and `returning_all<R>()` default to
   `RETURNING <R.columns()>` (each name validated via `push_ident`) unless
@@ -1020,7 +1038,11 @@ new dependency (`pkg/sql` remains the only runtime dependency).
   a conflict target; `do_nothing` rejects a prior `do_update` and vice
   versa. Any upsert mode requires `DialectCaps.has_on_conflict` (else
   deferred `sql.Error.Usage`).
-- v1 limits: no `excluded` column references, no conflict `WHERE`, no
+- `do_update(col, value)` accepts an `Operand<U>`: a plain value binds as a
+  parameter, `linq.sql.excluded(col)` renders the inserted row's value
+  (`excluded.<col>`, including multi-row `set_many` inserts) and expressions
+  render typed SQL; `do_update_excluded(col)` is shorthand for
+  `do_update(col, excluded(col))`. Limits: no conflict `WHERE`, no
   partial-index/target filter, no multi-row chunking, and no combination of
   `default_values()` with an upsert action (`do_nothing`/`do_update` fails
   deferred `sql.Error.Usage` on every dialect because SQLite rejects
@@ -1031,10 +1053,14 @@ new dependency (`pkg/sql` remains the only runtime dependency).
 
 ### UPDATE and patch rules (D-02, SQL-07, SQL-15)
 
-- `linq.sql.update<T>()` returns `UpdateQ<T>`, a move-chain wrapper around
-  `pkg/sql` `sql.Update` (`Option<sql.Update>` + deferred `Option<sql.Error>`);
-  guards and patch semantics are delegated to `pkg/sql`.
-- `set(col, value)` binds a `sql.Val`; `set_null(col)` renders `col = NULL`;
+- `linq.sql.update<T>()` returns `UpdateQ<T>`, a move-chain builder with its
+  own `sql.Query` renderer and deferred `Option<sql.Error>`; patch semantics
+  stay delegated to `pkg/sql` `sql.Patch`/`sql.FieldPatch` through a dummy
+  `sql.Update` accumulator whose SET assignments are extracted (without
+  `sql.internal`).
+- `set(col, value)` binds a `sql.Val`; `set_expr(col, expr)` assigns a typed
+  expression (e.g. `add(age, 1i64)` -> `age = (age + ?)`); `set_null(col)`
+  renders `col = NULL`;
   `set_default(col)` renders `col = DEFAULT` gated by
   `DialectCaps.has_set_default` (SQLite fails `sql.Error.Usage`, PostgreSQL
   renders `DEFAULT`); `set_if_some(col, opt)` drops the assignment on
@@ -1061,24 +1087,19 @@ new dependency (`pkg/sql` remains the only runtime dependency).
 - Unbounded guard: zero WHERE predicates fail `sql.Error.Usage` at
   build/exec unless `allow_unbounded()` is called.
 - `returning_star()` appends `RETURNING *`. `UpdateQ` has no `with_prepare`
-  (`sql.Update` auto-caches static-shape statements) and no explicit
-  `returning_cols([str])`; `returning_*<R>` supplies the column list.
-- `to_query()`/`to_query_for(dialect)` re-encode `sql.Update.build` output
-  back into a neutral `sql.Query` by splitting `?`/`$n` placeholders into
-  `lit` chunks + `push_val` holes. Re-encoding scans with `pkg/sql`'s lexical
-  span rules (skipping quoted literals/identifiers, comments, and PostgreSQL
-  dollar-quoted literals) and checked `u64` placeholder numbering, so literal
-  `?`/`$n` inside them is preserved; an unquoted placeholder-shaped token in
-  raw `sql.frag` is still interpreted as a placeholder (count/sequence
-  mismatch fails `sql.Error.Usage`). The re-encoded `sql.Query` preserves the
-  dynamic-shape flag of `q`'s tracked WHERE predicates. `to_query()` tries `.Sqlite`, then
-  `.Postgres`, and applies only structural guards (deferred error, non-empty
-  SET, WHERE/unbounded) without dialect gates or the bind limit;
-  `to_query_for(dialect)` applies gates and the bind limit and returns an
-  errored `sql.Query` with `PrepareMode.Auto`. Execution (`exec`/`returning_*`)
-  and `build`/`to_sql` delegate directly to `sql.Update` and are unaffected.
-- `UpdateQ.build` adds the dialect bind-parameter limit check on top of
-  `sql.Update.build`.
+  (static-shape `sql.Query`s auto-cache under `PrepareMode.Auto`) and no
+  explicit `returning_cols([str])`; `returning_*<R>` supplies the column
+  list.
+- `to_query()`/`to_query_for(dialect)` render `UpdateQ` directly into a
+  dialect-neutral `sql.Query` (no placeholder re-encoding; raw `sql.frag` is
+  trusted text). `to_query()` applies only structural guards (deferred error,
+  non-empty SET, WHERE/unbounded) without dialect gates or the bind limit and
+  preserves static/dynamic shape; `to_query_for(dialect)` applies
+  `has_returning`/`has_set_default`, duplicate-column case checks on
+  SQLite/MySQL/DuckDB and the bind limit, returning an errored `sql.Query`
+  with `PrepareMode.Auto` on failure. `build`/`to_sql` use the same gates and
+  limit. `exec`/`returning_*` render through `update_query_for(Db.dialect())`
+  and run `sql.Query` runners.
 
 ### DELETE rules (D-03, SQL-08)
 
@@ -1115,12 +1136,10 @@ new dependency (`pkg/sql` remains the only runtime dependency).
   `insert_query_for`/`delete_query_for` paths (the same structural rendering as
   `to_query_for`, plus default `RETURNING` columns for `returning_*`) and apply
   their dialect gates and bind-limit check before calling the `Query` runner.
-  `UpdateQ.exec`/`returning_*` delegate directly to `sql.Update.exec`/
-  `returning_*`, so `pkg/sql` applies its guards and gates for `Db.dialect()`;
-  linq adds no separate bind-limit pre-check on this path (built-in
-  `sql.sqlite`/`sql.pg` adapters enforce `max_bind_params`, while
-  `sql.Recorder`/custom `Db` implementations may not). Deferred builder errors
-  fail before any SQL runs.
+  `UpdateQ.exec`/`returning_*` render through `update_query_for` (same
+  structural guards, capability gates and bind-limit check as `to_query_for`,
+  plus default `RETURNING` columns for `returning_*`) and call the matching
+  `pkg/sql` `Query` runner. Deferred builder errors fail before any SQL runs.
 - `pkg/sql` runner semantics: `query_one` fails `sql.Error.NotFound` on zero
   rows and `sql.Error.Decode` on more than one; `query_opt` returns `None` on
   zero rows and fails `Decode` on more than one; `scalar` fails `NotFound` on
@@ -1179,19 +1198,20 @@ new dependency (`pkg/sql` remains the only runtime dependency).
   `has_returning=false`/`has_on_conflict=false`) are best-effort, untested in
   v1.
 - Bind-limit overflow fails `sql.Error.Usage` at `build`/`to_query_for` and
-  on the `SelectQ`/`InsertQ`/`DeleteQ` execution paths; `UpdateQ.exec`/
-  `returning_*` delegate to `sql.Update` and rely on the built-in adapters'
-  limit enforcement (no linq pre-check). There is no implicit chunking. Large
-  batches use multiple statements or `pkg/sql` `sql.insert_many_chunked`.
+  on the `SelectQ`/`InsertQ`/`UpdateQ`/`DeleteQ` execution paths. There is no
+  implicit chunking. Large batches use multiple statements or `pkg/sql`
+  `sql.insert_many_chunked`.
 - SQLite execution runs in `sql.sqlite.Memory` (test-only in this repo);
-  PostgreSQL is covered without a server by golden `build(.Postgres)` SQL,
-  `sql.Recorder(.Postgres)` exact call/SQL/parameter assertions and a
-  test-only `sql.pg` compile smoke. Live PostgreSQL is optional/CI only (no
-  server in the dev environment). `sql.pg`/`pg`/`tls`/`tls.io` carry
-  pre-alpha **unaudited** crypto/TLS and are never runtime dependencies.
-- PostgreSQL `NUMERIC` result columns (`SUM(BIGINT)`, `AVG(INTEGER/BIGINT)`)
-  decode as `Val.Text` through `sql.pg`; decode as `str`/`Option<str>` or
-  cast in SQL. PgBouncer transaction pooling requires
+  PostgreSQL is covered by golden `build(.Postgres)` SQL,
+  `sql.Recorder(.Postgres)` exact call/SQL/parameter assertions, a test-only
+  `sql.pg` compile smoke and CI live PostgreSQL 18 tests enabled by
+  `LINQ_PG_URL` (the shared suite, `EXPLAIN` index test, concurrent updates and
+  locks). Locally live tests are skipped unless `LINQ_PG_URL` is set.
+  `sql.pg`/`pg`/`tls`/`tls.io` carry pre-alpha **unaudited** crypto/TLS and are
+  never runtime dependencies.
+- `linq.sql.sum` casts integer results to `BIGINT` and `avg` casts to
+  `DOUBLE PRECISION`, so PostgreSQL `NUMERIC` decoding no longer affects them;
+  overflow is an error. PgBouncer transaction pooling requires
   `PoolConfig { stmt_cache: .Off }`.
 
 ### pkg/sql interop boundaries (D-07, D-08, SQL-15)

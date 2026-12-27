@@ -70,10 +70,28 @@ Two rules are easy to miss:
 - `LIKE` patterns are not escaped. `%` from a user works as a wildcard.
 - An empty `in_list` matches nothing, and an empty `not_in_list` matches everything.
 
-:::caution[Known defects in 0.1.0]
-`count()` ignores `distinct`, `limit` and `offset`. `desc()` can be slow on PostgreSQL. `sum` and
-`avg` of integers fail there, and a column of another
-table is not caught. See [the list with workarounds](/linq-blood-lang/docs/status/).
-:::
+## Correct answers and indexes
+
+- `count()` counts the rows the query itself returns, including `distinct`, `group_by`, `limit`,
+  `offset` and set operations. A plain query still renders a plain `COUNT(*)`.
+- `asc(col)` renders `col ASC NULLS LAST`. `desc(col)` renders `col DESC` with no `NULLS` clause so
+  PostgreSQL uses an ordinary index (an `Index Only Scan Backward` for a primary key). PostgreSQL then
+  puts NULLs first and SQLite puts them last; use `linq.sql.order(col, sql.Dir.Desc, sql.Nulls.Last)`
+  when the position matters.
+- `sum` of an integer column casts to `BIGINT` and `avg` casts to `DOUBLE PRECISION`, so SQLite and
+  PostgreSQL decode the documented type; overflow is an error.
+- A typed column from a table outside `from`/`join` records `sql.Error.Usage` before the database is
+  reached. A column from a table joined after `select` is accepted. Raw `sql.Query` fragments are
+  trusted text and are not checked.
+- To compare a nullable `Option<T>` column with a plain `T` value or column, use `linq.sql.eq_opt`,
+  `ne_opt`, `lt_opt`, `le_opt`, `gt_opt` or `ge_opt` (for example a join on an optional foreign key).
+
+## Row locks
+
+`for_update()` renders `FOR UPDATE`; `for_update(.SkipLocked)` renders `FOR UPDATE SKIP LOCKED` and
+`for_update(.NoWait)` renders `FOR UPDATE NOWAIT` on PostgreSQL. SQLite rejects locking queries with
+`sql.Error.Usage` at `build`/`to_query_for`.
+
+<Show code="people_for_update" />
 
 Grouping, subqueries, `WITH` and set operations are in the [SQL reference](/linq-blood-lang/docs/reference/sql-builder/).

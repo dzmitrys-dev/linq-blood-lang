@@ -93,7 +93,7 @@ pub fn save(p: demo.Person) -> demo.Person needs { sql.Db } fails { sql.Error } 
         .set(demo.Person.c().city, p.city.clone())
         .set(demo.Person.c().age, p.age)
         .on_conflict(demo.Person.c().id)
-        .do_update(demo.Person.c().city, p.city.clone())
+        .do_update(demo.Person.c().city, linq.sql.excluded(demo.Person.c().city))
         .returning_one()?
     saved
 }
@@ -103,6 +103,22 @@ pub fn move_to(id: i64, city: str) -> i64 needs { sql.Db } fails { sql.Error } {
         .set(demo.Person.c().city, city.clone())
         .where_eq(demo.Person.c().id, id)
         .exec()?
+}
+
+/// Increment one counter in the database instead of reading it first.
+pub fn bump_age(id: i64, by: i64) -> i64 needs { sql.Db } fails { sql.Error } {
+    linq.sql.update<demo.Person>()
+        .set_expr(demo.Person.c().age, linq.sql.add(demo.Person.c().age, by))
+        .where_eq(demo.Person.c().id, id)
+        .exec()?
+}
+
+/// Lock the rows a job queue would take, skipping ones another worker holds.
+pub fn people_for_update() -> linq.sql.SelectQ<demo.Person> {
+    linq.sql.from<demo.Person>()
+        .where(linq.sql.gt(demo.Person.c().age, 18i64))
+        .order_by(linq.sql.asc(demo.Person.c().id))
+        .for_update(.SkipLocked)
 }
 
 pub fn remove(id: i64) -> i64 needs { sql.Db } fails { sql.Error } {

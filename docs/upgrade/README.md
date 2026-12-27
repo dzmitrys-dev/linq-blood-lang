@@ -1,14 +1,14 @@
 # Upgrade guides
 
 One file for each version that breaks something: `0.2.md` leads from 0.1 to 0.2. If you skip versions, read the
-guides in order. There is no guide yet: 0.1.0 is the first version. [STABILITY.md](../../STABILITY.md) says what can break
-and when.
+guides in order. 0.1.0 was the first version; the 0.2 guide moves code from 0.1 to 0.2. [STABILITY.md](../../STABILITY.md)
+says what can break and when.
 
 People and coding agents read the same text. Most of linq is called with dots, and `blood rewrite` does not change such calls: it only lists them.
 
 ## Guides
 
-None yet.
+- [0.1 to 0.2](0.2.md) — [rules file](0.2.blood)
 
 ## Write a guide
 

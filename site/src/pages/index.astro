@@ -7,13 +7,13 @@ import { highlight } from '../data/highlight';
 import { cities, lines, mapping, people, states, traceResult, traces } from '../data/home';
 import { inline } from '../data/inline';
 import { demoCode, origin } from '../data/sources';
-import { defects, planned, works } from '../data/status';
+import { planned, works } from '../data/status';
 import recorded from '../recorded/queries.json';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const repo = 'https://github.com/dzmitrys-dev/linq-blood-lang';
 const title = 'linq: LINQ-style queries and typed SQL for Blood';
-const description = 'LINQ-style queries for Blood lists and lazy streams, plus a typed SQL builder for SQLite and PostgreSQL. Pre-alpha, with known defects listed.';
+const description = 'LINQ-style queries for Blood lists and lazy streams, plus a typed SQL builder for SQLite and PostgreSQL. Pre-alpha, with limits listed.';
 
 const first = states[15]!;
 const place = (id: number) => (first.rows.includes(id) ? first.rows.indexOf(id) : first.rows.length + people.filter((p) => !first.rows.includes(p.id)).findIndex((p) => p.id === id));
@@ -28,7 +28,7 @@ const forms = [
 const samples = recorded.samples as Record<string, string>;
 if (new Set(forms.map((f) => samples[f.out])).size !== 1) throw new Error('the four forms gave different answers');
 
-const install = `blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.1.0 --name linq --caps Clock`;
+const install = `blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.2.0 --name linq --caps Clock`;
 const grant = `Grant { via: ["linq", "sql"], caps: [.Clock] }`;
 
 const jsonLd = {
@@ -183,16 +183,7 @@ const jsonLd = {
       </section>
 
       <section class="status" id="status" aria-labelledby="status-title">
-        <h2 id="status-title">Pre-alpha: four SQL defects are known, and version 0.2.0 will fix them first</h2>
-        <div class="defects">
-          {defects.map((d) => (
-            <div>
-              <h3><code>{d.code}</code></h3>
-              <p set:html={inline(d.what)} />
-              <p class="instead" set:html={inline(d.instead)} />
-            </div>
-          ))}
-        </div>
+        <h2 id="status-title">Pre-alpha: what works in 0.2.0 and what comes next</h2>
         <div class="lists">
           <div>
             <h3>Works today</h3>

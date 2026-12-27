@@ -3,7 +3,28 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor
 version can change the interface. [STABILITY.md](STABILITY.md) says what you can rely on.
 
-## Unreleased
+## 0.2.0 - 2026-12-27
+
+### Breaking
+
+- **Breaking:** `linq.sql.sum` and `linq.sql.avg` now cast integer results so SQLite and live
+  PostgreSQL decode the documented number type (PostgreSQL integer results were text before), and
+  require `linq.sql.NumericCast`. See [linq-0-2-sum-avg](docs/upgrade/0.2.md#linq-0-2-sum-avg).
+- **Breaking:** `linq.sql.InsertQ.do_update` accepts an `Operand<U>` (plain values, `excluded(col)` and
+  expressions) instead of only `U: sql.ToVal`. See
+  [linq-0-2-do-update](docs/upgrade/0.2.md#linq-0-2-do-update).
+- **Breaking (silent):** `linq.sql.SelectQ.count` now counts the rows the query itself returns
+  (`distinct`, `group_by`, `having`, `limit`, `offset`, set operations). See
+  [linq-0-2-count-rows](docs/upgrade/0.2.md#linq-0-2-count-rows).
+- **Breaking (silent):** `linq.sql.desc` no longer adds `NULLS LAST`; PostgreSQL now returns NULLs
+  first so a descending index is used. Use `linq.sql.order(col, sql.Dir.Desc, sql.Nulls.Last)` for the
+  old order. See [linq-0-2-desc-nulls](docs/upgrade/0.2.md#linq-0-2-desc-nulls).
+- **Breaking (silent):** a typed column from a table outside `from`/`join` in `select`, `select_as` or
+  `group_by` now fails with `sql.Error.Usage` before the query runs. See
+  [linq-0-2-foreign-columns](docs/upgrade/0.2.md#linq-0-2-foreign-columns).
+- **Breaking (silent):** `linq.sql.UpdateQ.to_query`/`to_query_for` render directly; an unquoted
+  placeholder-shaped token in raw `sql.frag` is no longer re-encoded. See
+  [linq-0-2-update-expr](docs/upgrade/0.2.md#linq-0-2-update-expr).
 
 ### Added
 
@@ -11,17 +32,28 @@ version can change the interface. [STABILITY.md](STABILITY.md) says what you can
 - Logo, agent skill (`skills/linq/SKILL.md`), `llms.txt`, and continuous integration.
 - `STABILITY.md`: what can break, how long a warning lasts, and when 1.0 comes. CI fails when a
   public signature changes without a line in the [upgrade guide](docs/upgrade/README.md).
+- `linq.sql.UpdateQ.set_expr` for SQL expressions such as `age = age + 1`, with `UpdateQ` rendering its
+  own SQL (no `sql.internal` dependency).
+- `linq.sql.excluded(col)` and `linq.sql.InsertQ.do_update_excluded(col)` for multi-row upserts.
+- `linq.sql.eq_opt` / `ne_opt` / `lt_opt` / `le_opt` / `gt_opt` / `ge_opt` for comparing an
+  `Option<T>` column with a plain `T` value or column.
+- `linq.sql.SelectQ.for_update` with `LockMode.ForUpdate`, `SkipLocked` and `NoWait` on PostgreSQL;
+  SQLite rejects locking queries with `sql.Error.Usage`.
+- A shared SQLite/live PostgreSQL query suite, PostgreSQL `EXPLAIN` index test, and concurrent
+  `age = age + 1` test in CI.
 
-### Known defects
+### Fixed
 
-- `count()` ignores `distinct`, `limit` and `offset`, and is wrong or fails with `group_by`.
-- `desc()` always adds `NULLS LAST`, so PostgreSQL skips an ordinary index.
-- On PostgreSQL, `sum` of an `i64` column and `avg` of any integer column fail to decode.
-- A column of another table compiles in a query. The query then fails, or reads the column with the same
-  name.
+- `count()` counted the wrong rows with `distinct`, `limit`, `offset`, `group_by`, `having` or set
+  operations.
+- `desc()` forced a full sort on PostgreSQL by always adding `NULLS LAST`.
+- `sum` and `avg` of integer columns failed to decode on PostgreSQL; overflow is now an explicit error.
+- A column of another table could compile in a query and fail at run time or read a same-named column.
 
-These are defects of 0.1.0. Version 0.2.0 will fix them. The
-[status page](https://dzmitrys-dev.github.io/linq-blood-lang/docs/status/) has workarounds.
+### Changed
+
+- `UpdateQ` builds its SQL directly and keeps `sql.Patch`/`sql.FieldPatch` interop; the release
+  prepares `docs/upgrade/0.2.md` and `docs/upgrade/0.2.blood` for `blood rewrite`.
 
 ## 0.1.0 - 2026-12-26
 

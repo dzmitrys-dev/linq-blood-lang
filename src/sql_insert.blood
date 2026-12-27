@@ -27,7 +27,7 @@ pub struct InsertQ<T> {
     priv conflict_cols: Vec<sql.Query>,
     priv conflict_names: Vec<str>,
     priv conflict_mode: ConflictMode,
-    priv upsert_assigns: Vec<(sql.Query, sql.Val)>,
+    priv upsert_assigns: Vec<(sql.Query, sql.Query)>,
     priv assign_names: Vec<str>,
     priv returning: bool,
     priv prepare_mode: sql.PrepareMode,
@@ -47,7 +47,7 @@ pub fn insert<T: sql.Table>() -> InsertQ<T> {
         conflict_cols: Vec.new<sql.Query>(),
         conflict_names: Vec.new<str>(),
         conflict_mode: ConflictMode.None,
-        upsert_assigns: Vec.new<(sql.Query, sql.Val)>(),
+        upsert_assigns: Vec.new<(sql.Query, sql.Query)>(),
         assign_names: Vec.new<str>(),
         returning: false,
         prepare_mode: sql.PrepareMode.Auto,
@@ -149,9 +149,8 @@ pub fn InsertQ.default_values<T>(move q: InsertQ<T>) -> InsertQ<T> {
 /// Add one typed conflict-target column for upsert (`ON CONFLICT (<col>, ...)`; C#
 /// `AddOrUpdate`/`ON CONFLICT` target analogue). Call repeatedly for multi-column targets; an
 /// exact duplicate target records deferred `sql.Error.Usage`. At least one target is required
-/// before `do_nothing`/`do_update`. v1 limitations: no `excluded` column references, no conflict
-/// `WHERE`/partial-index filter target, and no multi-row chunking (a conflicting upsert fails
-/// with the dialect's deferred `sql.Error`).
+/// before `do_nothing`/`do_update`. Limitations: no conflict `WHERE`/partial-index filter target,
+/// and no multi-row chunking (a conflicting upsert fails with the dialect's deferred `sql.Error`).
 /// Example: `linq.sql.insert<User>().set(User.c().email, "a@example.com").on_conflict(User.c().email).do_nothing()`.
 pub fn InsertQ.on_conflict<T: sql.Table, U>(move q: InsertQ<T>, col: sql.Col<U>) -> InsertQ<T> {
     let out: InsertQ<T> = move q
@@ -168,8 +167,8 @@ pub fn InsertQ.on_conflict<T: sql.Table, U>(move q: InsertQ<T>, col: sql.Col<U>)
 
 /// Finish upsert conflict handling with `DO NOTHING` (C# `AddOrUpdate` no-op analogue): renders
 /// `ON CONFLICT (<targets>) DO NOTHING`. Requires a conflict target and cannot be combined with
-/// `do_update`; violations record deferred `sql.Error.Usage` (first error wins). v1 limitations:
-/// no `excluded` references, no conflict `WHERE`/partial-index target, no multi-row chunking.
+/// `do_update`; violations record deferred `sql.Error.Usage` (first error wins). Limitations:
+/// no conflict `WHERE`/partial-index target, no multi-row chunking.
 /// Example: `linq.sql.insert<User>().set(User.c().email, "a@example.com").on_conflict(User.c().email).do_nothing()`.
 pub fn InsertQ.do_nothing<T>(move q: InsertQ<T>) -> InsertQ<T> {
     let out: InsertQ<T> = move q
@@ -181,14 +180,15 @@ pub fn InsertQ.do_nothing<T>(move q: InsertQ<T>) -> InsertQ<T> {
 }
 
 /// Add one typed `DO UPDATE SET <col> = <value>` assignment for upsert (C# `AddOrUpdate` update
-/// analogue). The column must come from a typed `sql.Col<U>` and the value binds as a
-/// `sql.Val` parameter through `sql.ToVal.to_val` (never SQL text). Requires a conflict target,
-/// cannot be mixed with `do_nothing`, and rejects duplicate assignment columns; each violation
-/// records deferred `sql.Error.Usage`. Call repeatedly for multiple assignments (call order is
-/// preserved). v1 limitations: no `excluded` references, no conflict `WHERE`/partial-index target,
-/// and no multi-row chunking.
-/// Example: `linq.sql.insert<User>().set(User.c().email, "a@example.com").on_conflict(User.c().email).do_update(User.c().age, 31i64)`.
-pub fn InsertQ.do_update<T: sql.Table, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, value: U) -> InsertQ<T> {
+/// analogue). The column must come from `T`; `value` is any `Operand<U>` — a plain value binds as
+/// a `sql.Val` parameter, while `linq.sql.excluded(col)` (or an expression such as
+/// `linq.sql.add(col, 1i64)`) renders the inserted row's own value, so a multi-row upsert writes
+/// each row's value. Requires a conflict target, cannot be mixed with `do_nothing`, and rejects
+/// duplicate assignment columns; each violation records deferred `sql.Error.Usage`. Call
+/// repeatedly for multiple assignments (call order is preserved). Limitations: no conflict
+/// `WHERE`/partial-index target, no multi-row chunking.
+/// Example: `linq.sql.insert<User>().set(User.c().email, "a@example.com").on_conflict(User.c().email).do_update(User.c().age, linq.sql.excluded(User.c().age))`.
+pub fn InsertQ.do_update<T: sql.Table, U, X: Operand<U>>(move q: InsertQ<T>, col: sql.Col<U>, value: X) -> InsertQ<T> {
     let out: InsertQ<T> = move q
     if out.err is Option.Some { .. } { return out }
     if sql.Col.table(col) != T.table_name() { return insert_note_err(out, sql.Error.Usage) }
@@ -198,14 +198,34 @@ pub fn InsertQ.do_update<T: sql.Table, U: sql.ToVal>(move q: InsertQ<T>, col: sq
     for i in 0u64..out.assign_names.len() {
         if out.assign_names[i] == name { return insert_note_err(out, sql.Error.Usage) }
     }
-    let val: sql.Val = match (try sql.ToVal.to_val(value)) {
-        Result.Ok { value: ok_val } => ok_val,
-        Result.Err { error } => { return insert_note_err(out, error) }
-    }
+    let rb = sql.begin(1u64, 16u64)
+    value.write_expr(mut rb)
+    let rhs: sql.Query = rb.finish()
+    if !rhs.is_ok() { return insert_note_err(out, sql.Error.Usage) }
     out.conflict_mode = ConflictMode.DoUpdate
     out.assign_names.push(name)
-    out.upsert_assigns.push((column_query(col), val))
+    out.upsert_assigns.push((column_query(col), rhs))
     out
+}
+
+/// Add a `DO UPDATE SET <col> = excluded.<col>` assignment for upsert (C# `AddOrUpdate` with the
+/// inserted row as source): writes the value proposed by the failed INSERT for each conflicting
+/// row, including multi-row `set_many` inserts. Equivalent to
+/// `do_update(col, linq.sql.excluded(col))`; requires a conflict target and rejects prior
+/// `do_nothing`/duplicate assignment with deferred `sql.Error.Usage`.
+/// Example: `linq.sql.insert<User>().set_many(User.c().email, ["a", "b"]).on_conflict(User.c().email).do_update_excluded(User.c().age)`.
+pub fn InsertQ.do_update_excluded<T: sql.Table, U>(move q: InsertQ<T>, col: sql.Col<U>) -> InsertQ<T> {
+    if sql.Col.table(col) != T.table_name() { return insert_note_err(move q, sql.Error.Usage) }
+    let rhs: Expr<U> = excluded(col.clone())
+    update_insert_do_update(move q, col, rhs)
+}
+
+priv fn update_insert_do_update<T: sql.Table, U, X: Operand<U>>(
+    move q: InsertQ<T>,
+    col: sql.Col<U>,
+    value: X
+) -> InsertQ<T> {
+    q.do_update(col, value)
 }
 
 /// Append `RETURNING *` to the INSERT (C# insert + fetch-back analogue); gated by
@@ -292,7 +312,7 @@ priv fn render_insert<T>(q: InsertQ<T>, default_cols: Option<Vec<str>>) -> sql.Q
                     if i > 0u64 { b.lit(", ") }
                     b.push_query(q.upsert_assigns[i].0)
                     b.lit(" = ")
-                    b.push_val(q.upsert_assigns[i].1.clone())
+                    b.push_query(q.upsert_assigns[i].1)
                 }
             }
         }

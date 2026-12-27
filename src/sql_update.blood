@@ -1,35 +1,56 @@
-/// Typed UPDATE builder delegating to `pkg/sql` `sql.Update` (namespace `linq.sql`).
+/// Typed UPDATE builder with expression assignments and patch interop (namespace `linq.sql`).
 namespace linq.sql
 
-/// Typed UPDATE builder over `@derive(sql.Table)` metadata (C# `Update`/`Where` patch analogue):
-/// move-chain `set`/`set_null`/`set_default`/`set_if_some`, typed WHERE (`where`/`where_if`/
-/// `where_eq`), `allow_unbounded`, `returning_star`, read-borrow `build`/`to_sql` and execution
-/// `exec`/`returning_*` delegating to `pkg/sql` `sql.Update`. Values bind as `sql.Val` parameters
-/// and errors are deferred (first error wins), surfacing at `build`/`exec`/`returning_*`. Building
-/// or executing with zero WHERE predicates fails `sql.Error.Usage` unless `allow_unbounded()` is
-/// called explicitly.
-pub struct UpdateQ<T> {
-    priv u: Option<sql.Update>,
-    priv err: Option<sql.Error>,
-    priv dynamic_shape: bool
+/// One right-hand side in an UPDATE assignment.
+priv enum UpdateRhs {
+    /// Bound parameter value.
+    Value { val: sql.Val },
+    /// SQL `NULL` without a bind parameter.
+    Null,
+    /// SQL `DEFAULT` without a bind parameter.
+    Default,
+    /// SQL expression (`age = age + 1`, column, or `excluded`-style query).
+    Expr { q: sql.Query }
 }
 
-/// Start a typed UPDATE builder for the derived table `T` (C# `Update` builder analogue): calls
-/// `sql.Update.new(T.table_name())` and turns a constructor failure into a deferred `sql.Error`
-/// with no underlying update. All subsequent errors are deferred (first error wins).
+/// One `SET <col> = <rhs>` assignment recorded in call order.
+priv struct UpdateAssign {
+    priv name: str,
+    priv col: sql.Query,
+    priv rhs: UpdateRhs
+}
+
+/// Typed UPDATE builder over `@derive(sql.Table)` metadata (C# `Update`/`Where` patch analogue):
+/// move-chain `set`/`set_expr`/`set_null`/`set_default`/`set_if_some`/`set_patch`/`apply_patch`,
+/// typed WHERE (`where`/`where_if`/`where_eq`), `allow_unbounded`, `returning_star`, read-borrow
+/// `build`/`to_sql`/`to_query`/`to_query_for` and execution `exec`/`returning_*`. Values bind as
+/// `sql.Val` parameters, expressions render through typed `Expr`/`Operand` queries, and errors
+/// are deferred (first error wins), surfacing at `build`/`exec`/`returning_*`. Building or
+/// executing with zero WHERE predicates fails `sql.Error.Usage` unless `allow_unbounded()` is
+/// called explicitly.
+pub struct UpdateQ<T> {
+    priv table_name: str,
+    priv table: sql.Query,
+    priv assigns: Vec<UpdateAssign>,
+    priv wheres: Vec<sql.Query>,
+    priv unbounded: bool,
+    priv returning: bool,
+    priv err: Option<sql.Error>
+}
+
+/// Start a typed UPDATE builder for the derived table `T` (C# `Update` builder analogue): starts
+/// from `T.table()` and `T.table_name()` and records all subsequent errors deferred (first error
+/// wins). Building or executing without a WHERE requires `allow_unbounded()`.
 /// Example: `linq.sql.update<User>().set(User.c().age, 31i64).where_eq(User.c().id, 1i64)`.
 pub fn update<T: sql.Table>() -> UpdateQ<T> {
-    match (try sql.Update.new(T.table_name())) {
-        Result.Ok { value } => UpdateQ<T> {
-            u: Option<sql.Update>.Some { value: value },
-            err: Option<sql.Error>.None,
-            dynamic_shape: false
-        },
-        Result.Err { error } => UpdateQ<T> {
-            u: Option<sql.Update>.None,
-            err: Option<sql.Error>.Some { value: error },
-            dynamic_shape: false
-        }
+    UpdateQ<T> {
+        table_name: T.table_name().clone(),
+        table: T.table(),
+        assigns: Vec.new<UpdateAssign>(),
+        wheres: Vec.new<sql.Query>(),
+        unbounded: false,
+        returning: false,
+        err: Option<sql.Error>.None
     }
 }
 
@@ -42,25 +63,52 @@ priv fn update_note_err<T>(move q: UpdateQ<T>, e: sql.Error) -> UpdateQ<T> {
     out
 }
 
-/// Functional destructuring move-chain wrapper around `sql.Update.set`: preserves the untouched
-/// `sql.Update` state on failure and keeps the first deferred error.
-priv fn update_set_val<T>(move q: UpdateQ<T>, name: str, move val: sql.Val) -> UpdateQ<T> {
-    let UpdateQ { u, err, dynamic_shape } = move q
-    if err is Option.Some { .. } { return UpdateQ { u: u, err: err, dynamic_shape: dynamic_shape } }
-    match move u {
-        Option.Some { value } => {
-            let uu: sql.Update = move value
-            match (try sql.Update.set(mut uu, name, move val)) {
-                Result.Ok { value: _ } => UpdateQ { u: Option.Some { value: uu }, err: err, dynamic_shape: dynamic_shape },
-                Result.Err { error } => UpdateQ {
-                    u: Option.Some { value: uu },
-                    err: Option.Some { value: error },
-                    dynamic_shape: dynamic_shape
-                }
-            }
-        },
-        Option.None => UpdateQ { u: Option.None, err: err, dynamic_shape: dynamic_shape }
+priv fn update_clone_rhs(r: UpdateRhs) -> UpdateRhs {
+    match r {
+        UpdateRhs.Value { val } => UpdateRhs.Value { val: val.clone() },
+        UpdateRhs.Null => UpdateRhs.Null,
+        UpdateRhs.Default => UpdateRhs.Default,
+        UpdateRhs.Expr { q } => UpdateRhs.Expr { q: q.clone() }
     }
+}
+
+/// Append one assignment when `q` has no prior error and no duplicate column name.
+priv fn update_append_assign<T>(
+    move q: UpdateQ<T>,
+    move name: str,
+    move col: sql.Query,
+    move rhs: UpdateRhs
+) -> UpdateQ<T> {
+    let out: UpdateQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    for i in 0u64..out.assigns.len() {
+        if out.assigns[i].name == name {
+            return update_note_err(out, sql.Error.Usage)
+        }
+    }
+    out.assigns.push(UpdateAssign { name, col, rhs })
+    out
+}
+
+/// Append assignments extracted from a `pkg/sql` `sql.Update` (patch interop), checking
+/// duplicates against existing assignments.
+priv fn update_append_extracted<T>(
+    move q: UpdateQ<T>,
+    move assigns: Vec<UpdateAssign>
+) -> UpdateQ<T> {
+    let out: UpdateQ<T> = move q
+    for a in move assigns {
+        if out.err is Option.Some { .. } { return out }
+        let dup: bool = false
+        for i in 0u64..out.assigns.len() {
+            if out.assigns[i].name == a.name { dup = true }
+        }
+        if dup {
+            return update_note_err(out, sql.Error.Usage)
+        }
+        out.assigns.push(a)
+    }
+    out
 }
 
 /// Assign `col = value` binding `value` as a `sql.Val` parameter through `sql.ToVal.to_val`
@@ -68,38 +116,39 @@ priv fn update_set_val<T>(move q: UpdateQ<T>, name: str, move val: sql.Val) -> U
 /// `sql.Error.Usage`). Duplicate columns record deferred `sql.Error.Usage`.
 /// Example: `linq.sql.update<User>().set(User.c().email, "b@example.com")`.
 pub fn UpdateQ.set<T: sql.Table, U: sql.ToVal>(move q: UpdateQ<T>, col: sql.Col<U>, value: U) -> UpdateQ<T> {
-    if sql.Col.table(col) != T.table_name() { return update_note_err(move q, sql.Error.Usage) }
+    let out: UpdateQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    if sql.Col.table(col) != T.table_name() { return update_note_err(out, sql.Error.Usage) }
     let name: str = sql.Col.name(col)
-    match (try sql.ToVal.to_val(value)) {
-        Result.Ok { value: ok_val } => update_set_val(move q, name, move ok_val),
-        Result.Err { error } => update_note_err(move q, error)
+    let val: sql.Val = match (try sql.ToVal.to_val(value)) {
+        Result.Ok { value: ok_val } => ok_val,
+        Result.Err { error } => { return update_note_err(out, error) }
     }
+    update_append_assign(out, name, column_query(col), UpdateRhs.Value { val })
+}
+
+/// Assign `col = expr` where `expr` is a typed `Expr<U>` (C# expression assignment, e.g.
+/// `age = age + 1` using `linq.sql.add`). Renders the expression SQL and binds any literal
+/// operands as parameters; the column must belong to `T`, and duplicate columns record deferred
+/// `sql.Error.Usage`.
+/// Example: `linq.sql.update<User>().set_expr(User.c().age, linq.sql.add(User.c().age, 1i64)).where_eq(User.c().id, 1i64)`.
+pub fn UpdateQ.set_expr<T: sql.Table, U>(move q: UpdateQ<T>, col: sql.Col<U>, move expr: Expr<U>) -> UpdateQ<T> {
+    let out: UpdateQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    if sql.Col.table(col) != T.table_name() { return update_note_err(out, sql.Error.Usage) }
+    let name: str = sql.Col.name(col)
+    let rq: sql.Query = expr.to_query()
+    update_append_assign(out, name, column_query(col), UpdateRhs.Expr { q: rq })
 }
 
 /// Assign `col = NULL` without a bind parameter (C# nullable clear; renders `"col" = NULL`).
 /// Duplicate columns record deferred `sql.Error.Usage`.
 /// Example: `linq.sql.update<User>().set_null(User.c().bio)`.
 pub fn UpdateQ.set_null<T: sql.Table, U>(move q: UpdateQ<T>, col: sql.Col<U>) -> UpdateQ<T> {
-    let UpdateQ { u, err, dynamic_shape } = move q
-    if err is Option.Some { .. } { return UpdateQ { u: u, err: err, dynamic_shape: dynamic_shape } }
-    if sql.Col.table(col) != T.table_name() {
-        return UpdateQ { u: u, err: Option.Some { value: sql.Error.Usage }, dynamic_shape: dynamic_shape }
-    }
-    let name: str = sql.Col.name(col)
-    match move u {
-        Option.Some { value } => {
-            let uu: sql.Update = move value
-            match (try sql.Update.set_null(mut uu, name)) {
-                Result.Ok { value: _ } => UpdateQ { u: Option.Some { value: uu }, err: err, dynamic_shape: dynamic_shape },
-                Result.Err { error } => UpdateQ {
-                    u: Option.Some { value: uu },
-                    err: Option.Some { value: error },
-                    dynamic_shape: dynamic_shape
-                }
-            }
-        },
-        Option.None => UpdateQ { u: Option.None, err: err, dynamic_shape: dynamic_shape }
-    }
+    let out: UpdateQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    if sql.Col.table(col) != T.table_name() { return update_note_err(out, sql.Error.Usage) }
+    update_append_assign(out, sql.Col.name(col), column_query(col), UpdateRhs.Null)
 }
 
 /// Assign `col = DEFAULT` without a bind parameter (C# default-value reset); building for a
@@ -107,26 +156,10 @@ pub fn UpdateQ.set_null<T: sql.Table, U>(move q: UpdateQ<T>, col: sql.Col<U>) ->
 /// PostgreSQL renders `"col" = DEFAULT`.
 /// Example: `linq.sql.update<User>().set_default(User.c().age)`.
 pub fn UpdateQ.set_default<T: sql.Table, U>(move q: UpdateQ<T>, col: sql.Col<U>) -> UpdateQ<T> {
-    let UpdateQ { u, err, dynamic_shape } = move q
-    if err is Option.Some { .. } { return UpdateQ { u: u, err: err, dynamic_shape: dynamic_shape } }
-    if sql.Col.table(col) != T.table_name() {
-        return UpdateQ { u: u, err: Option.Some { value: sql.Error.Usage }, dynamic_shape: dynamic_shape }
-    }
-    let name: str = sql.Col.name(col)
-    match move u {
-        Option.Some { value } => {
-            let uu: sql.Update = move value
-            match (try sql.Update.set_default(mut uu, name)) {
-                Result.Ok { value: _ } => UpdateQ { u: Option.Some { value: uu }, err: err, dynamic_shape: dynamic_shape },
-                Result.Err { error } => UpdateQ {
-                    u: Option.Some { value: uu },
-                    err: Option.Some { value: error },
-                    dynamic_shape: dynamic_shape
-                }
-            }
-        },
-        Option.None => UpdateQ { u: Option.None, err: err, dynamic_shape: dynamic_shape }
-    }
+    let out: UpdateQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    if sql.Col.table(col) != T.table_name() { return update_note_err(out, sql.Error.Usage) }
+    update_append_assign(out, sql.Col.name(col), column_query(col), UpdateRhs.Default)
 }
 
 /// Assign `col` only when `opt` is `.Some(value)`; `.None` drops the assignment (C# optional
@@ -136,25 +169,23 @@ pub fn UpdateQ.set_default<T: sql.Table, U>(move q: UpdateQ<T>, col: sql.Col<U>)
 /// fails `sql.Error.Usage`.
 /// Example: `linq.sql.update<User>().set_if_some(User.c().email, Option<str>.Some("b@example.com"))`.
 pub fn UpdateQ.set_if_some<T: sql.Table, U: sql.ToVal>(move q: UpdateQ<T>, col: sql.Col<U>, opt: Option<U>) -> UpdateQ<T> {
-    let UpdateQ { u, err, dynamic_shape } = move q
-    if err is Option.Some { .. } { return UpdateQ { u: u, err: err, dynamic_shape: dynamic_shape } }
-    if sql.Col.table(col) != T.table_name() {
-        return UpdateQ { u: u, err: Option.Some { value: sql.Error.Usage }, dynamic_shape: dynamic_shape }
-    }
-    let name: str = sql.Col.name(col)
-    match move u {
+    let out: UpdateQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    if sql.Col.table(col) != T.table_name() { return update_note_err(out, sql.Error.Usage) }
+    match opt {
+        Option.None => out,
         Option.Some { value } => {
-            let uu: sql.Update = move value
-            match (try sql.Update.set_if_some(mut uu, name, opt)) {
-                Result.Ok { value: _ } => UpdateQ { u: Option.Some { value: uu }, err: err, dynamic_shape: dynamic_shape },
-                Result.Err { error } => UpdateQ {
-                    u: Option.Some { value: uu },
-                    err: Option.Some { value: error },
-                    dynamic_shape: dynamic_shape
-                }
+            let name: str = sql.Col.name(col)
+            let v: sql.Val = match (try sql.ToVal.to_val(value)) {
+                Result.Ok { value } => value,
+                Result.Err { error } => { return update_note_err(out, error) }
             }
-        },
-        Option.None => UpdateQ { u: Option.None, err: err, dynamic_shape: dynamic_shape }
+            if v.is_null() {
+                update_append_assign(out, name, column_query(col), UpdateRhs.Null)
+            } else {
+                update_append_assign(out, name, column_query(col), UpdateRhs.Value { val: v })
+            }
+        }
     }
 }
 
@@ -173,30 +204,31 @@ pub fn UpdateQ.set_patch<T: sql.Table, U: sql.ToVal, F: sql.PatchField>(
     patch: F,
     not_null: bool = false
 ) -> UpdateQ<T> {
-    let UpdateQ { u, err, dynamic_shape } = move q
-    if err is Option.Some { .. } { return UpdateQ { u: u, err: err, dynamic_shape: dynamic_shape } }
-    if sql.Col.table(col) != T.table_name() {
-        return UpdateQ { u: u, err: Option.Some { value: sql.Error.Usage }, dynamic_shape: dynamic_shape }
-    }
+    let out: UpdateQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    if sql.Col.table(col) != T.table_name() { return update_note_err(out, sql.Error.Usage) }
     let name: str = sql.Col.name(col)
-    match move u {
-        Option.Some { value } => {
-            let uu: sql.Update = move value
-            match (try sql.Update.set_patch(mut uu, name, patch, not_null)) {
-                Result.Ok { value: _ } => UpdateQ { u: Option.Some { value: uu }, err: err, dynamic_shape: dynamic_shape },
-                Result.Err { error } => UpdateQ {
-                    u: Option.Some { value: uu },
-                    err: Option.Some { value: error },
-                    dynamic_shape: dynamic_shape
-                }
+    let dummy_res: Result<sql.Update, sql.Error> = try sql.Update.new(out.table_name)
+    let up: sql.Update = match move dummy_res {
+        Result.Ok { value } => value,
+        Result.Err { error } => { return update_note_err(out, error) }
+    }
+    sql.Update.allow_unbounded(mut up)
+    match (try sql.Update.set_patch(mut up, name, patch, not_null)) {
+        Result.Ok { value: _ } => {
+            if sql.Update.is_empty(up) { return out }
+            let ex: Result<Vec<UpdateAssign>, sql.Error> = update_extract_assigns(out.table_name, up)
+            match move ex {
+                Result.Ok { value: assigns } => update_append_extracted(out, move assigns),
+                Result.Err { error } => update_note_err(out, error)
             }
         },
-        Option.None => UpdateQ { u: Option.None, err: err, dynamic_shape: dynamic_shape }
+        Result.Err { error } => update_note_err(out, error)
     }
 }
 
 /// Apply a `@derive(sql.Patch)` struct (all its `FieldPatch` fields) to this UPDATE through
-/// `P.apply(patch, mut uu)`, preserving pkg/sql `sql.Patch`/`sql.patch_one` semantics: field
+/// `P.apply(patch, mut up)`, preserving pkg/sql `sql.Patch`/`sql.patch_one` semantics: field
 /// order is SET order, `.Unchanged` is skipped, `.Clear` renders `NULL` (or fails
 /// `sql.Error.Constraint` for non-null fields), `.Default` is gated by `has_set_default`, and
 /// `.Set(v)` binds `v` as a `sql.Val` parameter. An all-`Unchanged` patch leaves zero SET
@@ -204,73 +236,52 @@ pub fn UpdateQ.set_patch<T: sql.Table, U: sql.ToVal, F: sql.PatchField>(
 /// (C# EF Core `ExecuteUpdate` patch-struct analogue).
 /// Example: with a `@derive(sql.Patch)` struct `UserPatch`: `linq.sql.update<User>().apply_patch(patch)`.
 pub fn UpdateQ.apply_patch<T, P: sql.Patch>(move q: UpdateQ<T>, patch: P) -> UpdateQ<T> {
-    let UpdateQ { u, err, dynamic_shape } = move q
-    if err is Option.Some { .. } { return UpdateQ { u: u, err: err, dynamic_shape: dynamic_shape } }
-    match move u {
-        Option.Some { value } => {
-            let uu: sql.Update = move value
-            match (try P.apply(patch, mut uu)) {
-                Result.Ok { value: _ } => UpdateQ { u: Option.Some { value: uu }, err: err, dynamic_shape: dynamic_shape },
-                Result.Err { error } => UpdateQ {
-                    u: Option.Some { value: uu },
-                    err: Option.Some { value: error },
-                    dynamic_shape: dynamic_shape
-                }
-            }
-        },
-        Option.None => UpdateQ { u: Option.None, err: err, dynamic_shape: dynamic_shape }
+    let out: UpdateQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    let dummy_res: Result<sql.Update, sql.Error> = try sql.Update.new(out.table_name)
+    let up: sql.Update = match move dummy_res {
+        Result.Ok { value } => value,
+        Result.Err { error } => { return update_note_err(out, error) }
     }
-}
-
-/// True when `q` carries dynamic-shape metadata (skipping automatic statement caching under
-/// `PrepareMode.Auto`). `sql.Query`'s derived `Eq`/`Show` include `static_shape`, and splicing an
-/// empty dynamic-shape fragment (`sql.unsafe_raw("")`) leaves every other field unchanged, so the
-/// rebuilt query compares equal iff `q` was already dynamic-shape.
-priv fn query_is_dynamic_shape(q: sql.Query) -> bool {
-    if !q.is_ok() { return false }
-    let norm: sql.Query = q.clone().with_prepare(sql.PrepareMode.Auto)
-    let b = sql.begin(0u64, 0u64)
-    b.push_query(norm)
-    b.push_query(sql.unsafe_raw(""))
-    let dyn_q: sql.Query = b.finish()
-    dyn_q == norm
-}
-
-/// Functional destructuring move-chain wrapper around `sql.Update.where_query`: appends a WHERE
-/// predicate, preserving the first deferred error and propagating dynamic-shape metadata so the
-/// re-encoded `to_query`/`to_query_for` queries skip auto-caching like `sql.Update.exec` does.
-priv fn update_append_where<T>(move q: UpdateQ<T>, pred: sql.Query) -> UpdateQ<T> {
-    let UpdateQ { u, err, dynamic_shape } = move q
-    if err is Option.Some { .. } { return UpdateQ { u: u, err: err, dynamic_shape: dynamic_shape } }
-    match move u {
-        Option.Some { value } => {
-            let uu: sql.Update = move value
-            let pred_dynamic: bool = query_is_dynamic_shape(pred)
-            match (try sql.Update.where_query(mut uu, pred)) {
-                Result.Ok { value: _ } => UpdateQ {
-                    u: Option.Some { value: uu },
-                    err: err,
-                    dynamic_shape: if dynamic_shape { true } else { pred_dynamic }
-                },
-                Result.Err { error } => UpdateQ {
-                    u: Option.Some { value: uu },
-                    err: Option.Some { value: error },
-                    dynamic_shape: dynamic_shape
-                }
+    sql.Update.allow_unbounded(mut up)
+    match (try P.apply(patch, mut up)) {
+        Result.Ok { value: _ } => {
+            if sql.Update.is_empty(up) { return out }
+            let ex: Result<Vec<UpdateAssign>, sql.Error> = update_extract_assigns(out.table_name, up)
+            match move ex {
+                Result.Ok { value: assigns } => update_append_extracted(out, move assigns),
+                Result.Err { error } => update_note_err(out, error)
             }
         },
-        Option.None => UpdateQ { u: Option.None, err: err, dynamic_shape: dynamic_shape }
+        Result.Err { error } => update_note_err(out, error)
     }
 }
 
 /// Append a WHERE predicate (`sql.Query` from `linq.sql` typed predicates or `pkg/sql` helpers;
-/// C# `Where` analogue; maps to pkg/sql `sql.Update.where_query`). Multiple predicates combine
-/// with `AND` and are parenthesized as `WHERE (p1) AND (p2)`. An empty or ASCII-whitespace-only
-/// predicate or an errored predicate records a deferred `sql.Error` (never silently drops a
-/// filter); values inside typed predicates are always bound `sql.Val` parameters.
+/// C# `Where` analogue). Multiple predicates combine with `AND` and are parenthesized as
+/// `WHERE (p1) AND (p2)`. An empty or ASCII-whitespace-only predicate or an errored predicate
+/// records a deferred `sql.Error` (never silently drops a filter); values inside typed predicates
+/// are bound `sql.Val` parameters.
 /// Example: `linq.sql.update<User>().set(User.c().age, 31i64).where(linq.sql.eq(User.c().id, 1i64))`.
 pub fn UpdateQ.where<T>(move q: UpdateQ<T>, pred: sql.Query) -> UpdateQ<T> {
-    update_append_where(move q, pred)
+    let out: UpdateQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    match query_deferred_error(pred) {
+        Option.Some { value } => { return update_note_err(out, value) },
+        Option.None => ()
+    }
+    if pred.is_empty() { return update_note_err(out, sql.Error.Usage) }
+    match (try pred.build(.Sqlite)) {
+        Result.Ok { value } => {
+            let (s, params) = value
+            if s.trim().len() == 0u64 && params.len() == 0u64 && pred.param_count() == 0u64 {
+                return update_note_err(out, sql.Error.Usage)
+            }
+        },
+        Result.Err { .. } => ()
+    }
+    out.wheres.push(pred.clone())
+    out
 }
 
 /// Conditionally append a WHERE predicate (C# `if (cond) query = query.Where(pred)` analogue):
@@ -281,7 +292,7 @@ pub fn UpdateQ.where<T>(move q: UpdateQ<T>, pred: sql.Query) -> UpdateQ<T> {
 /// Example: `linq.sql.update<User>().set(User.c().age, 31i64).where_if(true, linq.sql.eq(User.c().id, 1i64))`.
 pub fn UpdateQ.where_if<T>(move q: UpdateQ<T>, cond: bool, pred: sql.Query) -> UpdateQ<T> {
     if cond {
-        return update_append_where(move q, pred)
+        return q.where(pred.clone())
     }
     match query_deferred_error(pred) {
         Option.Some { value } => update_note_err(move q, value),
@@ -307,7 +318,11 @@ pub fn UpdateQ.where_eq<T: sql.Table, U, C: ColumnRef<U>, X: Operand<U>>(
         },
         Option.None => ()
     }
-    update_append_where(out, eq(col, value))
+    update_where_append(out, eq(col, value))
+}
+
+priv fn update_where_append<T>(move q: UpdateQ<T>, move pred: sql.Query) -> UpdateQ<T> {
+    q.where(pred)
 }
 
 /// Explicitly permit building/executing this UPDATE with zero WHERE predicates (C# "update all"
@@ -315,16 +330,9 @@ pub fn UpdateQ.where_eq<T: sql.Table, U, C: ColumnRef<U>, X: Operand<U>>(
 /// fails `sql.Error.Usage` at build/exec.
 /// Example: `linq.sql.update<User>().set(User.c().age, 0i64).allow_unbounded()`.
 pub fn UpdateQ.allow_unbounded<T>(move q: UpdateQ<T>) -> UpdateQ<T> {
-    let UpdateQ { u, err, dynamic_shape } = move q
-    if err is Option.Some { .. } { return UpdateQ { u: u, err: err, dynamic_shape: dynamic_shape } }
-    match move u {
-        Option.Some { value } => {
-            let uu: sql.Update = move value
-            sql.Update.allow_unbounded(mut uu)
-            UpdateQ { u: Option.Some { value: uu }, err: err, dynamic_shape: dynamic_shape }
-        },
-        Option.None => UpdateQ { u: Option.None, err: err, dynamic_shape: dynamic_shape }
-    }
+    let out: UpdateQ<T> = move q
+    out.unbounded = true
+    out
 }
 
 /// Append `RETURNING *` to the UPDATE (C# update + fetch-back analogue); gated by
@@ -332,287 +340,370 @@ pub fn UpdateQ.allow_unbounded<T>(move q: UpdateQ<T>) -> UpdateQ<T> {
 /// deferred `sql.Error.Usage`).
 /// Example: `linq.sql.update<User>().set(User.c().age, 31i64).where_eq(User.c().id, 1i64).returning_star()`.
 pub fn UpdateQ.returning_star<T>(move q: UpdateQ<T>) -> UpdateQ<T> {
-    let UpdateQ { u, err, dynamic_shape } = move q
-    if err is Option.Some { .. } { return UpdateQ { u: u, err: err, dynamic_shape: dynamic_shape } }
-    match move u {
-        Option.Some { value } => {
-            let uu: sql.Update = move value
-            sql.Update.returning_star(mut uu)
-            UpdateQ { u: Option.Some { value: uu }, err: err, dynamic_shape: dynamic_shape }
+    let out: UpdateQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    out.returning = true
+    out
+}
+
+priv fn update_has_default<T>(q: UpdateQ<T>) -> bool {
+    for i in 0u64..q.assigns.len() {
+        match q.assigns[i].rhs {
+            UpdateRhs.Default => { return true },
+            _ => ()
+        }
+    }
+    false
+}
+
+priv fn update_find_sub(s: str, needle: str) -> Option<u64> {
+    let bs: [u8] = s
+    let ns: [u8] = needle
+    let n: u64 = bs.len()
+    let m: u64 = ns.len()
+    if m == 0u64 || m > n { return Option<u64>.None }
+    let i: u64 = 0u64
+    while i + m <= n {
+        let ok: bool = true
+        let j: u64 = 0u64
+        while j < m {
+            if bs[i + j] != ns[j] { ok = false; break }
+            j += 1u64
+        }
+        if ok { return Option.Some { value: i } }
+        i += 1u64
+    }
+    Option<u64>.None
+}
+
+/// Parse the `SET` list rendered by `pkg/sql` `sql.Update.build` into our assignment list
+/// (patch interop only; no dependency on internal pkg/sql APIs). Only value/NULL/DEFAULT assignments
+/// emitted by `Update` are accepted.
+priv fn update_parse_assigns(table_name: str, text: str, params: Vec<sql.Val>) -> Result<Vec<UpdateAssign>, sql.Error> {
+    let set_pos: Option<u64> = update_find_sub(text, " SET ")
+    let pos: u64 = match set_pos {
+        Option.Some { value } => value,
+        Option.None => { return Result.Err { error: sql.Error.Usage } }
+    }
+    let bs: [u8] = text
+    let n: u64 = bs.len()
+    let i: u64 = pos + 5u64
+    let pi: u64 = 0u64
+    let out: Vec<UpdateAssign> = Vec.new<UpdateAssign>()
+    while i < n {
+        while i < n && bs[i] == 32u8 { i += 1u64 }
+        if i >= n { break }
+        let quote: u8 = bs[i]
+        if quote != 34u8 && quote != 96u8 {
+            return Result.Err { error: sql.Error.Usage }
+        }
+        i += 1u64
+        let cs: u64 = i
+        while i < n && bs[i] != quote { i += 1u64 }
+        if i >= n { return Result.Err { error: sql.Error.Usage } }
+        let cname: str = text[cs..i].clone()
+        i += 1u64
+        while i < n && bs[i] == 32u8 { i += 1u64 }
+        if i >= n || bs[i] != 61u8 { return Result.Err { error: sql.Error.Usage } }
+        i += 1u64
+        while i < n && bs[i] == 32u8 { i += 1u64 }
+        let rs: u64 = i
+        while i < n && bs[i] != 44u8 { i += 1u64 }
+        let raw_rhs: str = text[rs..i].clone()
+        let rhs_text: str = raw_rhs.trim()
+        let rhs_res: Result<UpdateRhs, sql.Error> = if rhs_text == "NULL" {
+            Result.Ok { value: UpdateRhs.Null }
+        } else if rhs_text == "DEFAULT" {
+            Result.Ok { value: UpdateRhs.Default }
+        } else if rhs_text == "?" {
+            if pi < params.len() {
+                let v: sql.Val = params[pi].clone()
+                pi += 1u64
+                Result.Ok { value: UpdateRhs.Value { val: v } }
+            } else {
+                Result.Err { error: sql.Error.Usage }
+            }
+        } else {
+            let rb: [u8] = rhs_text
+            if rb.len() > 1u64 && rb[0] == 36u8 {
+                let j: u64 = 1u64
+                let acc: u64 = 0u64
+                let bad: bool = false
+                while j < rb.len() && rb[j] >= 48u8 && rb[j] <= 57u8 {
+                    let d: u64 = (rb[j] - 48u8).to_u64()
+                    if acc > (std.u64.MAX - d) / 10u64 { bad = true; break }
+                    acc = acc * 10u64 + d
+                    j += 1u64
+                }
+                if bad || j != rb.len() || acc == 0u64 || acc > params.len() {
+                    Result.Err { error: sql.Error.Usage }
+                } else {
+                    let v: sql.Val = params[acc - 1u64].clone()
+                    if acc > pi { pi = acc }
+                    Result.Ok { value: UpdateRhs.Value { val: v } }
+                }
+            } else {
+                Result.Err { error: sql.Error.Usage }
+            }
+        }
+        let rhs: UpdateRhs = match move rhs_res {
+            Result.Ok { value } => value,
+            Result.Err { error } => { return Result.Err { error } }
+        }
+        let c_res: Result<sql.Col<sql.Val>, sql.Error> = try sql.Col.new<sql.Val>(table_name, cname)
+        let c: sql.Col<sql.Val> = match move c_res {
+            Result.Ok { value } => value,
+            Result.Err { error } => { return Result.Err { error } }
+        }
+        out.push(UpdateAssign { name: cname, col: column_query(c), rhs })
+        if i < n && bs[i] == 44u8 {
+            i += 1u64
+            while i < n && bs[i] == 32u8 { i += 1u64 }
+            if i >= n { return Result.Err { error: sql.Error.Usage } }
+        } else {
+            break
+        }
+    }
+    if pi != params.len() {
+        return Result.Err { error: sql.Error.Usage }
+    }
+    Result.Ok { value: out }
+}
+
+/// Extract assignments from a `pkg/sql` `sql.Update` used as a patch accumulator.
+priv fn update_extract_assigns(table_name: str, up: sql.Update) -> Result<Vec<UpdateAssign>, sql.Error> {
+    let r_lite: Result<(str, Vec<sql.Val>), sql.Error> = try sql.Update.build(up, .Sqlite)
+    match move r_lite {
+        Result.Ok { value } => {
+            let (s, ps) = value
+            update_parse_assigns(table_name, s, ps)
         },
-        Option.None => UpdateQ { u: Option.None, err: err, dynamic_shape: dynamic_shape }
+        Result.Err { error: e1 } => {
+            let r_pg: Result<(str, Vec<sql.Val>), sql.Error> = try sql.Update.build(up, .Postgres)
+            match move r_pg {
+                Result.Ok { value } => {
+                    let (s, ps) = value
+                    update_parse_assigns(table_name, s, ps)
+                },
+                Result.Err { .. } => Result.Err { error: e1 }
+            }
+        }
     }
 }
 
-/// Build the UPDATE statement for `dialect` returning SQL text and bound `sql.Val` parameters
-/// (C# `Build` analogue); read-borrows `q` and delegates guards to `pkg/sql` `sql.Update.build`
-/// (non-empty SET, WHERE/unbounded guard, `DEFAULT`/`RETURNING` capability gates, duplicate
-/// columns, lexical guards), adding the dialect bind-parameter limit
-/// (`dialect.caps().max_bind_params`: SQLite 32,766 / PostgreSQL 32,767 -> `sql.Error.Usage`);
-/// fails `sql.Error` on those guards/gates and bind-limit violations.
-/// Example: `linq.sql.update<User>().set(User.c().age, 31i64).where_eq(User.c().id, 1i64).build(.Sqlite)`.
-pub fn UpdateQ.build<T>(q: UpdateQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error } {
+priv fn update_has_case_dup<T>(q: UpdateQ<T>) -> bool {
+    let n: u64 = q.assigns.len()
+    let i: u64 = 0u64
+    while i < n {
+        let j: u64 = i + 1u64
+        while j < n {
+            if std.text.eq_ignore_ascii_case(q.assigns[i].name, q.assigns[j].name) {
+                return true
+            }
+            j += 1u64
+        }
+        i += 1u64
+    }
+    false
+}
+
+priv fn update_where_has_comment<T>(q: UpdateQ<T>) -> bool {
+    for i in 0u64..q.wheres.len() {
+        let r_sq: Result<(str, Vec<sql.Val>), sql.Error> = try q.wheres[i].clone().build(.Sqlite)
+        match move r_sq {
+            Result.Ok { value } => {
+                let (s, _params) = value
+                if s.contains("--") || s.contains("#") { return true }
+            },
+            Result.Err { .. } => {
+                let r_pg: Result<(str, Vec<sql.Val>), sql.Error> = try q.wheres[i].clone().build(.Postgres)
+                match move r_pg {
+                    Result.Ok { value } => {
+                        let (s, _params) = value
+                        if s.contains("--") || s.contains("#") { return true }
+                    },
+                    Result.Err { .. } => ()
+                }
+            }
+        }
+    }
+    false
+}
+
+priv fn render_update<T>(
+    q: UpdateQ<T>,
+    dialect: Option<sql.Dialect>,
+    default_cols: Option<Vec<str>>
+) -> sql.Query {
     match q.err {
-        Option.Some { value } => fail value,
+        Option.Some { value } => {
+            let eb = sql.begin(0u64, 0u64)
+            eb.record_error(value)
+            return eb.finish()
+        },
         Option.None => ()
     }
-    match q.u {
-        Option.Some { value } => {
-            let (s, params) = sql.Update.build(value, dialect)?
-            if params.len() > dialect.caps().max_bind_params {
-                fail sql.Error.Usage
-            }
-            (s, params)
-        },
-        Option.None => fail sql.Error.Usage
+    if q.assigns.len() == 0u64 {
+        let eb = sql.begin(0u64, 0u64)
+        eb.record_error(sql.Error.Usage)
+        return eb.finish()
     }
+    if q.wheres.len() == 0u64 && !q.unbounded {
+        let eb = sql.begin(0u64, 0u64)
+        eb.record_error(sql.Error.Usage)
+        return eb.finish()
+    }
+    match dialect {
+        Option.Some { value: d } => match d {
+            .Sqlite | .Mysql | .Duckdb => {
+                if update_has_case_dup(q) {
+                    let eb = sql.begin(0u64, 0u64)
+                    eb.record_error(sql.Error.Usage)
+                    return eb.finish()
+                }
+            },
+            _ => ()
+        },
+        Option.None => ()
+    }
+    let b = sql.begin(8u64, 128u64)
+    b.lit("UPDATE ")
+    b.push_query(q.table)
+    b.lit(" SET ")
+    for i in 0u64..q.assigns.len() {
+        if i > 0u64 { b.lit(", ") }
+        b.push_query(q.assigns[i].col)
+        b.lit(" = ")
+        match q.assigns[i].rhs {
+            UpdateRhs.Value { val } => b.push_val(val.clone()),
+            UpdateRhs.Null => b.lit("NULL"),
+            UpdateRhs.Default => b.lit("DEFAULT"),
+            UpdateRhs.Expr { q: expr_q } => b.push_query(expr_q)
+        }
+    }
+    let has_where: bool = q.wheres.len() > 0u64
+    if has_where {
+        let w: sql.Query = sql.where_all(q.wheres)
+        b.lit(" ")
+        b.push_query(w)
+    }
+    let needs_returning: bool = q.returning || default_cols is Option.Some { .. }
+    if needs_returning {
+        if has_where && update_where_has_comment(q) {
+            b.lit("\nRETURNING ")
+        } else {
+            b.lit(" RETURNING ")
+        }
+        if q.returning {
+            b.lit("*")
+        } else {
+            match default_cols {
+                Option.Some { value: cols } => {
+                    if cols.len() == 0u64 {
+                        b.record_error(sql.Error.Usage)
+                    } else {
+                        for i in 0u64..cols.len() {
+                            if i > 0u64 { b.lit(", ") }
+                            let c_res: Result<sql.Col<sql.Val>, sql.Error> = try sql.Col.new<sql.Val>(q.table_name, cols[i])
+                            match move c_res {
+                                Result.Ok { value: c } => b.push_query(column_query(c)),
+                                Result.Err { error } => b.record_error(error)
+                            }
+                        }
+                    }
+                },
+                Option.None => ()
+            }
+        }
+    }
+    b.finish()
+}
+
+priv fn update_query_for<T>(
+    q: UpdateQ<T>,
+    dialect: sql.Dialect,
+    default_cols: Option<Vec<str>>
+) -> sql.Query {
+    let rendered: sql.Query = render_update(q, Option.Some { value: dialect }, default_cols)
+    if !rendered.is_ok() { return rendered }
+    let caps: sql.DialectCaps = dialect.caps()
+    if (q.returning || default_cols is Option.Some { .. }) && !caps.has_returning {
+        let eb = sql.begin(0u64, 0u64)
+        eb.record_error(sql.Error.Usage)
+        return eb.finish()
+    }
+    if update_has_default(q) && !caps.has_set_default {
+        let eb = sql.begin(0u64, 0u64)
+        eb.record_error(sql.Error.Usage)
+        return eb.finish()
+    }
+    if rendered.param_count() > caps.max_bind_params {
+        let eb = sql.begin(0u64, 0u64)
+        eb.record_error(sql.Error.Usage)
+        return eb.finish()
+    }
+    rendered
+}
+
+/// Render the UPDATE builder into a dialect-neutral `sql.Query` (C# `ToQuery` preview/
+/// composition analogue); read-borrows `q`. Applies structural guards (`q.err`, non-empty SET,
+/// WHERE/`allow_unbounded()`), preserves static/dynamic query shape, and does not apply dialect
+/// capability gates or the bind-parameter limit (preview/composition only — execution must use
+/// `to_query_for`/`build`/`exec`).
+/// Example: `linq.sql.update<User>().set(User.c().age, 31i64).where_eq(User.c().id, 1i64).to_query()`.
+pub fn UpdateQ.to_query<T>(q: UpdateQ<T>) -> sql.Query {
+    render_update(q, Option<sql.Dialect>.None, Option<Vec<str>>.None)
+}
+
+/// Render the UPDATE builder as a dialect-native `sql.Query` for `dialect` (read-borrows `q`):
+/// applies non-empty SET, WHERE/`allow_unbounded()` and duplicate-column guards, the
+/// `has_returning`/`has_set_default` capability gates, and the dialect bind-parameter limit
+/// (`params.len() > max_bind_params`: SQLite 32,766 / PostgreSQL 32,767 -> `sql.Error.Usage`).
+/// Gate/limit/render failures return an errored `sql.Query`; static/dynamic query shape is
+/// preserved so `PrepareMode.Auto` caches static-shape updates.
+/// (C# dialect-specific UPDATE query render analogue).
+/// Example: `linq.sql.update<User>().set(User.c().age, 31i64).where_eq(User.c().id, 1i64).to_query_for(.Postgres)`.
+pub fn UpdateQ.to_query_for<T>(q: UpdateQ<T>, dialect: sql.Dialect) -> sql.Query {
+    update_query_for(q, dialect, Option<Vec<str>>.None)
+}
+
+/// Build the UPDATE statement for `dialect` returning SQL text and bound `sql.Val` parameters
+/// (C# `Build` analogue); read-borrows `q` and applies the same guards, capability gates and
+/// bind-limit check as `to_query_for`.
+/// fails `sql.Error` (non-empty SET, WHERE/`allow_unbounded()` and duplicate-column guards, `has_returning`/`has_set_default` capability gates, and the dialect bind-parameter limit).
+/// Example: `linq.sql.update<User>().set(User.c().age, 31i64).where_eq(User.c().id, 1i64).build(.Sqlite)`.
+pub fn UpdateQ.build<T>(q: UpdateQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error } {
+    let query: sql.Query = update_query_for(q, dialect, Option<Vec<str>>.None)
+    query.build(dialect)?
 }
 
 /// Render the UPDATE statement for `dialect` as SQL text only (C# preview/`ToSql` analogue);
 /// read-borrows `q` and applies the same guards/gates/bind-limit as `build`.
-/// fails `sql.Error` (same as `UpdateQ.build`: `sql.Update.build` guards/gates plus the dialect bind-parameter limit).
+/// fails `sql.Error` (same as `UpdateQ.build`: guards, capability gates and bind-parameter limit).
 /// Example: `linq.sql.update<User>().set(User.c().age, 31i64).where_eq(User.c().id, 1i64).to_sql(.Sqlite)`.
 pub fn UpdateQ.to_sql<T>(q: UpdateQ<T>, dialect: sql.Dialect) -> str fails { sql.Error } {
     let (s, _params) = q.build(dialect)?
     s
 }
 
-/// Re-encode a rendered SQLite/MySQL-style `?`-placeholder statement into a neutral `sql.Query`
-/// (`lit` chunks + `push_val` holes), skipping quoted literals/identifiers and comments using
-/// `pkg/sql`'s lexical span scanner for `dialect` so `?` inside them is preserved as SQL text.
-/// A placeholder/parameter count mismatch records deferred `sql.Error.Usage` and returns an
-/// errored query.
-priv fn rehole_qmark(rendered: str, params: Vec<sql.Val>, dialect: sql.Dialect, dynamic_shape: bool) -> sql.Query {
-    let b = sql.begin(params.len(), rendered.len())
-    let bs: [u8] = rendered
-    let n: u64 = bs.len()
-    let start: u64 = 0u64
-    let pi: u64 = 0u64
-    let i: u64 = 0u64
-    while i < n {
-        let span_res: Result<u64, sql.Error> = try sql.internal.skip_sql_span(rendered, i, dialect)
-        let span_end: u64 = match move span_res {
-            Result.Ok { value } => value,
-            Result.Err { error } => {
-                b.record_error(error)
-                return b.finish()
-            }
-        }
-        if span_end > i {
-            i = span_end
-            continue
-        }
-        if bs[i] == 63u8 {
-            let chunk: view str = rendered[start..i]
-            b.lit(chunk.clone())
-            if pi >= params.len() {
-                b.record_error(sql.Error.Usage)
-                return b.finish()
-            }
-            b.push_val(params[pi].clone())
-            pi += 1u64
-            start = i + 1u64
-        }
-        i += 1u64
-    }
-    if pi != params.len() {
-        b.record_error(sql.Error.Usage)
-        return b.finish()
-    }
-    if start < n {
-        let tail: view str = rendered[start..n]
-        b.lit(tail.clone())
-    }
-    if dynamic_shape {
-        b.push_query(sql.unsafe_raw(""))
-    }
-    b.finish()
-}
-
-/// Re-encode a rendered PostgreSQL/DuckDB-style `$1..$n`-placeholder statement into a neutral
-/// `sql.Query` (`lit` chunks + `push_val` holes), skipping quoted literals/identifiers, comments,
-/// and dollar-quoted literals using `pkg/sql`'s lexical span scanner for `dialect` so a literal
-/// `$` (for example `'$1'` or `$$abc$$`) is not mistaken for a placeholder. A `$` starts a
-/// placeholder only where `sql.internal.can_start_dollar_token` allows it and ASCII digits follow;
-/// number accumulation is checked (`u64` overflow records deferred `sql.Error.Usage`).
-/// Placeholders must be consecutive starting at `$1` and match `params.len()`, otherwise deferred
-/// `sql.Error.Usage` is recorded and an errored query is returned.
-priv fn rehole_dollar(rendered: str, params: Vec<sql.Val>, dialect: sql.Dialect, dynamic_shape: bool) -> sql.Query {
-    let b = sql.begin(params.len(), rendered.len())
-    let bs: [u8] = rendered
-    let n: u64 = bs.len()
-    let start: u64 = 0u64
-    let i: u64 = 0u64
-    let next_idx: u64 = 1u64
-    while i < n {
-        let span_res: Result<u64, sql.Error> = try sql.internal.skip_sql_span(rendered, i, dialect)
-        let span_end: u64 = match move span_res {
-            Result.Ok { value } => value,
-            Result.Err { error } => {
-                b.record_error(error)
-                return b.finish()
-            }
-        }
-        if span_end > i {
-            i = span_end
-            continue
-        }
-        if bs[i] == 36u8 && sql.internal.can_start_dollar_token(rendered, i) {
-            let j0: u64 = i + 1u64
-            let j: u64 = j0
-            let acc: u64 = 0u64
-            let bad: bool = false
-            while j < n && bs[j] >= 48u8 && bs[j] <= 57u8 {
-                let d: u64 = (bs[j] - 48u8).to_u64()
-                if acc > (std.u64.MAX - d) / 10u64 {
-                    bad = true
-                    break
-                }
-                acc = acc * 10u64 + d
-                j += 1u64
-            }
-            if j > j0 {
-                if bad || acc != next_idx || acc > params.len() {
-                    b.record_error(sql.Error.Usage)
-                    return b.finish()
-                }
-                let chunk: view str = rendered[start..i]
-                b.lit(chunk.clone())
-                b.push_val(params[acc - 1u64].clone())
-                next_idx += 1u64
-                i = j
-                start = j
-                continue
-            }
-        }
-        i += 1u64
-    }
-    if next_idx - 1u64 != params.len() {
-        b.record_error(sql.Error.Usage)
-        return b.finish()
-    }
-    if start < n {
-        let tail: view str = rendered[start..n]
-        b.lit(tail.clone())
-    }
-    if dynamic_shape {
-        b.push_query(sql.unsafe_raw(""))
-    }
-    b.finish()
-}
-
-/// Pick the re-encoding strategy matching `dialect`'s placeholder syntax through
-/// `DialectCaps.dollar_params`, preserving dynamic-shape metadata for caching.
-priv fn update_rehole(rendered: str, params: Vec<sql.Val>, dialect: sql.Dialect, dynamic_shape: bool) -> sql.Query {
-    if dialect.caps().dollar_params {
-        rehole_dollar(rendered, params, dialect, dynamic_shape)
-    } else {
-        rehole_qmark(rendered, params, dialect, dynamic_shape)
-    }
-}
-
-/// Render the UPDATE builder into a dialect-neutral `sql.Query` (C# `ToQuery` preview/
-/// composition analogue); read-borrows `q`. Re-encodes `pkg/sql`'s deterministic UPDATE
-/// rendering: tries `.Sqlite` (`?` placeholders), falls back to `.Postgres` (`$n`) when the
-/// SQLite render fails (e.g. `SET DEFAULT` gated on SQLite), and returns an errored `sql.Query`
-/// when both fail. Structural guards apply (`q.err`, zero SET, no WHERE without
-/// `allow_unbounded()`), while dialect capability gates and the bind-parameter limit do not
-/// (documented preview form — do not execute a `to_query()` preview for gated UPDATEs).
-/// Re-encoding skips quoted literals/identifiers and comments via `pkg/sql`'s lexical span
-/// scanner, so literal `?`/`$n` inside them is preserved; an unquoted placeholder-shaped token
-/// in raw `sql.frag` is still interpreted as a placeholder (count/sequence mismatch records
-/// `sql.Error.Usage`, and numeric overflow is checked). Preserves the dynamic-shape flag of
-/// `q`'s WHERE predicates so `PrepareMode.Auto` skips prepared-statement caching for dynamic
-/// re-encoded queries exactly as `sql.Update.exec` does. Execution uses
-/// `build`/`exec`/`returning_*`, which delegate to `sql.Update` directly and are unaffected.
-/// `UpdateQ` has no `with_prepare` because `pkg/sql` `Update` auto-caches static-shape statements.
-/// Example: `linq.sql.update<User>().set(User.c().age, 31i64).where_eq(User.c().id, 1i64).to_query()`.
-pub fn UpdateQ.to_query<T>(q: UpdateQ<T>) -> sql.Query {
-    let dyn_shape: bool = q.dynamic_shape
-    match q.err {
-        Option.Some { value } => { return error_query(value, sql.PrepareMode.Auto) },
-        Option.None => ()
-    }
-    match q.u {
-        Option.Some { value } => {
-            let r_sq: Result<(str, Vec<sql.Val>), sql.Error> = try sql.Update.build(value, .Sqlite)
-            match move r_sq {
-                Result.Ok { value } => {
-                    let (s, params) = value
-                    rehole_qmark(s, params, .Sqlite, dyn_shape)
-                },
-                Result.Err { error: sq_err } => {
-                    let r_pg: Result<(str, Vec<sql.Val>), sql.Error> = try sql.Update.build(value, .Postgres)
-                    match move r_pg {
-                        Result.Ok { value } => {
-                            let (s, params) = value
-                            rehole_dollar(s, params, .Postgres, dyn_shape)
-                        },
-                        Result.Err { .. } => error_query(sq_err, sql.PrepareMode.Auto)
-                    }
-                }
-            }
-        },
-        Option.None => error_query(sql.Error.Usage, sql.PrepareMode.Auto)
-    }
-}
-
-/// Render the UPDATE builder as a dialect-native `sql.Query` for `dialect` (read-borrows `q`):
-/// applies the same `sql.Update.build(dialect)` guards and capability gates as `build`, checks
-/// the dialect bind-parameter limit (`params.len() > max_bind_params`: SQLite 32,766 /
-/// PostgreSQL 32,767 -> `sql.Error.Usage`), and re-encodes placeholders into a neutral
-/// `sql.Query` (`$n` when `DialectCaps.dollar_params`, else `?`). Gate/limit/build failures return
-/// an errored `sql.Query` preserving `PrepareMode.Auto`; re-encoding skips quoted literals,
-/// identifiers, comments, and dollar-quoted literals, while an unquoted placeholder-shaped token
-/// in raw `sql.frag` is still interpreted as a placeholder (as documented on `to_query`).
-/// Preserves the dynamic-shape flag of `q`'s WHERE predicates so `PrepareMode.Auto` skips
-/// prepared-statement caching for dynamic re-encoded queries.
-/// (C# dialect-specific UPDATE query render analogue).
-/// Example: `linq.sql.update<User>().set(User.c().age, 31i64).where_eq(User.c().id, 1i64).to_query_for(.Postgres)`.
-pub fn UpdateQ.to_query_for<T>(q: UpdateQ<T>, dialect: sql.Dialect) -> sql.Query {
-    let dyn_shape: bool = q.dynamic_shape
-    match q.err {
-        Option.Some { value } => { return error_query(value, sql.PrepareMode.Auto) },
-        Option.None => ()
-    }
-    match q.u {
-        Option.Some { value } => {
-            let res: Result<(str, Vec<sql.Val>), sql.Error> = try sql.Update.build(value, dialect)
-            match move res {
-                Result.Ok { value } => {
-                    let (s, params) = value
-                    if params.len() > dialect.caps().max_bind_params {
-                        return error_query(sql.Error.Usage, sql.PrepareMode.Auto)
-                    }
-                    update_rehole(s, params, dialect, dyn_shape)
-                },
-                Result.Err { error } => error_query(error, sql.PrepareMode.Auto)
-            }
-        },
-        Option.None => error_query(sql.Error.Usage, sql.PrepareMode.Auto)
-    }
-}
-
 /// Execute the UPDATE against the ambient `sql.Db` dialect and return the affected row count
 /// (C# `ExecuteNonQuery` analogue); deferred builder errors fail before any `Db` call and
-/// `sql.Error` propagates through `?`. Delegates to `sql.Update.exec` (static-shape auto-cache;
-/// adapters enforce the bind-parameter limit).
+/// `sql.Error` propagates through `?`. Renders through `to_query_for(Db.dialect())` so guards,
+/// capability gates and the bind limit apply; static-shape queries auto-cache.
 /// Example: `linq.sql.update<User>().set(User.c().age, 31i64).where_eq(User.c().id, 1i64).exec()?`.
 pub fn UpdateQ.exec<T>(q: UpdateQ<T>) -> i64 needs { sql.Db } fails { sql.Error } {
     match q.err {
         Option.Some { value } => fail value,
         Option.None => ()
     }
-    match q.u {
-        Option.Some { value } => sql.Update.exec(value)?,
-        Option.None => fail sql.Error.Usage
-    }
+    let query: sql.Query = update_query_for(q, sql.Db.dialect(), Option<Vec<str>>.None)
+    query.exec()?
 }
 
 /// Execute the UPDATE for `sql.Db.dialect()` and decode the single returned row from `RETURNING`
 /// as `R: sql.Row` (C# update + fetch-back analogue); defaults to `RETURNING <R.columns()>`
-/// unless `returning_star()` was called, requires `DialectCaps.has_returning`, and delegates to
-/// `sql.Update.returning_one`. Annotate the binding (`let row: T = q.returning_one()?`).
+/// unless `returning_star()` was called, requires `DialectCaps.has_returning`, and propagates
+/// `sql.Error`. Annotate the binding (`let row: T = q.returning_one()?`).
 /// fails `sql.Error` (deferred builder `sql.Error`, `NotFound` on zero rows, `Decode`/`Usage` failures from `sql.Row` decoding).
 /// Example: `let row: User = linq.sql.update<User>().set(User.c().age, 31i64).where_eq(User.c().id, 1i64).returning_one()?;`.
 pub fn UpdateQ.returning_one<T, R: sql.Row>(q: UpdateQ<T>) -> R needs { sql.Db } fails { sql.Error } {
@@ -620,16 +711,15 @@ pub fn UpdateQ.returning_one<T, R: sql.Row>(q: UpdateQ<T>) -> R needs { sql.Db }
         Option.Some { value } => fail value,
         Option.None => ()
     }
-    match q.u {
-        Option.Some { value } => sql.Update.returning_one<R>(value)?,
-        Option.None => fail sql.Error.Usage
-    }
+    let cols: Vec<str> = R.columns()
+    let query: sql.Query = update_query_for(q, sql.Db.dialect(), Option<Vec<str>>.Some { value: cols })
+    query.returning_one<R>()?
 }
 
 /// Execute the UPDATE for `sql.Db.dialect()` and decode zero or one returned row from `RETURNING`
 /// as `Option<R: sql.Row>`; defaults to `RETURNING <R.columns()>` unless `returning_star()` was
-/// called, requires `DialectCaps.has_returning`, and delegates to `sql.Update.returning_opt`.
-/// Annotate the binding (`let row: Option<T> = q.returning_opt()?`).
+/// called, requires `DialectCaps.has_returning`, and propagates `sql.Error`. Annotate the binding
+/// (`let row: Option<T> = q.returning_opt()?`).
 /// (C# update + fetch-back optional analogue).
 /// fails `sql.Error` (deferred builder `sql.Error`, `Decode`/`Usage` failures from `sql.Row` decoding; zero rows yield `Option.None`).
 /// Example: `let row: Option<User> = linq.sql.update<User>().set(User.c().age, 31i64).where_eq(User.c().id, 1i64).returning_opt()?;`.
@@ -638,16 +728,15 @@ pub fn UpdateQ.returning_opt<T, R: sql.Row>(q: UpdateQ<T>) -> Option<R> needs { 
         Option.Some { value } => fail value,
         Option.None => ()
     }
-    match q.u {
-        Option.Some { value } => sql.Update.returning_opt<R>(value)?,
-        Option.None => fail sql.Error.Usage
-    }
+    let cols: Vec<str> = R.columns()
+    let query: sql.Query = update_query_for(q, sql.Db.dialect(), Option<Vec<str>>.Some { value: cols })
+    query.returning_opt<R>()?
 }
 
 /// Execute the UPDATE for `sql.Db.dialect()` and decode every returned row from `RETURNING` as
 /// `Vec<R: sql.Row>`; defaults to `RETURNING <R.columns()>` unless `returning_star()` was called,
-/// requires `DialectCaps.has_returning`, and delegates to `sql.Update.returning_all`. Annotate
-/// the binding (`let rows: Vec<T> = q.returning_all()?`).
+/// requires `DialectCaps.has_returning`, and propagates `sql.Error`. Annotate the binding
+/// (`let rows: Vec<T> = q.returning_all()?`).
 /// (C# update + fetch-back collection analogue).
 /// fails `sql.Error` (deferred builder `sql.Error`, `Decode`/`Usage` failures from `sql.Row` decoding).
 /// Example: `let rows: Vec<User> = linq.sql.update<User>().set(User.c().age, 31i64).where_eq(User.c().id, 1i64).returning_all()?;`.
@@ -656,8 +745,7 @@ pub fn UpdateQ.returning_all<T, R: sql.Row>(q: UpdateQ<T>) -> Vec<R> needs { sql
         Option.Some { value } => fail value,
         Option.None => ()
     }
-    match q.u {
-        Option.Some { value } => sql.Update.returning_all<R>(value)?,
-        Option.None => fail sql.Error.Usage
-    }
+    let cols: Vec<str> = R.columns()
+    let query: sql.Query = update_query_for(q, sql.Db.dialect(), Option<Vec<str>>.Some { value: cols })
+    query.returning_all<R>()?
 }

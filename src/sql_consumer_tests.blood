@@ -20,13 +20,13 @@ test "sql consumer qualified namespace" {
     std.test.assert_eq(
         "consumer qualified sql",
         s,
-        "SELECT \"id\", LOWER(\"title\") AS \"title_lower\" FROM \"notes\" WHERE (\"body\" IS NULL) AND (\"id\" IN ($1, $2)) ORDER BY \"id\" DESC NULLS LAST LIMIT $3"
+        "SELECT \"id\", LOWER(\"title\") AS \"title_lower\" FROM \"notes\" WHERE (\"body\" IS NULL) AND (\"id\" IN ($1, $2)) ORDER BY \"id\" DESC LIMIT $3"
     )
     std.test.assert_eq("consumer qualified params len", p.len(), 3u64)
 
     let e: linq.sql.Expr<i64> = linq.sql.sum(CNote.c().id)
     let (se, pe) = e.build(.Sqlite)?
-    std.test.assert_eq("consumer expr sql", se, "SUM(\"id\")")
+    std.test.assert_eq("consumer expr sql", se, "CAST(SUM(\"id\") AS BIGINT)")
     std.test.assert_eq("consumer expr params len", pe.len(), 0u64)
 
     let c: linq.sql.Cte = linq.sql.cte("recent", linq.sql.from<CNote>().select(CNote.c().id))

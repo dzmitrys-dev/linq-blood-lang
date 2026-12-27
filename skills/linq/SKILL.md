@@ -5,7 +5,7 @@ description: Write queries with linq, the LINQ-style library for the Blood langu
 
 # linq for Blood
 
-Tested with linq 0.1.0 and Blood 0.0.24. There are no imports: write the full name, such as
+Tested with linq 0.2.0 and Blood 0.0.24. There are no imports: write the full name, such as
 `linq.from_vec`. Look a function up with `blood show linq.sql.from --docs` before you guess.
 
 ## Choose a form
@@ -69,15 +69,22 @@ pub fn sql_people() -> Vec<demo.Person> needs { sql.Db } fails { sql.Error } {
 - Never build SQL text by hand, and never pass user input to `sql.frag` or `sql.unsafe_raw`.
 - To run SQL you need an adapter in `package.blood`. After you add it, run `blood pkg lock`.
 
-## Known defects in 0.1.0: avoid these
+## 0.2.0 SQL rules and limits
 
-- `count()` ignores `distinct`, `limit` and `offset`, and is wrong or fails with `group_by`.
-- `desc(col)` is slow on PostgreSQL. Use `linq.sql.order(col, sql.Dir.Desc, sql.Nulls.First)`.
-- On PostgreSQL, `sum` of `i64` and `avg` of integers fail to decode. Decode the result as `str`
-  there. On SQLite keep the number type.
-- A column of another table compiles. SQLite then fails with `NotFound`, or reads the column with the same
-  name. Test each new query with real rows.
-- There is no `age = age + 1` in updates, no `excluded` in upserts, and no loading of related rows.
+- `count()` counts the rows the query returns, including `distinct`, `limit`, `offset`, `group_by`,
+  `having` and set operations.
+- `desc(col)` renders `col DESC` without `NULLS LAST` so PostgreSQL uses an index. PostgreSQL then puts
+  NULLs first; use `linq.sql.order(col, sql.Dir.Desc, sql.Nulls.Last)` when the old placement matters.
+- `sum` and `avg` of integers decode as numbers on SQLite and PostgreSQL; overflow is an error.
+- A typed column from a table outside `from`/`join` fails with `sql.Error.Usage` in `select`,
+  `select_as` and `group_by` before the database runs. Raw `sql.Query` fragments are trusted text and
+  are not checked.
+- Use `update<T>().set_expr(col, linq.sql.add(col, 1i64))` for `age = age + 1`.
+- Upserts take `linq.sql.excluded(col)` or `do_update_excluded(col)`.
+- `linq.sql.eq_opt` (and `ne_opt`, `lt_opt`, `le_opt`, `gt_opt`, `ge_opt`) compares an `Option<T>`
+  column with a `T` value or column.
+- `for_update(.SkipLocked)` / `for_update(.NoWait)` work on PostgreSQL; SQLite fails `build` with
+  `sql.Error.Usage`. Loading related rows is still not provided.
 
 ## Before you finish
 

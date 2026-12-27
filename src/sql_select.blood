@@ -26,17 +26,31 @@ pub struct Cte {
     priv body: sql.Query
 }
 
+/// Row-locking mode for `SELECT ... FOR UPDATE` (C# transaction row-lock analogue).
+/// PostgreSQL supports all three forms; SQLite rejects locking queries with `sql.Error.Usage`.
+@derive(Copy, Eq, Show)
+pub enum LockMode {
+    /// Plain `FOR UPDATE` (wait for a conflicting lock).
+    ForUpdate,
+    /// `FOR UPDATE SKIP LOCKED` (PostgreSQL; skip rows already locked).
+    SkipLocked,
+    /// `FOR UPDATE NOWAIT` (PostgreSQL; fail instead of waiting).
+    NoWait
+}
+
 /// Typed SELECT query builder over `sql.Query` clause fragments (C# `IQueryable` query
 /// composition analogue). Move-chain methods consume `move q`; `to_query`, `build` and `to_sql`
 /// read-borrow `q`, so one builder renders both `.Sqlite` and `.Postgres` without cloning.
 pub struct SelectQ<T> {
     priv default_projs: sql.Query,
     priv projs: Vec<sql.Query>,
+    priv proj_tables: Vec<Option<str>>,
     priv from: sql.Query,
     priv joins: Vec<sql.Query>,
     priv distinct_flag: bool,
     priv wheres: Vec<sql.Query>,
     priv groups: Vec<sql.Query>,
+    priv group_tables: Vec<Option<str>>,
     priv havings: Vec<sql.Query>,
     priv orders: Vec<sql.Query>,
     priv limit_n: Option<u64>,
@@ -44,6 +58,9 @@ pub struct SelectQ<T> {
     priv ctes: Vec<Cte>,
     priv first_arm: Option<sql.Query>,
     priv rest: Vec<(SetOp, sql.Query)>,
+    priv lock_mode: Option<LockMode>,
+    priv source_tables: Vec<str>,
+    priv unknown_source: bool,
     priv prepare_mode: sql.PrepareMode,
     priv err: Option<sql.Error>
 }
@@ -52,11 +69,13 @@ priv fn base_select<T>(move from: sql.Query, move default_projs: sql.Query) -> S
     SelectQ {
         default_projs,
         projs: Vec.new<sql.Query>(),
+        proj_tables: Vec.new<Option<str>>(),
         from,
         joins: Vec.new<sql.Query>(),
         distinct_flag: false,
         wheres: Vec.new<sql.Query>(),
         groups: Vec.new<sql.Query>(),
+        group_tables: Vec.new<Option<str>>(),
         havings: Vec.new<sql.Query>(),
         orders: Vec.new<sql.Query>(),
         limit_n: Option<u64>.None,
@@ -64,16 +83,79 @@ priv fn base_select<T>(move from: sql.Query, move default_projs: sql.Query) -> S
         ctes: Vec.new<Cte>(),
         first_arm: Option<sql.Query>.None,
         rest: Vec.new<(SetOp, sql.Query)>(),
+        lock_mode: Option<LockMode>.None,
+        source_tables: Vec.new<str>(),
+        unknown_source: false,
         prepare_mode: sql.PrepareMode.Auto,
         err: Option<sql.Error>.None
     }
+}
+
+/// Record a single trusted table handle for foreign-column validation; returns `true` when the
+/// rendered table query is exactly one quoted identifier.
+priv fn table_query_name(table: sql.Query) -> Option<str> {
+    match (try table.build(.Sqlite)) {
+        Result.Ok { value } => {
+            let (s, _params) = value
+            let n: u64 = s.len()
+            if n >= 2u64 {
+                let bs: [u8] = s
+                let first: u8 = bs[0]
+                let last: u8 = bs[n - 1u64]
+                if (first == 34u8 && last == 34u8) || (first == 96u8 && last == 96u8) {
+                    let inner: str = s[1u64..n - 1u64].clone()
+                    if inner.len() > 0u64 {
+                        return Option.Some { value: inner }
+                    }
+                }
+            }
+            Option<str>.None
+        },
+        Result.Err { .. } => Option<str>.None
+    }
+}
+
+/// Validate typed projection/grouping column origins against the query's FROM/JOIN tables.
+/// Computed expressions without table metadata and queries with unknown raw sources stay allowed
+/// (documented trusted-fragment boundary); checked columns from a foreign table record deferred
+/// `sql.Error.Usage` before the database is reached. Runs at render time so columns from tables
+/// joined after `select`/`group_by` are accepted.
+priv fn source_table_error<T>(q: SelectQ<T>) -> Option<sql.Error> {
+    if q.unknown_source { return Option<sql.Error>.None }
+    for i in 0u64..q.proj_tables.len() {
+        match q.proj_tables[i] {
+            Option.Some { value: name } => {
+                let ok: bool = false
+                for j in 0u64..q.source_tables.len() {
+                    if q.source_tables[j] == name { ok = true }
+                }
+                if !ok { return Option.Some { value: sql.Error.Usage } }
+            },
+            Option.None => ()
+        }
+    }
+    for i in 0u64..q.group_tables.len() {
+        match q.group_tables[i] {
+            Option.Some { value: name } => {
+                let ok: bool = false
+                for j in 0u64..q.source_tables.len() {
+                    if q.source_tables[j] == name { ok = true }
+                }
+                if !ok { return Option.Some { value: sql.Error.Usage } }
+            },
+            Option.None => ()
+        }
+    }
+    Option<sql.Error>.None
 }
 
 /// Start a typed SELECT from the derived table `T` using `T.table()` and the default `T.cols()`
 /// projection (C# `From`/`IQueryable` source over `@derive(sql.Table)` metadata).
 /// Example: `linq.sql.from<User>().select(User.c().id).to_sql(.Sqlite)`.
 pub fn from<T: sql.Table>() -> SelectQ<T> {
-    base_select<T>(T.table(), T.cols())
+    let out: SelectQ<T> = base_select<T>(T.table(), T.cols())
+    out.source_tables.push(T.table_name().clone())
+    out
 }
 
 /// Start a typed SELECT from the derived table `T` aliased as `alias` (C# `from t as alias`
@@ -86,7 +168,9 @@ pub fn from_as<T: sql.Table>(alias: str) -> SelectQ<T> {
     fb.push_query(T.table())
     fb.lit(" AS ")
     fb.push_ident(alias)
-    base_select<T>(fb.finish(), T.cols_as(alias))
+    let out: SelectQ<T> = base_select<T>(fb.finish(), T.cols_as(alias))
+    out.source_tables.push(T.table_name().clone())
+    out
 }
 
 priv fn note_err<T>(move q: SelectQ<T>, e: sql.Error) -> SelectQ<T> {
@@ -115,6 +199,7 @@ priv fn reject_if_compound<T>(move q: SelectQ<T>) -> SelectQ<T> {
 /// Example: `linq.sql.from_query<User>(User.table()).select(User.c().id).to_sql(.Sqlite)`.
 pub fn from_query<T>(move source: sql.Query) -> SelectQ<T> {
     let out: SelectQ<T> = base_select<T>(source, sql.frag("*"))
+    out.unknown_source = true
     if out.from.is_empty() {
         note_err(out, sql.Error.Usage)
     } else {
@@ -130,7 +215,9 @@ pub fn from_query<T>(move source: sql.Query) -> SelectQ<T> {
 pub fn from_cte<T>(name: str) -> SelectQ<T> {
     let fb = sql.begin(1u64, 0u64)
     fb.push_ident(name)
-    base_select<T>(fb.finish(), sql.frag("*"))
+    let out: SelectQ<T> = base_select<T>(fb.finish(), sql.frag("*"))
+    out.unknown_source = true
+    out
 }
 
 /// Start a typed SELECT from a derived-table subquery (C# subquery source): renders
@@ -144,7 +231,9 @@ pub fn from_subquery<T, U>(sub: SelectQ<U>, alias: str) -> SelectQ<T> {
     fb.push_query(sub.to_query())
     fb.lit(") AS ")
     fb.push_ident(alias)
-    base_select<T>(fb.finish(), sql.frag("*"))
+    let out: SelectQ<T> = base_select<T>(fb.finish(), sql.frag("*"))
+    out.unknown_source = true
+    out
 }
 
 /// Define a common table expression `WITH <name> AS (<body>)` from a built SELECT subquery
@@ -166,6 +255,7 @@ pub fn SelectQ.select<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> Sele
         return out
     }
     out.projs.push(column_query(col))
+    out.proj_tables.push(col.column_table())
     out
 }
 
@@ -179,11 +269,13 @@ pub fn SelectQ.select_as<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C, alia
     if out.first_arm is Option.Some { .. } {
         return out
     }
+    let tbl: Option<str> = col.column_table()
     let eb = sql.begin(4u64, 16u64)
     col.write_column(mut eb)
     eb.lit(" AS ")
     eb.push_ident(alias)
     out.projs.push(eb.finish())
+    out.proj_tables.push(tbl)
     out
 }
 
@@ -203,6 +295,7 @@ pub fn SelectQ.select_query<T>(move q: SelectQ<T>, move proj: sql.Query) -> Sele
         return note_err(out, sql.Error.Usage)
     }
     out.projs.push(proj)
+    out.proj_tables.push(Option<str>.None)
     out
 }
 
@@ -293,7 +386,12 @@ pub fn SelectQ.join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on: sql
     if out.first_arm is Option.Some { .. } {
         return out
     }
+    let jt: Option<str> = table_query_name(table)
     out.joins.push(join_query("INNER JOIN ", table, alias, on))
+    match jt {
+        Option.Some { value: name } => out.source_tables.push(name),
+        Option.None => { out.unknown_source = true }
+    }
     out
 }
 
@@ -309,7 +407,12 @@ pub fn SelectQ.left_join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on
     if out.first_arm is Option.Some { .. } {
         return out
     }
+    let jt: Option<str> = table_query_name(table)
     out.joins.push(join_query("LEFT JOIN ", table, alias, on))
+    match jt {
+        Option.Some { value: name } => out.source_tables.push(name),
+        Option.None => { out.unknown_source = true }
+    }
     out
 }
 
@@ -363,6 +466,7 @@ pub fn SelectQ.group_by<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> Se
         return out
     }
     out.groups.push(column_query(col))
+    out.group_tables.push(col.column_table())
     out
 }
 
@@ -461,22 +565,89 @@ priv fn discarded_query_error(
     Option<sql.Error>.None
 }
 
-/// Replace the projections with a portable `COUNT(*) AS "count"` aggregate (C# `Count` over a
-/// query): preserves `from`/`where` (and future joins/grouping/HAVING/CTEs), clears `distinct`,
-/// ordering, `limit` and `offset`, and returns a `SelectQ<u64>`. A compound query records a
-/// deferred `sql.Error.Usage`; deferred errors from the discarded `default_projs`, `projs` and
-/// `orders` fragments are also preserved (first error wins). The quoted alias is emitted through
-/// `push_ident` (dynamic-shape).
+/// Replace the query with a portable `COUNT(*) AS "count"` aggregate (C# `Count` over a
+/// query). A plain query renders `SELECT COUNT(*)` over its FROM/JOIN/WHERE directly; a query
+/// with `distinct`, `group_by`, `having`, `limit`, `offset` or a set operation wraps the original
+/// query as `SELECT COUNT(*) AS "count" FROM (<query>) AS "q"` so the count matches the rows the
+/// query itself returns. Deferred errors from the discarded projections/orders (plain path) or
+/// inside the wrapped query are preserved (first error wins); locking clauses are cleared.
+/// The quoted alias is emitted through `push_ident` (dynamic-shape).
 /// Example: `linq.sql.from<User>().where(linq.sql.eq(User.c().age, 30i64)).count().to_sql(.Sqlite)`.
 pub fn SelectQ.count<T>(move q: SelectQ<T>) -> SelectQ<u64> {
+    let src_err: Option<sql.Error> = source_table_error(q)
+    let complex: bool = q.distinct_flag || q.groups.len() > 0u64 || q.havings.len() > 0u64
+        || q.limit_n is Option.Some { .. } || q.offset_n is Option.Some { .. }
+        || q.first_arm is Option.Some { .. } || q.rest.len() > 0u64
+    if complex {
+        let inner: sql.Query = render_full(q, Option<sql.Dialect>.None)
+        let SelectQ {
+            default_projs: _,
+            projs: _,
+            proj_tables: _,
+            from: _,
+            joins: _,
+            distinct_flag: _,
+            wheres: _,
+            groups: _,
+            group_tables: _,
+            havings: _,
+            orders: _,
+            limit_n: _,
+            offset_n: _,
+            ctes: _,
+            first_arm: _,
+            rest: _,
+            lock_mode: _,
+            source_tables: _,
+            unknown_source: _,
+            prepare_mode,
+            err
+        } = move q
+        let fb = sql.begin(4u64, 32u64)
+        fb.lit("(")
+        fb.push_query(inner)
+        fb.lit(") AS ")
+        fb.push_ident("q")
+        let wrapper_from: sql.Query = fb.finish()
+        let pb = sql.begin(0u64, 8u64)
+        pb.lit("COUNT(*) AS ")
+        pb.push_ident("count")
+        let count_proj: sql.Query = pb.finish()
+        let projs: Vec<sql.Query> = [count_proj]
+        return SelectQ {
+            default_projs: sql.frag("*"),
+            projs,
+            proj_tables: Vec.new<Option<str>>(),
+            from: wrapper_from,
+            joins: Vec.new<sql.Query>(),
+            distinct_flag: false,
+            wheres: Vec.new<sql.Query>(),
+            groups: Vec.new<sql.Query>(),
+            group_tables: Vec.new<Option<str>>(),
+            havings: Vec.new<sql.Query>(),
+            orders: Vec.new<sql.Query>(),
+            limit_n: Option<u64>.None,
+            offset_n: Option<u64>.None,
+            ctes: Vec.new<Cte>(),
+            first_arm: Option<sql.Query>.None,
+            rest: Vec.new<(SetOp, sql.Query)>(),
+            lock_mode: Option<LockMode>.None,
+            source_tables: Vec.new<str>(),
+            unknown_source: true,
+            prepare_mode,
+            err
+        }
+    }
     let SelectQ {
         default_projs,
         projs,
+        proj_tables: _,
         from,
         joins,
         distinct_flag: _,
         wheres,
         groups,
+        group_tables: _,
         havings,
         orders,
         limit_n: _,
@@ -484,10 +655,19 @@ pub fn SelectQ.count<T>(move q: SelectQ<T>) -> SelectQ<u64> {
         ctes,
         first_arm,
         rest: _,
+        lock_mode: _,
+        source_tables: _,
+        unknown_source: _,
         prepare_mode,
         err
     } = move q
     let out_err: Option<sql.Error> = err
+    if out_err is Option.None {
+        match src_err {
+            Option.Some { value } => { out_err = Option.Some { value } },
+            Option.None => ()
+        }
+    }
     if first_arm is Option.Some { .. } {
         if out_err is Option.None {
             out_err = Option.Some { value: sql.Error.Usage }
@@ -502,11 +682,13 @@ pub fn SelectQ.count<T>(move q: SelectQ<T>) -> SelectQ<u64> {
     SelectQ {
         default_projs,
         projs,
+        proj_tables: Vec.new<Option<str>>(),
         from,
         joins,
         distinct_flag: false,
         wheres,
         groups,
+        group_tables: Vec.new<Option<str>>(),
         havings,
         orders: Vec.new<sql.Query>(),
         limit_n: Option<u64>.None,
@@ -514,6 +696,9 @@ pub fn SelectQ.count<T>(move q: SelectQ<T>) -> SelectQ<u64> {
         ctes,
         first_arm: Option<sql.Query>.None,
         rest: Vec.new<(SetOp, sql.Query)>(),
+        lock_mode: Option<LockMode>.None,
+        source_tables: Vec.new<str>(),
+        unknown_source: true,
         prepare_mode,
         err: out_err
     }
@@ -680,8 +865,20 @@ priv fn gate_error<T>(q: SelectQ<T>, dialect: sql.Dialect) -> Option<sql.Error> 
         Option.Some { value } => { return Option.Some { value } },
         Option.None => ()
     }
+    match source_table_error(q) {
+        Option.Some { value } => { return Option.Some { value } },
+        Option.None => ()
+    }
+    if q.lock_mode is Option.Some { .. } {
+        if q.first_arm is Option.Some { .. } {
+            return Option.Some { value: sql.Error.Usage }
+        }
+    }
     match dialect {
         .Sqlite => {
+            if q.lock_mode is Option.Some { .. } {
+                return Option.Some { value: sql.Error.Usage }
+            }
             for i in 0u64..q.rest.len() {
                 let op: SetOp = q.rest[i].0
                 match op {
@@ -767,6 +964,14 @@ priv fn render_full<T>(q: SelectQ<T>, dialect: Option<sql.Dialect>) -> sql.Query
         },
         Option.None => ()
     }
+    match source_table_error(q) {
+        Option.Some { value } => {
+            let eb = sql.begin(0u64, 0u64)
+            eb.record_error(value)
+            return eb.finish().with_prepare(q.prepare_mode)
+        },
+        Option.None => ()
+    }
     let b = sql.begin(24u64, 160u64)
     if q.ctes.len() > 0u64 {
         b.lit("WITH ")
@@ -800,6 +1005,14 @@ priv fn render_full<T>(q: SelectQ<T>, dialect: Option<sql.Dialect>) -> sql.Query
         }
     }
     push_limit_offset(mut b, q.limit_n, q.offset_n, dialect)
+    match q.lock_mode {
+        Option.Some { value: mode } => match mode {
+            .ForUpdate => b.lit(" FOR UPDATE"),
+            .SkipLocked => b.lit(" FOR UPDATE SKIP LOCKED"),
+            .NoWait => b.lit(" FOR UPDATE NOWAIT")
+        },
+        Option.None => ()
+    }
     b.finish().with_prepare(q.prepare_mode)
 }
 
@@ -847,6 +1060,21 @@ pub fn SelectQ.to_query_for<T>(q: SelectQ<T>, dialect: sql.Dialect) -> sql.Query
         return error_query(sql.Error.Usage, q.prepare_mode)
     }
     rendered
+}
+
+/// Attach a row-locking clause to the SELECT (C# transaction row-lock analogue; PostgreSQL
+/// `FOR UPDATE`, `FOR UPDATE SKIP LOCKED`, `FOR UPDATE NOWAIT`). SQLite rejects locking queries
+/// with deferred `sql.Error.Usage` at `to_query_for`/`build`; compound queries reject locking
+/// with deferred `sql.Error.Usage`. `count()` clears the locking clause.
+/// Example: `linq.sql.from<User>().for_update().to_sql(.Postgres)`.
+pub fn SelectQ.for_update<T>(move q: SelectQ<T>, mode: LockMode = LockMode.ForUpdate) -> SelectQ<T> {
+    let out: SelectQ<T> = move q
+    if out.err is Option.Some { .. } { return out }
+    if out.first_arm is Option.Some { .. } {
+        return note_err(out, sql.Error.Usage)
+    }
+    out.lock_mode = Option.Some { value: mode }
+    out
 }
 
 /// Attach a prepared-statement strategy to the rendered query (C# command-preparation analogue;
@@ -904,11 +1132,16 @@ pub fn asc<T, C: ColumnRef<T>>(col: C) -> sql.Query {
     sql.asc(column_query(col))
 }
 
-/// Descending ordering item defaulting to explicit `NULLS LAST` (C# `OrderByDescending`;
-/// pkg/sql `sql.desc`): `col DESC NULLS LAST`.
+/// Descending ordering item without an explicit `NULLS` clause (C# `OrderByDescending`
+/// analogue): renders `col DESC`, matching PostgreSQL's descending index order so a plain
+/// index scan is used. PostgreSQL therefore returns NULLs first; SQLite keeps NULLs last.
+/// Use `order(col, sql.Dir.Desc, sql.Nulls.Last)` for the old PostgreSQL NULLS LAST placement.
 /// Example: `linq.sql.from<User>().order_by(linq.sql.desc(User.c().age)).to_sql(.Sqlite)`.
 pub fn desc<T, C: ColumnRef<T>>(col: C) -> sql.Query {
-    sql.desc(column_query(col))
+    let b = sql.begin(1u64, 8u64)
+    col.write_column(mut b)
+    b.lit(" DESC")
+    b.finish()
 }
 
 /// Ordering item with explicit direction and null placement (C# ordered query with nulls policy):

@@ -17,14 +17,19 @@ back; `exec` gives their number.
 
 <Show code="save" />
 
-If the id exists, only the columns in `do_update` change. The new value must be passed again, because
-0.1.0 has no `excluded`.
+If the id exists, only the columns in `do_update` change. A value binds as a parameter, or
+`linq.sql.excluded(col)` takes the value proposed by the failed insert, so a multi-row upsert writes
+each row's own value. `do_update_excluded(col)` is the shorthand.
 
 ## Update
 
 <Show code="move_to" />
 
 `exec` returns the number of changed rows. Zero means that no row had this id.
+
+An expression updates a column from its current value without a read first:
+
+<Show code="bump_age" />
 
 ## Delete
 
@@ -38,8 +43,10 @@ filter that matches everything, such as an empty `not_in_list`. If you do mean e
 
 <Show code="close_everywhere" />
 
-## Limits in 0.1.0
+## Limits
 
-- `age = age + 1` cannot be written with the typed builder. It is planned for 0.2.0.
 - One statement can hold 32,766 values in SQLite and 32,767 in PostgreSQL. linq reports an error above
   that and does not split the statement.
+- Upsert conflict targets cannot have a `WHERE` filter or a partial index; rows are not chunked.
+- A raw `sql.frag` predicate or ordering fragment is trusted text: typed column validation does not
+  inspect it.

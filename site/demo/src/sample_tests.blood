@@ -75,25 +75,40 @@ test "a join loads into a struct, and a group map can be read in order" {
     }
 }
 
-/// The site, README and skill describe these defects. When a fix makes this test fail, update them.
-test "known defects of 0.1.0 are as documented" {
+/// The four SQL defects of 0.1.0 are fixed in 0.2.0; the site, README and skill describe these fixes.
+test "sql defects of 0.1.0 are fixed" {
     provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
         demo.create()?
         let cities: u64 = linq.sql.from<demo.Person>().select(demo.Person.c().city).distinct().count().scalar()?
-        assert cities == 6
+        std.test.assert_eq("distinct city count", cities, 2u64)
         let one_group: u64 = linq.sql.from<demo.Person>()
             .where(linq.sql.eq(demo.Person.c().city, "Oslo"))
             .group_by(demo.Person.c().city)
             .count().scalar()?
-        assert one_group == 4
-        let answer = try {
-            let place: str = linq.sql.from<demo.Person>().select(demo.Visit.c().place).limit(1u64).scalar()?
-            place
-        } catch { e => "$e" }
-        std.test.assert_eq("a foreign column", answer, "Error.NotFound")
-        let wrong_table: i64 = linq.sql.from<demo.Person>().select(demo.Visit.c().id).limit(1u64).scalar()?
-        assert wrong_table > 0
+        std.test.assert_eq("group count", one_group, 1u64)
+        let r_foreign: Result<(str, Vec<sql.Val>), sql.Error> = try linq.sql.from<demo.Person>()
+            .select(demo.Visit.c().place)
+            .build(.Sqlite)
+        assert r_foreign.is_err()
+        let sum_age: i64 = linq.sql.from<demo.Person>()
+            .select_as(linq.sql.sum(demo.Person.c().age), "s")
+            .scalar()?
+        std.test.assert_eq("sum age", sum_age, 162i64)
+        let avg_age: f64 = linq.sql.from<demo.Person>()
+            .select_as(linq.sql.avg(demo.Person.c().age), "a")
+            .scalar()?
+        std.test.assert_eq("avg age", avg_age, 27.0f64)
+        let changed: i64 = demo.bump_age(1i64, 2i64)?
+        std.test.assert_eq("bump age changed", changed, 1i64)
+        let new_age: i64 = linq.sql.from<demo.Person>()
+            .select(demo.Person.c().age)
+            .where(linq.sql.eq(demo.Person.c().id, 1i64))
+            .scalar()?
+        std.test.assert_eq("bump age value", new_age, 36i64)
     }
     let (text, _) = linq.sql.from<demo.Person>().order_by(linq.sql.desc(demo.Person.c().age)).build(.Postgres)?
-    assert text.contains("NULLS LAST")
+    assert !text.contains("NULLS LAST")
+    assert text.contains("\"age\" DESC")
+    let lock_sql: str = demo.people_for_update().to_sql(.Postgres)?
+    assert lock_sql.ends_with(" FOR UPDATE SKIP LOCKED")
 }

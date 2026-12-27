@@ -87,8 +87,8 @@ test "sql recorder write exec and returning" {
             .exec()?
         std.test.assert_eq("rec update exec ret", upd_changed, 1i64)
         let ucalls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
-        std.test.assert_eq("rec update exec calls len", ucalls.len(), 2u64)
-        match ucalls[1] {
+        std.test.assert_eq("rec update exec calls len", ucalls.len(), 3u64)
+        match ucalls[2] {
             sql.RecordedCall.Exec { sql: s, params: p } => {
                 std.test.assert_eq("rec update exec sql", s, "UPDATE \"wusers\" SET \"age\" = $1 WHERE \"id\" = $2")
                 std.test.assert_eq(
@@ -159,8 +159,8 @@ test "sql recorder write exec and returning" {
             .returning_one()?
         std.test.assert_eq("rec update returning age", upd.age, 7i64)
         let urcalls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
-        std.test.assert_eq("rec update returning calls len", urcalls.len(), 2u64)
-        match urcalls[1] {
+        std.test.assert_eq("rec update returning calls len", urcalls.len(), 3u64)
+        match urcalls[2] {
             sql.RecordedCall.Returning { sql: s, params: p } => {
                 std.test.assert_eq(
                     "rec update returning sql",
@@ -333,8 +333,8 @@ test "sql recorder update patch parity" {
             .returning_one()?
         std.test.assert_eq("rec update patch applied email", uq.email, "new@example.com")
         let ucalls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
-        std.test.assert_eq("rec update patch calls len", ucalls.len(), 2u64)
-        match ucalls[1] {
+        std.test.assert_eq("rec update patch calls len", ucalls.len(), 3u64)
+        match ucalls[2] {
             sql.RecordedCall.Returning { sql: s, params: _ } => {
                 std.test.assert_eq("rec update patch sql parity", s, patch_sql)
             },

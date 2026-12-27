@@ -403,7 +403,11 @@ execution helpers and `pkg/sql` transaction interop. The full guide is
 `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `like`, `not_like`, `is_null`,
 `is_not_null`, `in_list`, `not_in_list`, `between`, `and`, `or`, `not`, `opt`,
 `where_if` — typed by `ColumnRef<T>` / `Operand<T>`; column-to-column via
-`col_as` or `sql.Col<T>` / `Expr<T>` operands. `write_column`/`write_expr`
+`col_as` or `sql.Col<T>` / `Expr<T>` operands. For a nullable `Option<T>`
+column compared with a plain `T` value/column/expression use `eq_opt`,
+`ne_opt`, `lt_opt`, `le_opt`, `gt_opt` or `ge_opt` (SQL 3VL: NULL yields
+UNKNOWN). `NumericCast` maps numeric types for `sum`/`avg` casts
+(`sum_cast_type`, `avg_cast_type`). `write_column`/`write_expr`
 render typed references (`sql.Col<T>` or `Expr<T>`) into a `sql.QueryBuilder`,
 `write_cmp` writes the comparison operator plus operand (values bind as
 `sql.Val` parameters), and `column_table` exposes the owning table name when the
@@ -416,7 +420,15 @@ and `TextKind` is the marker trait for text-typed columns/operands (`str`,
 
 `linq.sql.from`, `from_as`, `from_query`, `from_cte`, `from_subquery`,
 `select`, `select_as`, `select_query`, `distinct`, `where`, `where_if`,
-`order_by`, `asc`, `desc`, `order`, `limit`, `offset`, `first`, `count`.
+`order_by`, `asc`, `desc`, `order`, `limit`, `offset`, `first`, `count`,
+`for_update` (with `LockMode`: `ForUpdate`, `SkipLocked`, `NoWait`).
+Typed columns passed to `select`/`select_as`/`group_by` are checked against
+`from`/`join` tables at render time; a foreign table records
+`sql.Error.Usage` before the database is reached. `desc` renders plain
+`DESC` (PostgreSQL index-friendly, NULLs first there; SQLite keeps NULLs
+last); `asc` renders `ASC NULLS LAST`. `count()` wraps a query with
+`distinct`/`group_by`/`having`/`limit`/`offset`/set ops in a subquery and
+counts its rows; a plain query renders plain `COUNT(*)`.
 
 ### Joins
 
@@ -427,7 +439,9 @@ and `TextKind` is the marker trait for text-typed columns/operands (`str`,
 
 `group_by`, `having`, `count_all`, `count`, `sum`, `avg`, `min`, `max`
 (typed `Expr<u64>` / `Expr<T>` / `Expr<f64>` aggregates usable in projections,
-`having` and `order_by`).
+`having` and `order_by`). `sum` casts integer types to `BIGINT` and `avg`
+casts to `DOUBLE PRECISION`; both require `linq.sql.NumericCast`, and overflow
+is a database error.
 
 ### Extended SQL
 
@@ -445,15 +459,18 @@ kinds (`Union`, `UnionAll`, `Intersect`, `IntersectAll`, `Except`, `ExceptAll`).
 ### Write builders
 
 - `linq.sql.insert<T>()` -> `InsertQ<T>`: `set`, `set_many`, `default_values`,
-  `on_conflict`, `do_nothing`, `do_update`, `returning_star`, `with_prepare`,
+  `on_conflict`, `do_nothing`, `do_update` (operand: value, `excluded(col)` or
+  expression), `do_update_excluded`, `returning_star`, `with_prepare`,
   `to_query`, `to_query_for`, `build`, `to_sql`, `exec`, `returning_one`,
   `returning_opt`, `returning_all`; `ConflictMode` selects the upsert action
-  (`None`, `DoNothing`, `DoUpdate`).
-- `linq.sql.update<T>()` -> `UpdateQ<T>`: `set`, `set_null`, `set_default`,
-  `set_if_some`, `set_patch`, `apply_patch`, `where`, `where_if`, `where_eq`,
-  `allow_unbounded`, `returning_star`, `to_query`, `to_query_for`, `build`,
-  `to_sql`, `exec`, `returning_one`, `returning_opt`, `returning_all`
-  (no `with_prepare`, no explicit `returning_cols`).
+  (`None`, `DoNothing`, `DoUpdate`), and `excluded(col)` references the
+  inserted row.
+- `linq.sql.update<T>()` -> `UpdateQ<T>`: `set`, `set_expr`, `set_null`,
+  `set_default`, `set_if_some`, `set_patch`, `apply_patch`, `where`,
+  `where_if`, `where_eq`, `allow_unbounded`, `returning_star`, `to_query`,
+  `to_query_for`, `build`, `to_sql`, `exec`, `returning_one`, `returning_opt`,
+  `returning_all` (own direct renderer; no `with_prepare`, no explicit
+  `returning_cols`).
 - `linq.sql.delete<T>()` -> `DeleteQ<T>`: `where`, `where_if`, `where_eq`,
   `allow_unbounded`, `returning_star`, `with_prepare`, `to_query`,
   `to_query_for`, `build`, `to_sql`, `exec`, `returning_one`, `returning_opt`,
@@ -462,8 +479,8 @@ kinds (`Union`, `UnionAll`, `Intersect`, `IntersectAll`, `Except`, `ExceptAll`).
 Write builders share the deferred first-error-wins model, bind every value as
 `sql.Val`, gate `RETURNING` on `has_returning`, upsert on `has_on_conflict`,
 `set_default`/patch `.Default` on `has_set_default`, and reject exceedance of
-`max_bind_params` on `build`/`to_query_for` (and on the `SelectQ`/`InsertQ`/
-`DeleteQ` execution paths; `UpdateQ.exec` relies on the adapter). Typed
+`max_bind_params` on `build`/`to_query_for` and all execution paths (`SelectQ`,
+`InsertQ`, `UpdateQ`, `DeleteQ`). Typed
 `sql.Col` arguments to column methods must belong to `T` (`sql.Col.table(col)`
 == `T.table_name()`); a foreign handle records deferred `sql.Error.Usage`.
 `returning_one`/`returning_opt`/`returning_all<R: sql.Row>`
@@ -478,11 +495,10 @@ default to `RETURNING <R.columns()>` unless `returning_star()` was called. See
   `returning_opt`, `returning_all`.
 - Every helper declares `needs { sql.Db } fails { sql.Error }`, propagates with
   `?`, and fails deferred builder errors before any SQL executes. `SelectQ`
-  helpers render through `to_query_for(sql.Db.dialect())`; `InsertQ`/`DeleteQ`
-  helpers render through their dialect-aware `insert_query_for`/
-  `delete_query_for` paths (gates and bind limit enforced); `UpdateQ.exec`/
-  `returning_*` delegate to `sql.Update` directly (built-in adapters enforce
-  the bind limit; linq adds no separate pre-check on that path).
+  helpers render through `to_query_for(sql.Db.dialect())`; `InsertQ`/`UpdateQ`/
+  `DeleteQ` helpers render through their dialect-aware builder query paths
+  (`insert_query_for`/`update_query_for`/`delete_query_for`; gates and bind
+  limit enforced).
 - Call with annotated bindings (`let rows: Vec<T> = q.query_as()?`,
   `let one: T = q.query_one()?`) because Blood 0.0.24 requires all type
   arguments on generic-receiver methods (`q.query_as<T>()` is invalid).
@@ -524,8 +540,9 @@ default to `RETURNING <R.columns()>` unless `returning_star()` was called. See
   `left_join`, `with`, `union` / `union_all` / `intersect` / `intersect_all` /
   `except` / `except_all`.
 - `count_all()` is the `COUNT(*)` aggregate expression; `count(col)` is the
-  `COUNT(col)` aggregate expression; `SelectQ.count()` is the query helper
-  projecting `COUNT(*) AS "count"` and clearing distinct/order/limit/offset.
+  `COUNT(col)` aggregate expression; `SelectQ.count()` projects
+  `COUNT(*) AS "count"` and wraps complex queries in a subquery so it counts
+  the rows the query returns.
 - `first()` is the `LIMIT 1` helper; `val` / `col` / `col_as` are the typed
   expression entries.
 - Write entries are free functions `insert`, `update` and `delete`; they return
@@ -534,8 +551,12 @@ default to `RETURNING <R.columns()>` unless `returning_star()` was called. See
   (`.where` is the `pkg/sql` `Update.where_query` analogue; there is no
   `where_query` alias).
 - Upsert chain methods are `.on_conflict(col)` followed by `.do_nothing()` or
-  `.do_update(col, value)`; upsert v1 has no `excluded` reference or target
-  filter/partial-index/filter forms.
+  `.do_update(col, value)` (value, `excluded(col)` or expression), with
+  `.do_update_excluded(col)` and `linq.sql.excluded(col)`; upsert has no
+  conflict filter/partial-index target forms.
+- Locking uses `.for_update(mode)` with `LockMode` (`ForUpdate`, `SkipLocked`,
+  `NoWait`); nullable comparisons use the `_opt` predicate suffix
+  (`eq_opt`..`ge_opt`) separately from Option-returning `_opt` terminals.
 - Write execution methods are `.exec()` and `.returning_one` /
   `.returning_opt` / `.returning_all`; `SelectQ` execution methods are
   `.query_as` / `.query_one` / `.query_opt` / `.scalar` / `.scalar_opt` only —
@@ -737,16 +758,18 @@ frozen in [docs/contract.md](contract.md#typed-sql-builder-form-s) and
 | typed predicate helpers (C# `Where` predicate building blocks) | `eq` / `ne` / `lt` / `le` / `gt` / `ge` / `like` / `not_like` / `is_null` / `is_not_null` / `in_list` / `not_in_list` / `between` / `opt` / `where_if` | column/value predicates bind `sql.Val` parameters (`Option` `None` maps `eq`/`ne` to `IS NULL`/`IS NOT NULL`; ordering `None` records `sql.Error.Usage`); `opt(None, f)` drops the predicate |
 | `Select` / `SelectAs` | `select` / `select_as` / `select_query` | first explicit projection replaces default columns; `select_query` is a trusted raw escape hatch |
 | scalar projection expressions (no direct C# query-syntax name) | `val` / `col` / `col_as` / `add` / `sub` / `mul` / `div` / `lower` / `upper` / `coalesce` / `case_of` / `case_when` / `else_` / `end` | typed `Expr<T>` builders; arithmetic/text functions render bound operands; `case_of`/`case_when` return `SimpleCase`/`SimpleCaseR`/`SearchedCase` chains whose `else_` and `end` complete the CASE expression |
-| `OrderBy` / `ThenBy` | `order_by` items (`asc` / `desc` / `order`) | default explicit `NULLS LAST`; `order` selects `sql.Dir`/`sql.Nulls`; tie stability needs a tie-breaker |
-| `OrderByDescending` | `order_by(desc(...))` / `order(..., .Desc, ...)` | explicit `NULLS LAST` default |
+| `OrderBy` / `ThenBy` | `order_by` items (`asc` / `desc` / `order`) | `asc` emits `ASC NULLS LAST`; `desc` emits plain `DESC` (PostgreSQL index-friendly, NULLs first there; SQLite NULLs last); `order` selects `sql.Dir`/`sql.Nulls`; tie stability needs a tie-breaker |
+| `OrderByDescending` | `order_by(desc(...))` / `order(..., .Desc, ...)` | no implicit `NULLS LAST`; use `order(..., .Desc, .Last)` for the old placement |
+| nullable column vs plain value (C# lifted nullable comparison) | `eq_opt` / `ne_opt` / `lt_opt` / `le_opt` / `gt_opt` / `ge_opt` | compare an `Option<T>` column/expression with a plain `T` value/column/expression; SQL 3VL yields UNKNOWN for NULL; `eq`/`ne` keep `IS NULL`/`IS NOT NULL` for `Option` operands |
+| row locks (no direct C# System.Linq name) | `for_update` / `LockMode` | `for_update()` renders `FOR UPDATE`; `LockMode.SkipLocked`/`NoWait` add `SKIP LOCKED`/`NOWAIT`; PostgreSQL only, SQLite fails `sql.Error.Usage`; compound queries reject locking |
 | `GroupBy` | `group_by` (+ `having`) | builder does not validate grouped columns; aggregate `NULL`/empty semantics documented |
 | `Join` (inner) | `join` | canonical `INNER JOIN` with typed `ON` and aliases; no second inner-join alias |
 | `GroupJoin` / left outer | `left_join` | approximation: flat `LEFT JOIN` rows, not in-memory grouped buckets |
 | `Distinct` | `distinct` | `SELECT DISTINCT` |
 | `Take` / `Skip` | `limit` / `offset` | `u64` bound parameters; offset-only dialect forms (`LIMIT -1 OFFSET ?` SQLite, `OFFSET $n` PostgreSQL) |
 | `First` | `first()` | sets/overrides `LIMIT 1` as a bound parameter |
-| `Count` | `count()` / `count_all()` / `count(col)` | query helper projects `COUNT(*) AS "count"` and clears distinct/order/limit/offset; aggregates are typed `Expr` values (`COUNT(*)` counts rows, `COUNT(col)` ignores NULLs) |
-| `Sum` / `Average` / `Min` / `Max` | `sum` / `avg` / `min` / `max` | aggregate expressions; ignore NULLs and return SQL NULL on empty/all-NULL input; PostgreSQL `SUM`/`AVG` result type follows the argument (`INTEGER` -> `SUM` `BIGINT` (`Val.Int`), `AVG` `NUMERIC` (`Val.Text`); `BIGINT` -> `NUMERIC` (`Val.Text`); `REAL`/`DOUBLE PRECISION` -> `Val.Real`, with `SUM(REAL)` `REAL`, `AVG(REAL)` `DOUBLE PRECISION`); `MIN`/`MAX` preserve argument type; `sql.pg` decodes `NUMERIC` results as `Val.Text` |
+| `Count` | `count()` / `count_all()` / `count(col)` | query helper projects `COUNT(*) AS "count"`; plain queries render plain `COUNT(*)`, while `distinct`/`group_by`/`having`/`limit`/`offset`/set ops wrap the query in a subquery so it counts returned rows; aggregates are typed `Expr` values (`COUNT(*)` counts rows, `COUNT(col)` ignores NULLs) |
+| `Sum` / `Average` / `Min` / `Max` | `sum` / `avg` / `min` / `max` (+ `NumericCast` `sum_cast_type` / `avg_cast_type`) | aggregate expressions; ignore NULLs and return SQL NULL on empty/all-NULL input; `sum` casts integer types to `BIGINT` and `avg` casts to `DOUBLE PRECISION` (both require `NumericCast`; overflow is a database error), so SQLite and PostgreSQL decode the documented number types; floating `sum` keeps its type; `MIN`/`MAX` preserve argument type |
 | `Any` | `exists(sub)` | SQL `EXISTS` subquery (correlated via `col_as` outer alias) |
 | `Contains` | `in_list` / `in_subquery` | values bind as parameters; empty `in_list` -> `1 = 0`; `NULL` elements follow 3VL |
 | common table expressions (no direct C# query-syntax name) | `cte` / `with` / `Cte` | `Cte` is the owned CTE definition (name plus body query) consumed by `with`; `from_cte` consumes it as a source |
@@ -755,8 +778,8 @@ frozen in [docs/contract.md](contract.md#typed-sql-builder-form-s) and
 | `DefaultIfEmpty` / `SelectMany` | join / subquery caveats | no direct SQL equivalent; use `left_join`, `from_subquery`, `exists`, `in_subquery` or explicit compound arms |
 | `Add` / `Insert` | `insert` / `set` / `set_many` / `default_values` | typed `InsertQ<T>`; single-row `set` or multi-row `set_many` (row-major params); values bound as `sql.Val`; deferred first-error-wins; `RETURNING` gated by `has_returning` |
 | `AddRange` / bulk | `set_many` / `sql.insert_many_chunked` | `set_many` is one multi-row statement (bind-limit gated); large batches use multiple statements or pkg/sql `sql.insert_many_chunked` (Db-coupled, no `RETURNING`/upsert/defaults) |
-| `AddOrUpdate` / upsert | `on_conflict` / `do_nothing` / `do_update` | `ConflictMode` selects the upsert action (`None` / `DoNothing` / `DoUpdate`); conflict target required; `has_on_conflict` gate; v1 has no `excluded`, conflict `WHERE`, target filter/partial index or multi-row chunking |
-| `Update` / `ExecuteUpdate` | `update` / `set` / `set_null` / `set_default` / `set_if_some` / `set_patch` / `apply_patch` | move-chain `UpdateQ<T>` over `sql.Update`; unbounded guard (`allow_unbounded`); patch via `sql.FieldPatch`/`std.FieldPatch`/`@derive(sql.Patch)`; no `with_prepare`; `to_query` re-encoding caveat |
+| `AddOrUpdate` / upsert | `on_conflict` / `do_nothing` / `do_update` / `do_update_excluded` / `excluded` | `ConflictMode` selects the upsert action (`None` / `DoNothing` / `DoUpdate`); conflict target required; `has_on_conflict` gate; `do_update` takes an `Operand<U>` (value, `excluded(col)` or expression) and `excluded(col)` writes each conflicting row's inserted value, including multi-row `set_many`; no conflict `WHERE`, target filter/partial index or multi-row chunking |
+| `Update` / `ExecuteUpdate` | `update` / `set` / `set_expr` / `set_null` / `set_default` / `set_if_some` / `set_patch` / `apply_patch` | move-chain `UpdateQ<T>` with own direct `sql.Query` renderer (no `sql.internal`); `set_expr(col, expr)` for `age = age + 1`; unbounded guard (`allow_unbounded`); patch via `sql.FieldPatch`/`std.FieldPatch`/`@derive(sql.Patch)`; no `with_prepare`; raw `sql.frag` is trusted text |
 | `ExecuteDelete` / `Remove` | `delete` / `where_eq` / `allow_unbounded` | mandatory WHERE guard (blank/empty predicate fails `Usage`); `returning_star` gated; `exec` returns affected rows |
 | write execution results (no direct C# query-syntax name) | `exec` / `returning_one` / `returning_opt` / `returning_all` | `exec` returns affected rows (`i64`); `returning_*` are `needs { sql.Db } fails { sql.Error }` helpers; typed `returning_*<R>` defaults to `RETURNING <R.columns()>` unless `returning_star` was called |
 | `ToList` / `ToArray` (SQL) | `query_as` | `needs { sql.Db } fails { sql.Error }`; annotated binding (`let rows: Vec<T> = q.query_as()?`); no `ToArray` and no `SelectQ.exec` |
@@ -802,18 +825,19 @@ frozen in [docs/contract.md](contract.md#typed-sql-builder-form-s) and
 | fallible continuation variant | `into` / `group_by_into` are infallible; forwarding failures from a continuation is rejected by the compiler |
 | `Query` associated constructors | Entry is the free `linq.query.from*` function family only; there is no `q.from(...)` attached constructor |
 | `then_by` after a non-ordering clause | Non-ordering `OrderedQuery` clauses return `Query` and drop tie metadata; re-order with `order_by*` first |
-| Form S upsert `excluded` / conflict filter / partial-index target / multi-row chunking | v1 upsert limits: no `excluded` column references, no conflict `WHERE` or partial-index target filter, no multi-row chunking (single-statement `on_conflict`; split batches at the caller) |
+| Form S upsert conflict filter / partial-index target / multi-row chunking | Upsert supports `excluded(col)`/`do_update_excluded(col)`; no conflict `WHERE`, partial-index target filter or multi-row chunking (single-statement `on_conflict`; split batches at the caller) |
 | Form S auto-chunked insert exec | Builders emit one statement and fail `sql.Error.Usage` above `max_bind_params`; use multiple statements or pkg/sql `sql.insert_many_chunked`; no implicit transaction around `exec` |
-| Form S `UpdateQ.with_prepare` / explicit `returning_cols([str])` | pkg/sql `sql.Update` auto-caches static-shape statements, so `UpdateQ` has no `with_prepare`; typed `returning_*<R>` defaults to `RETURNING <R.columns()>` (and `returning_star` emits `*`) |
+| Form S `UpdateQ.with_prepare` / explicit `returning_cols([str])` | Static-shape `sql.Query`s auto-cache under `PrepareMode.Auto`, so `UpdateQ` has no `with_prepare`; typed `returning_*<R>` defaults to `RETURNING <R.columns()>` (and `returning_star` emits `*`) |
 | Form S `SelectQ.exec` | SELECT execution uses `query_as` / `query_one` / `query_opt` / `scalar` / `scalar_opt`; there is no `SelectQ.exec` |
 | Form S free execution functions (`exec`/`query_as`/`query_one`/`query_opt`/`scalar`/`scalar_opt`) | Would shadow `pkg/sql` in `namespace linq`; only builder methods exist |
-| Form S live PostgreSQL in default suite | No server in the dev environment; PostgreSQL is covered by golden `.Postgres`, `sql.Recorder(.Postgres)` and test-only `sql.pg` compile smoke; live PG is optional/CI with the unaudited crypto/TLS caveat |
+| Form S live PostgreSQL in local default suite | CI runs the shared SQLite/live PostgreSQL 18 suite, `EXPLAIN` index test, concurrent updates and lock tests when `LINQ_PG_URL` is set; locally the live tests skip unless `LINQ_PG_URL` is set; `sql.pg`/`pg`/`tls`/`tls.io` carry unaudited crypto/TLS |
 | Form S right/full joins | Out of v1 (SQLX-01); only `join` (`INNER JOIN`) and `left_join` (`LEFT JOIN`) exist |
-| Form S `distinct_on` / `ilike` / `for_update` / JSON / MySQL/DuckDB support | Out of v1 (SQLX-01, FUT-02); MySQL/DuckDB rendering is best-effort and untested in v1 |
+| Form S `distinct_on` / `ilike` / JSON / MySQL/DuckDB support | Out of v1 (SQLX-01, FUT-02); `for_update`/`LockMode` is supported on PostgreSQL and rejected on SQLite with `sql.Error.Usage`; MySQL/DuckDB rendering is best-effort and untested in v1 |
 | Form S typed projection structs / compile-time dialect markers / `sql.Batch` / `sql.Template` | Deferred (SQLX-02) |
 | Form S `WITH RECURSIVE` / CTE column lists | Not supported in v1 |
 | Form S second inner-join alias | No `inner_join` alias; `join` is the single canonical inner join |
 | Form S LIKE escaping helpers (`contains` / `starts_with` / `ends_with`) | Not in v1; `%`/`_` in bound patterns are not escaped; no `ilike` |
 | Form S in-query IN chunking | No fake chunking; bind-limit overflow fails at build, larger sets need multiple statements or pkg/sql `sql.insert_many_chunked` |
+| Form S raw-fragment column validation / conflict `WHERE` / partial index / descriptor chunks | Typed `select`/`select_as`/`group_by` columns are checked against `from`/`join`; raw `sql.Query` fragments remain trusted text; `for_update` is PostgreSQL-only and rejected on SQLite; see `docs/sql-builder.md` limits |
 | Form S MySQL/DuckDB runtime testing | Untested in v1; rendering is best-effort only |
 | Form S lambda-to-SQL / expression trees | Blood has no expression trees; Form S is a typed builder, not lambda translation |

@@ -56,6 +56,8 @@ fn samples() needs { sql.Db, std.sys.Stdio } fails { sql.Error, std.NotFound, st
     sample("city_lines", "${demo.city_lines()}")?
     sample("visitors", "${demo.visitors()?}")?
     sample("close_everywhere", "${demo.close_everywhere()?}")?
+    let _ = demo.bump_age(1i64, 0i64)?
+    let _ = demo.people_for_update().to_sql(.Postgres)?
 }
 
 pub fn main() needs { std.sys.Stdio } fails { sql.Error, std.NotFound, std.sys.IoError } {

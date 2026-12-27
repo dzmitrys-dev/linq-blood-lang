@@ -9,8 +9,8 @@ linq is a query library for the [Blood](https://github.com/anomalyco/blood) prog
 Filter, sort, group and join lists in memory, or process a stream one item at a time. A typed SQL
 builder covers SQLite and PostgreSQL. Most names follow C# LINQ.
 
-> **Pre-alpha.** Version 0.1.0 needs Blood 0.0.24, which is pre-alpha too. Four
-> [defects of the SQL part](#known-defects) are known and have workarounds.
+> **Pre-alpha.** Version 0.2.0 needs Blood 0.0.24, which is pre-alpha too. It fixes the four SQL
+> defects of 0.1.0; see [what changed](docs/upgrade/0.2.md).
 
 [Documentation](https://dzmitrys-dev.github.io/linq-blood-lang/docs/) ·
 [Coming from C#](https://dzmitrys-dev.github.io/linq-blood-lang/docs/csharp/) ·
@@ -63,7 +63,7 @@ Grant { via: ["linq", "sql"], caps: [.Clock] }
 Then run:
 
 ```sh
-blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.1.0 --name linq --caps Clock
+blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.2.0 --name linq --caps Clock
 ```
 
 The [quickstart](https://dzmitrys-dev.github.io/linq-blood-lang/docs/quickstart/) goes from an empty
@@ -81,18 +81,28 @@ Start with `linq`. Take another one when you have the reason in the table.
 | [`linq.query`](https://dzmitrys-dev.github.io/linq-blood-lang/docs/query/) | You want `let` and `into` from C# query syntax, written as a chain. |
 | [`linq.sql`](https://dzmitrys-dev.github.io/linq-blood-lang/docs/sql/) | The data is in SQLite or PostgreSQL. |
 
-## Known defects
+## What changed in 0.2.0
 
-| In 0.1.0 | What happens | Until 0.2.0 |
-|---|---|---|
-| `.distinct().count()` | `count()` ignores `distinct`, `limit` and `offset`. With `group_by` it fails, or gives the size of the only group. | Count the rows you read. |
-| `linq.sql.desc(col)` | PostgreSQL skips an ordinary index. | `linq.sql.order(col, sql.Dir.Desc, sql.Nulls.First)` |
-| `linq.sql.sum(col)` | On PostgreSQL, `sum` of `i64` and `avg` of integers fail to decode. | On PostgreSQL, decode the result as `str`. |
-| `.select(Visit.c().place)` | A column of another table compiles in a `Person` query. The query fails, or reads the column with the same name. | Test each query with real rows. |
+The four SQL defects of 0.1.0 are fixed:
 
-The tests run queries on SQLite. For PostgreSQL they compare SQL text; tests on a live server are
-planned for 0.2.0. Blood's TLS and cryptography are unaudited. To report a security problem, read
-[`SECURITY.md`](SECURITY.md).
+- `.distinct().count()`, `limit`/`offset` and `group_by` now return the number of rows the query
+  itself returns; a plain query still renders plain `COUNT(*)`.
+- `linq.sql.desc(col)` renders `col DESC` without `NULLS LAST`, so PostgreSQL uses an ordinary index.
+  PostgreSQL now places NULLs first; use `linq.sql.order(col, sql.Dir.Desc, sql.Nulls.Last)` when the
+  old placement matters.
+- `linq.sql.sum` and `linq.sql.avg` of integer columns decode as the documented number type on SQLite
+  and PostgreSQL; overflow is an error.
+- A typed column from a table outside `from`/`join` fails `sql.Error.Usage` before the query runs.
+
+New SQL helpers: `select.set_expr` for `age = age + 1`, `excluded(col)` / `do_update_excluded` for
+upserts, `eq_opt` (and `ne_opt`, `lt_opt`, `le_opt`, `gt_opt`, `ge_opt`) for optional foreign keys, and
+`for_update(.SkipLocked)` / `for_update(.NoWait)` on PostgreSQL. See the
+[0.2 upgrade guide](docs/upgrade/0.2.md), [SQL builder docs](docs/sql-builder.md) and
+[changelog](CHANGELOG.md).
+
+The tests run queries on SQLite and golden SQL for PostgreSQL; CI also runs the shared query suite on
+a live PostgreSQL 18 (set `LINQ_PG_URL` to run the live tests locally). Blood's TLS and cryptography are
+unaudited. To report a security problem, read [`SECURITY.md`](SECURITY.md).
 
 ## When to use something else
 

@@ -539,9 +539,21 @@ test "sql extended compound restrictions" {
     assert ext_usage_postgres(q_err_second)
 
     let q_count = linq.sql.from<ExtUser>().select(ExtUser.c().id).union(q2).count()
-    assert !q_count.to_query().is_ok()
-    assert ext_usage_sqlite(q_count)
-    assert ext_usage_postgres(q_count)
+    assert q_count.to_query().is_ok()
+    let (sc_sqlite, pc_sqlite) = q_count.build(.Sqlite)?
+    std.test.assert_eq(
+        "compound count sqlite sql",
+        sc_sqlite,
+        "SELECT COUNT(*) AS \"count\" FROM (SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\") AS \"q\""
+    )
+    std.test.assert_eq("compound count sqlite params", pc_sqlite.len(), 0u64)
+    let (sc_pg, pc_pg) = q_count.build(.Postgres)?
+    std.test.assert_eq(
+        "compound count pg sql",
+        sc_pg,
+        "SELECT COUNT(*) AS \"count\" FROM (SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"orders\") AS \"q\""
+    )
+    std.test.assert_eq("compound count pg params", pc_pg.len(), 0u64)
 
     let vals: Vec<i64> = Vec.with_capacity<i64>(32_767u64)
     for i in 0u64..32_767u64 {

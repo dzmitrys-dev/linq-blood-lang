@@ -599,22 +599,7 @@ test "sql write update to_query preserves dynamic shape" {
     assert shown_static_neutral.contains("static_shape: true")
 }
 
-test "sql write update to_query placeholder scanning" {
-    let q_over = linq.sql.update<UUser>()
-        .set(UUser.c().age, 1i64)
-        .where(sql.frag("x = $99999999999999999999999999"))
-    let tq_over = q_over.to_query_for(.Postgres)
-    assert !tq_over.is_ok()
-    let r_over: Result<(str, Vec<sql.Val>), sql.Error> = try tq_over.build(.Postgres)
-    match move r_over {
-        Result.Err { error } => std.test.assert_eq(
-            "update to_query_for pg overflow err",
-            error,
-            sql.Error.Usage
-        ),
-        Result.Ok { .. } => assert false
-    }
-
+test "sql write update to_query direct compose and comments" {
     let q_lit = linq.sql.update<UUser>()
         .set(UUser.c().age, 31i64)
         .where(sql.frag(r"email <> '$1'"))
@@ -671,6 +656,22 @@ test "sql write update to_query placeholder scanning" {
         "update to_query_for pg comment params",
         tp_comment,
         std.slice.to_vec([sql.Val.Int(34i64)])
+    )
+
+    let q_comment_ret = linq.sql.update<UUser>()
+        .set(UUser.c().age, 36i64)
+        .where(sql.frag("age > 10 -- note"))
+        .returning_star()
+    let (ts_ret, tp_ret) = q_comment_ret.build(.Postgres)?
+    std.test.assert_eq(
+        "update returning line comment separator sql",
+        ts_ret,
+        "UPDATE \"wusers\" SET \"age\" = $1 WHERE age > 10 -- note\nRETURNING *"
+    )
+    std.test.assert_eq(
+        "update returning line comment separator params",
+        tp_ret,
+        std.slice.to_vec([sql.Val.Int(36i64)])
     )
 
     let q_lit_sq = linq.sql.update<UUser>()

@@ -1,0 +1,314 @@
+namespace linq
+
+/// Live PostgreSQL parity fixture (table `p8_live_users`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "p8_live_users")
+pub struct P8LiveUser {
+    pub id: i64,
+    @sql.Table(unique: true) pub email: str,
+    pub city: Option<str>,
+    pub age: i64,
+    pub score: f64
+}
+
+/// Live PostgreSQL parity fixture (table `p8_live_orders`).
+@derive(Copy, sql.Table, Eq, Show)
+@sql.Table(name: "p8_live_orders")
+pub struct P8LiveOrder {
+    pub id: i64,
+    pub user_id: Option<i64>,
+    pub total: i64
+}
+
+/// Live PostgreSQL EXPLAIN fixture (table `p8_explain`).
+@derive(Copy, sql.Table, Eq, Show)
+@sql.Table(name: "p8_explain")
+pub struct P8Explain {
+    pub id: i64,
+    pub v: i64
+}
+
+/// Live PostgreSQL concurrency fixture (table `p8_conc`).
+@derive(Copy, sql.Table, Eq, Show)
+@sql.Table(name: "p8_conc")
+pub struct P8Conc {
+    pub id: i64,
+    pub age: i64
+}
+
+/// Row fixture projecting one id column.
+@derive(Copy, sql.Row)
+pub struct P8LiveId {
+    pub id: i64
+}
+
+/// Row fixture projecting an age column.
+@derive(Copy, sql.Row)
+pub struct P8LiveAge {
+    pub age: i64
+}
+
+priv fn p8_live_seed() -> () needs { sql.Db } fails { sql.Error } {
+    let _ = sql.exec("DROP TABLE IF EXISTS \"p8_live_orders\"", [])?
+    let _ = sql.exec("DROP TABLE IF EXISTS \"p8_live_users\"", [])?
+    let dialect: sql.Dialect = sql.Db.dialect()
+    sql.exec_script(P8LiveUser.create_table_sql(dialect))?
+    sql.exec_script(P8LiveOrder.create_table_sql(dialect))?
+    let cities: [Option<str>] = [
+        Option<str>.Some { value: "Oslo" },
+        Option<str>.Some { value: "Oslo" },
+        Option<str>.Some { value: "Rome" },
+        Option<str>.None
+    ]
+    let _ = linq.sql.insert<P8LiveUser>()
+        .set_many(P8LiveUser.c().id, [1i64, 2i64, 3i64, 4i64])
+        .set_many(P8LiveUser.c().email, ["a@example.com", "b@example.com", "c@example.com", "d@example.com"])
+        .set_many(P8LiveUser.c().city, cities)
+        .set_many(P8LiveUser.c().age, [30i64, 30i64, 40i64, 50i64])
+        .set_many(P8LiveUser.c().score, [1.5f64, 2.5f64, 3.5f64, 4.5f64])
+        .exec()?
+    let user_ids: [Option<i64>] = [
+        Option<i64>.Some { value: 1i64 },
+        Option<i64>.Some { value: 1i64 },
+        Option<i64>.None,
+        Option<i64>.Some { value: 2i64 }
+    ]
+    let _ = linq.sql.insert<P8LiveOrder>()
+        .set_many(P8LiveOrder.c().id, [10i64, 11i64, 12i64, 13i64])
+        .set_many(P8LiveOrder.c().user_id, user_ids)
+        .set_many(P8LiveOrder.c().total, [5i64, 7i64, 9i64, 4i64])
+        .exec()?
+}
+
+priv fn p8_live_results() -> Vec<str> needs { sql.Db } fails { sql.Error } {
+    let out: Vec<str> = Vec.new<str>()
+    let distinct_ages: u64 = linq.sql.from<P8LiveUser>()
+        .select(P8LiveUser.c().age)
+        .distinct()
+        .count()
+        .scalar()?
+    out.push("distinct:${distinct_ages}")
+    let limited: u64 = linq.sql.from<P8LiveUser>()
+        .order_by(linq.sql.asc(P8LiveUser.c().id))
+        .limit(2u64)
+        .count()
+        .scalar()?
+    out.push("limit:${limited}")
+    let groups: u64 = linq.sql.from<P8LiveUser>()
+        .select(P8LiveUser.c().age)
+        .group_by(P8LiveUser.c().age)
+        .count()
+        .scalar()?
+    out.push("groups:${groups}")
+    let union_count: u64 = linq.sql.from<P8LiveUser>()
+        .select(P8LiveUser.c().age)
+        .union(linq.sql.from<P8LiveUser>().select(P8LiveUser.c().age))
+        .count()
+        .scalar()?
+    out.push("union:${union_count}")
+    let union_all_count: u64 = linq.sql.from<P8LiveUser>()
+        .select(P8LiveUser.c().age)
+        .union_all(linq.sql.from<P8LiveUser>().select(P8LiveUser.c().age))
+        .count()
+        .scalar()?
+    out.push("union_all:${union_all_count}")
+    let total_age: i64 = linq.sql.from<P8LiveUser>()
+        .select_as(linq.sql.sum(P8LiveUser.c().age), "s")
+        .scalar()?
+    out.push("sum_age:${total_age}")
+    let avg_age: f64 = linq.sql.from<P8LiveUser>()
+        .select_as(linq.sql.avg(P8LiveUser.c().age), "a")
+        .scalar()?
+    out.push("avg_age_ok:${avg_age > 37.0f64 && avg_age < 38.0f64}")
+    let total_score: f64 = linq.sql.from<P8LiveUser>()
+        .select_as(linq.sql.sum(P8LiveUser.c().score), "s")
+        .scalar()?
+    out.push("sum_score_ok:${total_score == 12.0f64}")
+    let desc_rows: Vec<P8LiveId> = linq.sql.from<P8LiveUser>()
+        .select(P8LiveUser.c().id)
+        .order_by(linq.sql.desc(P8LiveUser.c().id))
+        .limit(2u64)
+        .query_as()?
+    out.push("desc:${desc_rows[0].id},${desc_rows[1].id}")
+
+    let join_q = linq.sql.from_as<P8LiveOrder>("o")
+        .join(P8LiveUser.table(), "u", linq.sql.eq_opt(
+            linq.sql.col_as(P8LiveOrder.c().user_id, "o"),
+            linq.sql.col_as(P8LiveUser.c().id, "u")
+        ))
+        .select(linq.sql.col_as(P8LiveOrder.c().id, "o"))
+        .order_by(linq.sql.asc(linq.sql.col_as(P8LiveOrder.c().id, "o")))
+    let join_rows: Vec<P8LiveId> = join_q.query_as()?
+    let join_text: str = ""
+    for r in join_rows { join_text.push("${r.id},") }
+    out.push("join:${join_text}")
+
+    let _ = linq.sql.insert<P8LiveUser>()
+        .set_many(P8LiveUser.c().id, [9i64, 10i64])
+        .set_many(P8LiveUser.c().email, ["a@example.com", "b@example.com"])
+        .set_many(P8LiveUser.c().city, [Option<str>.None, Option<str>.None])
+        .set_many(P8LiveUser.c().age, [31i64, 32i64])
+        .set_many(P8LiveUser.c().score, [1.0f64, 2.0f64])
+        .on_conflict(P8LiveUser.c().email)
+        .do_update(P8LiveUser.c().age, linq.sql.excluded(P8LiveUser.c().age))
+        .exec()?
+    let up_rows: Vec<P8LiveAge> = linq.sql.from<P8LiveUser>()
+        .select(P8LiveUser.c().age)
+        .where(linq.sql.in_list(P8LiveUser.c().email, ["a@example.com", "b@example.com"]))
+        .order_by(linq.sql.asc(P8LiveUser.c().email))
+        .query_as()?
+    out.push("upsert:${up_rows[0].age},${up_rows[1].age}")
+    out
+}
+
+test "p8 live postgres shared suite parity" {
+    let expected: Vec<str> = provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        p8_live_seed()?
+        p8_live_results()?
+    }
+    std.test.assert_eq(
+        "p8 shared sqlite results",
+        expected,
+        std.slice.to_vec([
+            "distinct:3", "limit:2", "groups:3", "union:3", "union_all:8",
+            "sum_age:150", "avg_age_ok:true", "sum_score_ok:true", "desc:4,3",
+            "join:10,11,13,", "upsert:31,32"
+        ])
+    )
+    provide { std.sys.Host } {
+        match std.sys.Env.var("LINQ_PG_URL") {
+            Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
+            Option.Some { value: url } => {
+                let pool = sql.pg.Pool.open_url(url)?
+                defer pool.close()
+                provide { sql.pg.Pooled(pool) } {
+                    p8_live_seed()?
+                    let got: Vec<str> = p8_live_results()?
+                    std.test.assert_eq("p8 live postgres shared suite parity", got, expected)
+                }
+            }
+        }
+    }
+}
+
+test "p8 live postgres desc uses an index" {
+    provide { std.sys.Host } {
+        match std.sys.Env.var("LINQ_PG_URL") {
+            Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
+            Option.Some { value: url } => {
+                let pool = sql.pg.Pool.open_url(url)?
+                defer pool.close()
+                provide { sql.pg.Pooled(pool) } {
+                    let _ = sql.exec("DROP TABLE IF EXISTS \"p8_explain\"", [])?
+                    sql.exec_script(P8Explain.create_table_sql(.Postgres))?
+                    let _ = sql.exec(
+                        "INSERT INTO \"p8_explain\" (\"id\", \"v\") SELECT g, g FROM generate_series(1, 300000) AS g",
+                        []
+                    )?
+                    let _ = sql.exec("ANALYZE \"p8_explain\"", [])?
+
+                    let q_desc = linq.sql.from<P8Explain>()
+                        .select(P8Explain.c().id)
+                        .order_by(linq.sql.desc(P8Explain.c().id))
+                        .limit(10u64)
+                    let (s_desc, p_desc) = q_desc.build(.Postgres)?
+                    std.test.assert_eq(
+                        "p8 explain desc sql",
+                        s_desc,
+                        "SELECT \"id\" FROM \"p8_explain\" ORDER BY \"id\" DESC LIMIT $1"
+                    )
+                    let desc_plan_sql: str = std.text.replace(s_desc, "$1", "10")
+                    let plan_desc: str = sql.scalar("EXPLAIN (FORMAT JSON) ${desc_plan_sql}", [])?
+                    assert plan_desc.contains("Index")
+                    assert !plan_desc.contains("Sort")
+
+                    let q_asc = linq.sql.from<P8Explain>()
+                        .select(P8Explain.c().id)
+                        .order_by(linq.sql.asc(P8Explain.c().id))
+                        .limit(10u64)
+                    let (s_asc, _p_asc) = q_asc.build(.Postgres)?
+                    let asc_plan_sql: str = std.text.replace(s_asc, "$1", "10")
+                    let plan_asc: str = sql.scalar("EXPLAIN (FORMAT JSON) ${asc_plan_sql}", [])?
+                    assert plan_asc.contains("Index")
+                    assert !plan_asc.contains("Sort")
+                }
+            }
+        }
+    }
+}
+
+priv fn p8_conc_worker(pool: sql.pg.Pool) -> Result<i64, sql.Error> needs {
+    std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots
+} {
+    provide { sql.pg.Pooled(pool) } {
+        let n: i64 = 0i64
+        let i: u64 = 0u64
+        while i < 25u64 {
+            let r: Result<i64, sql.Error> = try linq.sql.update<P8Conc>()
+                .set_expr(P8Conc.c().age, linq.sql.add(P8Conc.c().age, 1i64))
+                .where_eq(P8Conc.c().id, 1i64)
+                .exec()
+            match move r {
+                Result.Ok { value: _ } => { n += 1i64 },
+                Result.Err { error } => { return Result.Err { error } }
+            }
+            i += 1u64
+        }
+        Result.Ok { value: n }
+    }
+}
+
+test "p8 live postgres concurrent increment and row locks" {
+    provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks } {
+        match std.sys.Env.var("LINQ_PG_URL") {
+            Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
+            Option.Some { value: url } => {
+                let pool = sql.pg.Pool.open_url(url)?
+                defer pool.close()
+                provide { sql.pg.Pooled(pool) } {
+                    let _ = sql.exec("DROP TABLE IF EXISTS \"p8_conc\"", [])?
+                    sql.exec_script(P8Conc.create_table_sql(.Postgres))?
+                    let _ = linq.sql.insert<P8Conc>()
+                        .set(P8Conc.c().id, 1i64)
+                        .set(P8Conc.c().age, 0i64)
+                        .exec()?
+                    let results: Vec<Result<i64, sql.Error>> = std.tasks.run_workers(4u64) { _w =>
+                        p8_conc_worker(pool)
+                    }
+                    let ok_workers: i64 = 0i64
+                    for r in results {
+                        match move r {
+                            Result.Ok { value: n } => { ok_workers += n },
+                            Result.Err { error } => { fail error }
+                        }
+                    }
+                    std.test.assert_eq("p8 concurrent workers completed", ok_workers, 100i64)
+                    let age: i64 = linq.sql.from<P8Conc>()
+                        .select(P8Conc.c().age)
+                        .where(linq.sql.eq(P8Conc.c().id, 1i64))
+                        .scalar()?
+                    std.test.assert_eq("p8 concurrent age lost none", age, 100i64)
+
+                    let rows: Vec<P8LiveAge> = sql.tx_write(|mut tx: sql.Tx| -> Vec<P8LiveAge> {
+                        provide { sql.InTx(tx.id()) } {
+                            let locked: Vec<P8LiveAge> = linq.sql.from<P8Conc>()
+                                .select(P8Conc.c().age)
+                                .where(linq.sql.eq(P8Conc.c().id, 1i64))
+                                .for_update(.SkipLocked)
+                                .query_as()?
+                            let nowait: Vec<P8LiveAge> = linq.sql.from<P8Conc>()
+                                .select(P8Conc.c().age)
+                                .where(linq.sql.eq(P8Conc.c().id, 1i64))
+                                .for_update(.NoWait)
+                                .query_as()?
+                            assert nowait.len() == 1u64
+                            locked
+                        }
+                    })?
+                    std.test.assert_eq("p8 lock row count", rows.len(), 1u64)
+                    std.test.assert_eq("p8 lock age", rows[0].age, 100i64)
+                }
+            }
+        }
+    }
+}

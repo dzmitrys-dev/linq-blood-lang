@@ -248,10 +248,10 @@ test "sql select ordering nulls" {
         .order_by(linq.sql.order(SelUser.c().bio, sql.Dir.Desc, sql.Nulls.First))
         .order_by(linq.sql.desc(SelUser.c().age))
     let (s, p) = q.build(.Sqlite)?
-    std.test.assert_eq("ordering nulls sqlite sql", s, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" ORDER BY \"bio\" DESC NULLS FIRST, \"age\" DESC NULLS LAST")
+    std.test.assert_eq("ordering nulls sqlite sql", s, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" ORDER BY \"bio\" DESC NULLS FIRST, \"age\" DESC")
     std.test.assert_eq("ordering nulls sqlite params", p.len(), 0u64)
     let (sp, pp) = q.build(.Postgres)?
-    std.test.assert_eq("ordering nulls pg sql", sp, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" ORDER BY \"bio\" DESC NULLS FIRST, \"age\" DESC NULLS LAST")
+    std.test.assert_eq("ordering nulls pg sql", sp, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" ORDER BY \"bio\" DESC NULLS FIRST, \"age\" DESC")
     std.test.assert_eq("ordering nulls pg params", pp.len(), 0u64)
 
     let qa = linq.sql.from<SelUser>().order_by(linq.sql.asc(SelUser.c().id))
@@ -354,11 +354,11 @@ test "sql select count helper" {
         .limit(5)
         .count()
     let (sc, pc) = cclear.build(.Sqlite)?
-    std.test.assert_eq("count helper clears clauses sql", sc, "SELECT COUNT(*) AS \"count\" FROM \"users\"")
-    std.test.assert_eq("count helper clears clauses params", pc.len(), 0u64)
+    std.test.assert_eq("count helper clears clauses sql", sc, "SELECT COUNT(*) AS \"count\" FROM (SELECT DISTINCT \"id\" FROM \"users\" ORDER BY \"id\" ASC NULLS LAST LIMIT ?) AS \"q\"")
+    std.test.assert_eq("count helper clears clauses params", pc, std.slice.to_vec([sql.Val.Int(5i64)]))
     let (scp, pcp) = cclear.build(.Postgres)?
-    std.test.assert_eq("count helper clears clauses pg sql", scp, "SELECT COUNT(*) AS \"count\" FROM \"users\"")
-    std.test.assert_eq("count helper clears clauses pg params", pcp.len(), 0u64)
+    std.test.assert_eq("count helper clears clauses pg sql", scp, "SELECT COUNT(*) AS \"count\" FROM (SELECT DISTINCT \"id\" FROM \"users\" ORDER BY \"id\" ASC NULLS LAST LIMIT $1) AS \"q\"")
+    std.test.assert_eq("count helper clears clauses pg params", pcp, std.slice.to_vec([sql.Val.Int(5i64)]))
 }
 
 test "sql select count preserves discarded errors" {
@@ -679,10 +679,10 @@ test "sql aggregate group by and having" {
         .select_as(linq.sql.avg(SelOrder.c().total), "a")
         .group_by(SelOrder.c().user_id)
     let (sa_sqlite, pa_sqlite) = qa.build(.Sqlite)?
-    std.test.assert_eq("group avg sqlite sql", sa_sqlite, "SELECT AVG(\"total\") AS \"a\" FROM \"orders\" GROUP BY \"user_id\"")
+    std.test.assert_eq("group avg sqlite sql", sa_sqlite, "SELECT CAST(AVG(\"total\") AS DOUBLE PRECISION) AS \"a\" FROM \"orders\" GROUP BY \"user_id\"")
     std.test.assert_eq("group avg sqlite params", pa_sqlite.len(), 0u64)
     let (sa_pg, pa_pg) = qa.build(.Postgres)?
-    std.test.assert_eq("group avg pg sql", sa_pg, "SELECT AVG(\"total\") AS \"a\" FROM \"orders\" GROUP BY \"user_id\"")
+    std.test.assert_eq("group avg pg sql", sa_pg, "SELECT CAST(AVG(\"total\") AS DOUBLE PRECISION) AS \"a\" FROM \"orders\" GROUP BY \"user_id\"")
     std.test.assert_eq("group avg pg params", pa_pg.len(), 0u64)
 
     let qg = linq.sql.from<SelOrder>()
@@ -722,14 +722,14 @@ test "sql aggregate group by and having" {
     std.test.assert_eq(
         "group order aggregate sqlite sql",
         so_sqlite,
-        "SELECT \"user_id\" FROM \"orders\" GROUP BY \"user_id\" ORDER BY COUNT(*) DESC NULLS LAST"
+        "SELECT \"user_id\" FROM \"orders\" GROUP BY \"user_id\" ORDER BY COUNT(*) DESC"
     )
     std.test.assert_eq("group order aggregate sqlite params", po_sqlite.len(), 0u64)
     let (so_pg, po_pg) = qo.build(.Postgres)?
     std.test.assert_eq(
         "group order aggregate pg sql",
         so_pg,
-        "SELECT \"user_id\" FROM \"orders\" GROUP BY \"user_id\" ORDER BY COUNT(*) DESC NULLS LAST"
+        "SELECT \"user_id\" FROM \"orders\" GROUP BY \"user_id\" ORDER BY COUNT(*) DESC"
     )
     std.test.assert_eq("group order aggregate pg params", po_pg.len(), 0u64)
 
@@ -811,14 +811,14 @@ test "sql aggregate count helper keeps groups" {
     std.test.assert_eq(
         "count keeps group sqlite sql",
         sg_sqlite,
-        "SELECT COUNT(*) AS \"count\" FROM \"orders\" GROUP BY \"user_id\""
+        "SELECT COUNT(*) AS \"count\" FROM (SELECT \"user_id\" FROM \"orders\" GROUP BY \"user_id\") AS \"q\""
     )
     std.test.assert_eq("count keeps group sqlite params", pg_sqlite.len(), 0u64)
     let (sg_pg, pg_pg) = qg.build(.Postgres)?
     std.test.assert_eq(
         "count keeps group pg sql",
         sg_pg,
-        "SELECT COUNT(*) AS \"count\" FROM \"orders\" GROUP BY \"user_id\""
+        "SELECT COUNT(*) AS \"count\" FROM (SELECT \"user_id\" FROM \"orders\" GROUP BY \"user_id\") AS \"q\""
     )
     std.test.assert_eq("count keeps group pg params", pg_pg.len(), 0u64)
 

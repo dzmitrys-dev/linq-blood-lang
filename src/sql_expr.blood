@@ -4,7 +4,8 @@ namespace linq.sql
 /// Typed scalar SQL expression or column reference (C# expression/`IQueryable` member handle).
 /// Rendering happens only when a surrounding predicate or builder is built for a dialect.
 pub struct Expr<T> {
-    priv q: sql.Query
+    priv q: sql.Query,
+    priv table: Option<str>
 }
 
 /// Comparison operator used by typed predicates (C# comparison operators inside `Where`).
@@ -47,6 +48,62 @@ pub trait TextKind {}
 
 impl TextKind for str {}
 impl TextKind for Option<str> {}
+
+/// Numeric SQL aggregate cast mapping (C# numeric widening mapping for `SUM`/`AVG`): integer
+/// types cast `SUM` to `BIGINT` and `AVG` to `DOUBLE PRECISION`; floating types keep `SUM` as-is
+/// (already floating) and cast `AVG` to `DOUBLE PRECISION`. `Option<U>` forwards to `U`.
+/// (C# `Sum`/`Average` numeric result-type analogue).
+pub trait NumericCast {
+    /// SQL type used to cast `SUM(col)`, or empty string when no cast is needed.
+    fn sum_cast_type() -> str;
+    /// SQL type used to cast `AVG(col)`.
+    fn avg_cast_type() -> str;
+}
+
+impl NumericCast for i8 {
+    fn sum_cast_type() -> str { "BIGINT" }
+    fn avg_cast_type() -> str { "DOUBLE PRECISION" }
+}
+impl NumericCast for i16 {
+    fn sum_cast_type() -> str { "BIGINT" }
+    fn avg_cast_type() -> str { "DOUBLE PRECISION" }
+}
+impl NumericCast for i32 {
+    fn sum_cast_type() -> str { "BIGINT" }
+    fn avg_cast_type() -> str { "DOUBLE PRECISION" }
+}
+impl NumericCast for i64 {
+    fn sum_cast_type() -> str { "BIGINT" }
+    fn avg_cast_type() -> str { "DOUBLE PRECISION" }
+}
+impl NumericCast for u8 {
+    fn sum_cast_type() -> str { "BIGINT" }
+    fn avg_cast_type() -> str { "DOUBLE PRECISION" }
+}
+impl NumericCast for u16 {
+    fn sum_cast_type() -> str { "BIGINT" }
+    fn avg_cast_type() -> str { "DOUBLE PRECISION" }
+}
+impl NumericCast for u32 {
+    fn sum_cast_type() -> str { "BIGINT" }
+    fn avg_cast_type() -> str { "DOUBLE PRECISION" }
+}
+impl NumericCast for u64 {
+    fn sum_cast_type() -> str { "BIGINT" }
+    fn avg_cast_type() -> str { "DOUBLE PRECISION" }
+}
+impl NumericCast for f32 {
+    fn sum_cast_type() -> str { "" }
+    fn avg_cast_type() -> str { "DOUBLE PRECISION" }
+}
+impl NumericCast for f64 {
+    fn sum_cast_type() -> str { "" }
+    fn avg_cast_type() -> str { "DOUBLE PRECISION" }
+}
+impl<T: NumericCast> NumericCast for Option<T> {
+    fn sum_cast_type() -> str { NumericCast.sum_cast_type<T>() }
+    fn avg_cast_type() -> str { NumericCast.avg_cast_type<T>() }
+}
 
 priv fn write_op(op: CompareOp, mut b: sql.QueryBuilder) {
     match op {
@@ -149,9 +206,15 @@ impl<U: sql.ToVal> Operand<Option<U>> for Option<U> {
     }
 }
 
-/// A typed expression is a typed left-hand side (C# expression in a predicate).
+// Nullable-column comparisons (`ColumnRef<Option<T>>` with a plain `T` operand) live in the
+// `*_opt` predicate helpers below: Blood forbids a second `Operand` impl for the same Self type,
+// so generic `eq` keeps same-type operands and `eq_opt`/`ne_opt`/... cover Optional columns.
+
+/// A typed expression is a typed left-hand side (C# expression in a predicate); expressions
+/// built from a single typed column retain that column's table for foreign-table validation.
 impl<T> ColumnRef<T> for Expr<T> {
     fn write_column(x: Expr<T>, mut b: sql.QueryBuilder) { b.push_query(x.q) }
+    fn column_table(x: Expr<T>) -> Option<str> { x.table.clone() }
 }
 
 /// A typed expression is a typed right-hand side (C# expression operand; rendered SQL text).
@@ -191,7 +254,7 @@ priv fn column_query<T, C: ColumnRef<T>>(col: C) -> sql.Query {
 pub fn val<T: sql.ToVal>(x: T) -> Expr<T> {
     let b = sql.begin(1u64, 0u64)
     b.push_to_val(x)
-    Expr { q: b.finish() }
+    Expr { q: b.finish(), table: Option<str>.None }
 }
 
 /// Bare column reference as a typed scalar expression (C# column member access).
@@ -199,14 +262,26 @@ pub fn val<T: sql.ToVal>(x: T) -> Expr<T> {
 pub fn col<T>(c: sql.Col<T>) -> Expr<T> {
     let b = sql.begin(1u64, 0u64)
     b.col(c)
-    Expr { q: b.finish() }
+    Expr { q: b.finish(), table: Option<str>.Some { value: sql.Col.table(c) } }
 }
 
 /// Alias-qualified column reference as a typed scalar expression (`"alias"."name"`; C# column
 /// qualified by a table alias in a join). pkg/sql validates the alias and quotes it at build.
 /// Example: `linq.sql.col_as(User.c().id, "u")` renders `"u"."id"`.
 pub fn col_as<T>(c: sql.Col<T>, alias: str) -> Expr<T> {
-    Expr { q: c.of(alias) }
+    Expr { q: c.of(alias), table: Option<str>.Some { value: sql.Col.table(c) } }
+}
+
+/// Reference the inserted row value in an upsert `DO UPDATE` assignment (SQL `excluded.<col>`;
+/// C# `AddOrUpdate` conflict-source analogue); use as the value of `InsertQ.do_update` so a
+/// multi-row upsert writes each row's own inserted value. The column must come from the inserted
+/// table; renders `excluded."col"` (PostgreSQL and SQLite).
+/// Example: `linq.sql.insert<User>().set(User.c().email, "a").on_conflict(User.c().email).do_update(User.c().age, linq.sql.excluded(User.c().age))`.
+pub fn excluded<T, C: ColumnRef<T>>(col: C) -> Expr<T> {
+    let b = sql.begin(1u64, 16u64)
+    b.lit("excluded.")
+    col.write_column(mut b)
+    Expr { q: b.finish(), table: col.column_table() }
 }
 
 priv fn compare<T, C: ColumnRef<T>, X: Operand<T>>(col: C, x: X, op: CompareOp) -> sql.Query {
@@ -251,6 +326,56 @@ pub fn gt<T, C: ColumnRef<T>, X: Operand<T>>(col: C, x: X) -> sql.Query {
 /// Example: `linq.sql.ge(User.c().age, 18i64)`.
 pub fn ge<T, C: ColumnRef<T>, X: Operand<T>>(col: C, x: X) -> sql.Query {
     compare(col, x, .Ge)
+}
+
+priv fn compare_opt<T, C: ColumnRef<Option<T>>, X: Operand<T>>(col: C, x: X, op: CompareOp) -> sql.Query {
+    let b = sql.begin(2u64, 8u64)
+    col.write_column(mut b)
+    x.write_cmp(op, mut b)
+    b.finish()
+}
+
+/// Compare a nullable `Option<T>` column/expression with a plain `T` value, column or expression
+/// using `=` (C# lifted nullable equality; SQL returns UNKNOWN for SQL NULL). Use this in joins on
+/// optional foreign keys, e.g. `eq_opt(col_as(Order.c().user_id, "o"), col_as(User.c().id, "u"))`.
+/// Example: `linq.sql.eq_opt(Order.c().user_id, 7i64)` binds `7` as a parameter.
+pub fn eq_opt<T, C: ColumnRef<Option<T>>, X: Operand<T>>(col: C, x: X) -> sql.Query {
+    compare_opt(col, x, .Eq)
+}
+
+/// Compare a nullable `Option<T>` column/expression with a plain `T` operand using `<>`
+/// (C# lifted nullable inequality; SQL returns UNKNOWN for SQL NULL).
+/// Example: `linq.sql.ne_opt(Order.c().user_id, 7i64)`.
+pub fn ne_opt<T, C: ColumnRef<Option<T>>, X: Operand<T>>(col: C, x: X) -> sql.Query {
+    compare_opt(col, x, .Ne)
+}
+
+/// Compare a nullable `Option<T>` column/expression with a plain `T` operand using `<`
+/// (C# lifted nullable comparison; SQL returns UNKNOWN for SQL NULL).
+/// Example: `linq.sql.lt_opt(Order.c().user_id, 7i64)`.
+pub fn lt_opt<T, C: ColumnRef<Option<T>>, X: Operand<T>>(col: C, x: X) -> sql.Query {
+    compare_opt(col, x, .Lt)
+}
+
+/// Compare a nullable `Option<T>` column/expression with a plain `T` operand using `<=`
+/// (C# lifted nullable comparison; SQL returns UNKNOWN for SQL NULL).
+/// Example: `linq.sql.le_opt(Order.c().user_id, 7i64)`.
+pub fn le_opt<T, C: ColumnRef<Option<T>>, X: Operand<T>>(col: C, x: X) -> sql.Query {
+    compare_opt(col, x, .Le)
+}
+
+/// Compare a nullable `Option<T>` column/expression with a plain `T` operand using `>`
+/// (C# lifted nullable comparison; SQL returns UNKNOWN for SQL NULL).
+/// Example: `linq.sql.gt_opt(Order.c().user_id, 7i64)`.
+pub fn gt_opt<T, C: ColumnRef<Option<T>>, X: Operand<T>>(col: C, x: X) -> sql.Query {
+    compare_opt(col, x, .Gt)
+}
+
+/// Compare a nullable `Option<T>` column/expression with a plain `T` operand using `>=`
+/// (C# lifted nullable comparison; SQL returns UNKNOWN for SQL NULL).
+/// Example: `linq.sql.ge_opt(Order.c().user_id, 7i64)`.
+pub fn ge_opt<T, C: ColumnRef<Option<T>>, X: Operand<T>>(col: C, x: X) -> sql.Query {
+    compare_opt(col, x, .Ge)
 }
 
 /// SQL `LIKE` pattern predicate (C# `string.Contains`/`StartsWith`/`EndsWith` analogue) binding
@@ -383,7 +508,7 @@ priv fn bin_expr<T, A: Operand<T>, B: Operand<T>>(a: A, b: B, op: str) -> Expr<T
     qb.lit(op)
     b.write_expr(mut qb)
     qb.lit(")")
-    Expr { q: qb.finish() }
+    Expr { q: qb.finish(), table: Option<str>.None }
 }
 
 /// Parenthesized addition expression `(a + b)` (C# `+` operator in a select/filter expression);
@@ -420,7 +545,7 @@ priv fn fn1<T: TextKind, C: ColumnRef<T>>(name: str, col: C) -> Expr<T> {
     b.lit("(")
     col.write_column(mut b)
     b.lit(")")
-    Expr { q: b.finish() }
+    Expr { q: b.finish(), table: col.column_table() }
 }
 
 /// `LOWER(col)` text function expression over a text column/expression (C# `ToLower` analogue).
@@ -445,13 +570,13 @@ pub fn coalesce<T, A: Operand<T>, B: Operand<T>>(a: A, b: B) -> Expr<T> {
     qb.lit(", ")
     b.write_expr(mut qb)
     qb.lit(")")
-    Expr { q: qb.finish() }
+    Expr { q: qb.finish(), table: Option<str>.None }
 }
 
 /// `COUNT(*)` aggregate expression (C# `Count()` aggregate over rows).
 /// Example: `linq.sql.count_all()` renders `COUNT(*)`.
 pub fn count_all() -> Expr<u64> {
-    Expr { q: sql.frag("COUNT(*)") }
+    Expr { q: sql.frag("COUNT(*)"), table: Option<str>.None }
 }
 
 /// `COUNT(col)` aggregate expression (C# `Count` over non-null values of a column/expression).
@@ -461,17 +586,28 @@ pub fn count<T, C: ColumnRef<T>>(c: C) -> Expr<u64> {
     b.lit("COUNT(")
     c.write_column(mut b)
     b.lit(")")
-    Expr { q: b.finish() }
+    Expr { q: b.finish(), table: c.column_table() }
 }
 
-/// `SUM(col)` aggregate expression typed by the column/expression `T` (C# `Sum`).
+/// `SUM(col)` aggregate expression typed by the column/expression `T` (C# `Sum`). Integer
+/// columns cast `SUM` to `BIGINT` and floating columns keep `SUM` so SQLite and PostgreSQL return
+/// the documented Blood type; overflow is a database error.
 /// Example: `linq.sql.sum(User.c().age)`.
-pub fn sum<T: sql.ToVal, C: ColumnRef<T>>(c: C) -> Expr<T> {
-    let b = sql.begin(1u64, 12u64)
-    b.lit("SUM(")
-    c.write_column(mut b)
-    b.lit(")")
-    Expr { q: b.finish() }
+pub fn sum<T: sql.ToVal + NumericCast, C: ColumnRef<T>>(c: C) -> Expr<T> {
+    let cast: str = NumericCast.sum_cast_type<T>()
+    let b = sql.begin(1u64, 32u64)
+    if cast.len() > 0u64 {
+        b.lit("CAST(SUM(")
+        c.write_column(mut b)
+        b.lit(") AS ")
+        b.lit(cast)
+        b.lit(")")
+    } else {
+        b.lit("SUM(")
+        c.write_column(mut b)
+        b.lit(")")
+    }
+    Expr { q: b.finish(), table: c.column_table() }
 }
 
 /// `MIN(col)` aggregate expression typed by the column/expression `T` (C# `Min`).
@@ -481,7 +617,7 @@ pub fn min<T: sql.ToVal, C: ColumnRef<T>>(c: C) -> Expr<T> {
     b.lit("MIN(")
     c.write_column(mut b)
     b.lit(")")
-    Expr { q: b.finish() }
+    Expr { q: b.finish(), table: c.column_table() }
 }
 
 /// `MAX(col)` aggregate expression typed by the column/expression `T` (C# `Max`).
@@ -491,18 +627,21 @@ pub fn max<T: sql.ToVal, C: ColumnRef<T>>(c: C) -> Expr<T> {
     b.lit("MAX(")
     c.write_column(mut b)
     b.lit(")")
-    Expr { q: b.finish() }
+    Expr { q: b.finish(), table: c.column_table() }
 }
 
-/// `AVG(col)` aggregate expression returning `f64` (C# `Average`); accepts any column or
-/// expression whose value type converts to SQL.
+/// `AVG(col)` aggregate expression returning `f64` (C# `Average`); casts `AVG` to
+/// `DOUBLE PRECISION` so SQLite and PostgreSQL decode as `f64`.
 /// Example: `linq.sql.avg(User.c().age)`.
-pub fn avg<T: sql.ToVal, C: ColumnRef<T>>(c: C) -> Expr<f64> {
-    let b = sql.begin(1u64, 12u64)
-    b.lit("AVG(")
+pub fn avg<T: sql.ToVal + NumericCast, C: ColumnRef<T>>(c: C) -> Expr<f64> {
+    let cast: str = NumericCast.avg_cast_type<T>()
+    let b = sql.begin(1u64, 32u64)
+    b.lit("CAST(AVG(")
     c.write_column(mut b)
+    b.lit(") AS ")
+    b.lit(cast)
     b.lit(")")
-    Expr { q: b.finish() }
+    Expr { q: b.finish(), table: c.column_table() }
 }
 
 /// Consume a typed expression into its owned `sql.Query` (C# expression-to-query handoff).
@@ -658,7 +797,7 @@ priv fn render_simple_case<T>(
         Option.None => ()
     }
     b.lit(" END")
-    Expr { q: b.finish() }
+    Expr { q: b.finish(), table: Option<str>.None }
 }
 
 priv fn render_searched_case<T>(
@@ -670,7 +809,7 @@ priv fn render_searched_case<T>(
     for i in 0u64..branches.len() {
         if branches[i].0.is_empty() {
             b.record_error(sql.Error.Usage)
-            return Expr { q: b.finish() }
+            return Expr { q: b.finish(), table: Option<str>.None }
         }
         b.lit(" WHEN ")
         b.push_query(branches[i].0)
@@ -685,5 +824,5 @@ priv fn render_searched_case<T>(
         Option.None => ()
     }
     b.lit(" END")
-    Expr { q: b.finish() }
+    Expr { q: b.finish(), table: Option<str>.None }
 }

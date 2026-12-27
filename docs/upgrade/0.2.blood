@@ -1,0 +1,12 @@
+Migration {
+    schema_version: 1
+    to: "0.2.0"
+    rules: [
+        .Note { symbol: "linq.sql.SelectQ.count", message: "linq-0-2-count-rows: count() now counts rows after distinct/group/having/limit/offset/set operations; see docs/upgrade/0.2.md", origin: .Git }
+        .Note { symbol: "linq.sql.desc", message: "linq-0-2-desc-nulls: desc() no longer adds NULLS LAST; use linq.sql.order(col, sql.Dir.Desc, sql.Nulls.Last) for the old order; see docs/upgrade/0.2.md", origin: .Git }
+        .Note { symbol: "linq.sql.sum", message: "linq-0-2-sum-avg: sum() now casts integer results to BIGINT and requires NumericCast; see docs/upgrade/0.2.md", origin: .Git }
+        .Note { symbol: "linq.sql.avg", message: "linq-0-2-sum-avg: avg() now casts to DOUBLE PRECISION and requires NumericCast; see docs/upgrade/0.2.md", origin: .Git }
+        .Note { symbol: "linq.sql.InsertQ.do_update", message: "linq-0-2-do-update: do_update() accepts Operand<U> (values, excluded, expressions); see docs/upgrade/0.2.md", origin: .Git }
+        .Note { symbol: "linq.sql.UpdateQ.to_query", message: "linq-0-2-update-expr: to_query/to_query_for render UpdateQ directly; raw sql.frag placeholders are no longer re-encoded; see docs/upgrade/0.2.md", origin: .Git }
+    ]
+}
