@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 06
 current_phase_name: SQL Writes, Execution & Transactions
 status: executing
-stopped_at: Completed 06-02-PLAN.md
-last_updated: "2026-12-27T00:03:54.706Z"
+stopped_at: Completed 06-03-PLAN.md
+last_updated: "2026-12-27T00:11:20.571Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 05 complete, transitioned to Phase 6
-state_head: aea2d9e6f3bf7852053181e3b6409aa21ad6246b
+state_head: 81b0319851a326b7e2434a51afdb4b0476b498d0
 progress:
   total_phases: 7
   completed_phases: 5
   total_plans: 32
-  completed_plans: 28
+  completed_plans: 29
   percent: 71
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 06 (SQL Writes, Execution & Transactions) — READY TO EXECUTE
-Plan: 3 of 6
+Plan: 4 of 6
 Status: Ready to execute
 Last activity: 2026-12-27 — Phase 05 complete, transitioned to Phase 6
 Progress: [███████░░░] 71%
@@ -87,6 +87,7 @@ Progress: [███████░░░] 71%
 | Phase 05 P06 | 6 min (388 s) | 3 tasks | 6 files |
 | Phase 06 P01 | 4 min (279 s) | 2 tasks | 2 files |
 | Phase 06 P02 | 3 min (208 s) | 2 tasks | 4 files |
+| Phase 06 P03 | 4 min (254 s) | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -267,6 +268,13 @@ Recent decisions affecting current work:
 - [Phase 06]: Upsert roundtrip count assertion deviates minimally from plan prose by building the count query and running raw pkg/sql sql.scalar<i64>(s, p)? because SelectQ.scalar execution helpers are delivered in plan 06-04; no production API was added (Rule 3 deviation)
 - [Phase 06]: TDD RED evidence recorded semantically for both 06-02 tasks: Blood 0.0.24 test output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1/02/03/04/05 and 06-01 precedent
 - [Phase 06]: Shared requirement IDs SQL-08, SQL-09, SQL-12, SQL-14 (also declared by sibling Phase 6 plans 06-03..06-06) stayed blocked by the ready-ids gate; none marked complete here
+- [Phase 06]: UpdateQ<T> wraps sql.Update as Option<sql.Update> + Option<sql.Error>; mutators destructure let UpdateQ { u, err } = move q, preserve state on Err and keep the first deferred error; update<T>() defers sql.Update.new failure into err with None state (D-02, SQL-07)
+- [Phase 06]: Typed set converts via sql.ToVal.to_val and delegates to sql.Update.set; set_null/set_default/set_if_some delegate directly; where delegates to sql.Update.where_query, where_if(false, ok) drops while errored predicates survive, where_eq delegates to linq.sql.eq so Option.None renders IS NULL and never = NULL (D-02, SQL-07, T-06-11, T-06-12)
+- [Phase 06]: build delegates sql.Update.build and adds the dialect bind-parameter limit (params.len() > max_bind_params -> sql.Error.Usage: SQLite 32,766 / PostgreSQL 32,767); to_sql reuses build; exec/returning_* fail deferred err before Db and delegate to sql.Update.exec/returning_one/returning_opt/returning_all; UpdateQ has no with_prepare (pkg/sql Update auto-cache preserved) (D-02, SQL-07, SQL-11, SQL-14, T-06-15)
+- [Phase 06]: Patch interop delegates set_patch to sql.Update.set_patch (sql.FieldPatch/std.FieldPatch PatchField) and apply_patch to P.apply(patch, mut uu) for @derive(sql.Patch), preserving field-order SET, not_null Constraint, Default gate and sql.patch_one SQL parity (D-02, SQL-07, SQL-15, T-06-13)
+- [Phase 06]: to_query re-encodes deterministic sql.Update.build output with rehole_qmark/rehole_dollar (tries .Sqlite then .Postgres, applies structural guards only, documents raw sql.frag literal ?/$n caveat); to_query_for renders target dialect, rejects bind-limit overflow and returns errored Query preserving PrepareMode.Auto; build/exec/returning_* remain the execution path (D-02, D-08, SQL-07, SQL-14, T-06-14)
+- [Phase 06]: TDD RED evidence recorded semantically for both 06-03 tasks: Blood 0.0.24 output format is unsupported by gsd_run check tdd-red-evidence (INVALID_RED invalid_record), matching Phase 1..5 and 06-01/06-02 precedent
+- [Phase 06]: Shared requirement IDs SQL-07, SQL-11, SQL-12, SQL-14, SQL-15 (also declared by sibling Phase 6 plans 06-04..06-06) stayed blocked by the ready-ids gate; none marked complete here
 
 ### Pending Todos
 
@@ -285,6 +293,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T00:03:54.531Z
-Stopped at: Completed 06-02-PLAN.md
+Last session: 2026-12-27T00:11:20.385Z
+Stopped at: Completed 06-03-PLAN.md
 Resume file: None
