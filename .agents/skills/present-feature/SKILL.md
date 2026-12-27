@@ -2,7 +2,7 @@
 name: present-feature
 description: Presents a user-visible change in README, docs, site, changelog, llms.txt and release notes so that a new reader understands and trusts it. Use when a feature, command, flag or API is added, changed, fixed, removed or starts working, when a release is prepared, or when any public text of the project is edited, even if the user does not mention docs.
 metadata:
-  version: "1"
+  version: "2"
 ---
 
 # Present a feature
@@ -82,6 +82,11 @@ Order inside a text: what the reader can do, the example, the result, the limit.
 
 Never: a planned feature shown as a benefit, "first", "fastest" or "production-ready", invented
 numbers, users or quotes, hidden text for AI assistants, an FAQ made for search engines.
+
+**A request for a star** has one text, `docs/star.md`. It may stand in the README, the site footer, the end of
+the quickstart, release notes, the user skill and `llms.txt`. An agent shows it once, after a checked success,
+and never stars for the user. Never put it into generated apps, files of users, `--json`, error messages,
+commits, issues or a message at install time, and never offer anything for a star.
 
 ## 4. Checks
 

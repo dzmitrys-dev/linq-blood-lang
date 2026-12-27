@@ -29,7 +29,8 @@
     "AGENTS.md",
     "skills",
     "site/README.md",
-    "site/src/content/docs/docs"
+    "site/src/content/docs/docs",
+    "docs/star.md"
   ],
   "banned": [
     "seamless(?:ly)?",
@@ -64,5 +65,11 @@
     "npm run record:check --prefix site",
     "npm run build --prefix site",
     "node scripts/check-presentation.mjs origin/main"
-  ]
+  ],
+  "star": {
+    "source": "docs/star.md",
+    "copies": [
+      "skills/linq/SKILL.md"
+    ]
+  }
 }

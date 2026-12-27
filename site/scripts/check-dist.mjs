@@ -11,6 +11,7 @@ const files = (await readdir(dist, { recursive: true })).filter((f) => /\.(html|
 const read = new Map(await Promise.all(files.map(async (f) => [f, await readFile(join(dist, f), 'utf8')])));
 const ids = new Map([...read].map(([f, text]) => [f, new Set([...text.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))]));
 const problems = [];
+const SIBLINGS = ['https://dzmitrys-dev.github.io/kardio/'];
 let checked = 0;
 
 for (const [file, text] of read) {
@@ -23,6 +24,7 @@ for (const [file, text] of read) {
     const [path, hash] = link.replace(origin, '').split('#');
     let target = file;
     if (path) {
+      if (SIBLINGS.some((site) => link.startsWith(site))) continue; // another project on the same host
       if (path !== base && !path.startsWith(`${base}/`)) { problems.push(`${file}: ${link} is outside ${base}/`); continue; }
       target = decodeURI(path.slice(base.length + 1));
       if (target === '' || target.endsWith('/')) target += 'index.html';

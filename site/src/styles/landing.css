@@ -182,7 +182,7 @@ footer { position: relative; display: grid; grid-template-columns: minmax(0, 1fr
 .start pre { overflow-x: auto; font-size: clamp(0.95rem, 1.35vw, 1.2rem); line-height: 1.75; }
 #copy { margin-top: 1.5rem; padding: 0.7rem 1.4rem; background: var(--slab-ink); color: var(--slab); font-weight: 600; }
 #copy:hover { background: var(--slab-soft); }
-footer nav { position: relative; z-index: 1; grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.25rem 2rem; font-size: 1rem; }
+footer nav { position: relative; z-index: 1; grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.25rem 2rem; max-width: 44rem; font-size: 1rem; }
 footer nav a { padding: 0.5rem 0; }
 .floor { position: absolute; right: var(--gutter); bottom: -9%; height: 62%; fill: var(--slab-raise); }
 

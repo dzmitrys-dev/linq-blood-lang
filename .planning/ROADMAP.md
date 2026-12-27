@@ -81,7 +81,7 @@
 ### Phase 10: Release and Promotion
 **Goal**: v0.2.0 is easy to find for Blood developers, and every public claim about it is true.
 **Depends on**: Phase 8, Phase 9
-**Requirements**: PROMO-01, PROMO-02, PROMO-03, PROMO-04, REL-02, REL-03
+**Requirements**: PROMO-01, PROMO-02, PROMO-03, PROMO-04, PROMO-05, REL-02, REL-03
 **Input**: `.planning/research/PROMOTION.md` (channels, rules with links, what not to do)
 **Success Criteria** (what must be TRUE):
   1. GitHub has a description, topics, homepage, social preview, CI badge and a release with behaviour changes and known limits.
@@ -91,6 +91,7 @@
   5. The owner approves every public text before it is posted, writes the Hacker News and Habr texts personally, and decides about the stars that the HOL list requires.
   6. Free metrics (questions from strangers, dependants, traffic every two weeks) are written down for the first eight weeks.
   7. A version tag makes a draft release from the changelog; a fresh agent upgraded the examples with the guide only.
+  8. The request for a star was tested again with fresh agents: once after a success, silent after a failure, in CI and when the user forbids it.
 **Plans**: TBD
 
 ### Phase 11: Rows and Relations

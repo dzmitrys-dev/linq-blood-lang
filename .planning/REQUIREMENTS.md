@@ -44,6 +44,7 @@
 - [ ] **PROMO-02**: Заявки в списки Blood поданы по правилам каждого списка
 - [ ] **PROMO-03**: Опубликована статья с воспроизводимыми замерами и честное сравнение с `pkg/sql` и Spatter
 - [ ] **PROMO-04**: Владелец утверждает каждый публичный текст; просьб о голосах и звёздах нет
+- [ ] **PROMO-05**: Просьба о звёздочке стоит в релизных заметках последней строкой; перед каждым релизом повторён тест на новых агентах: просит один раз после успеха, молчит при сбое, в CI и при запрете, никогда не ставит звезду сам
 
 ## v0.3.0 Requirements
 
@@ -98,6 +99,7 @@
 | PROMO-02 | Phase 10 | Pending |
 | PROMO-03 | Phase 10 | Pending |
 | PROMO-04 | Phase 10 | Pending |
+| PROMO-05 | Phase 10 | Pending |
 | ORM-01 | Phase 11 | Pending |
 | ORM-02 | Phase 11 | Pending |
 | ORM-03 | Phase 11 | Pending |
@@ -112,8 +114,8 @@
 | PROD-03 | Phase 13 | Pending |
 
 **Coverage:**
-- v0.2.0 – v0.4.0 requirements: 35 total
-- Mapped to phases: 35
+- v0.2.0 – v0.4.0 requirements: 36 total
+- Mapped to phases: 36
 - Unmapped: 0 ✓
 
 ---

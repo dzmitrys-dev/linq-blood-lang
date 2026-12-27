@@ -37,6 +37,11 @@ for (const name of ['present-feature', 'release-and-break']) {
 if (!read('CLAUDE.md').startsWith('@AGENTS.md')) errors.push('CLAUDE.md: the first line must be @AGENTS.md');
 if (Buffer.byteLength(read('AGENTS.md')) > 32768) errors.push('AGENTS.md: over 32 KiB, so Codex cuts its end. Move details to a linked file');
 
+// The request for a star has one source. It never goes into files that belong to users.
+for (const file of config.star.copies) {
+  if (!read(file).includes(read(config.star.source).trimEnd())) errors.push(`${file}: the text differs from ${config.star.source}`);
+}
+
 // 3. The README says the same about the current state as the site.
 const status = await import(pathToFileURL(resolve(config.status)));
 const readme = read('README.md');

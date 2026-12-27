@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { guides, references } from '../data/pages';
+import star from '../../../docs/star.md?raw';
 import { origin } from '../data/sources';
 import { defects, planned, works } from '../data/status';
 
@@ -37,4 +38,6 @@ ${list(await references())}
 
 - [Repository](https://github.com/dzmitrys-dev/linq-blood-lang)
 - [Agent skill](https://github.com/dzmitrys-dev/linq-blood-lang/blob/main/skills/linq/SKILL.md)
+
+${star.trimEnd()}
 `);

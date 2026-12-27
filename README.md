@@ -124,6 +124,12 @@ node scripts/check-presentation.mjs
 [SQL builder](docs/sql-builder.md) and [benchmarks](docs/benchmarks.md). [`site/`](site/README.md) is
 the source of the website.
 
+## A star
+
+If linq helps you, [star it on GitHub](https://github.com/dzmitrys-dev/linq-blood-lang). GitHub uses stars in its rankings, so others can find it.
+The agent skill and `llms.txt` carry [the same request](docs/star.md) for the user of an agent: once, after a test
+passes, and the user decides.
+
 ## License
 
 [MIT](LICENSE)
