@@ -25,13 +25,13 @@ last_activity_desc: Phases 8-13 planned from the v0.1.0 review and research
 See: .planning/PROJECT.md (updated 2026-12-27)
 
 **Core value:** Give Blood developers one idiomatic, typed LINQ interface for data — from in-memory collections to SQL — so `linq` becomes the standard query library of the Blood ecosystem.
-**Current focus:** v0.4.0 released; Phases 9/10 owner approvals remain
+**Current focus:** v0.4.0 released; Phase 9 approved; Phase 10 external promotion items remain
 
 ## Current Position
 
 Phase: 13 — Production Proof
 Plan: complete (v0.4.0 tagged `091436c`)
-Status: Phases 8, 11, 12, 13 complete; Phases 9/10 owner/external items pending
+Status: Phases 8, 9, 11, 12, 13 complete; Phase 10 owner/external items pending
 Last activity: 2026-12-27
 
 ## Performance Metrics

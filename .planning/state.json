@@ -11,7 +11,7 @@
     {
       "number": "9",
       "name": "Site, Logo and Docs Discipline",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "10",
@@ -36,8 +36,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Release v0.4.0 and owner items for Phases 9/10",
-    "reason": "Phases 8, 11, 12, 13 complete; Phase 9/10 owner approvals remain"
+    "label": "Finish Phase 10 owner-approved promotion items",
+    "reason": "Releases v0.2.0-v0.4.0 published, social preview uploaded, logo/site approved; lists/HN-Habr/star retest/8-week metrics remain"
   },
   "updated_at": "2026-12-27T05:31:05.000Z"
 }
