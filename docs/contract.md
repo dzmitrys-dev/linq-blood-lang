@@ -966,6 +966,28 @@ Form S has **no 1:1 equivalence** with the in-memory forms for `group_by`,
   pre-alpha `unaudited` crypto/TLS and is never a runtime dependency; `pkg/sql`
   is the only runtime dependency of `linq`.
 
+### Rows, relations and query tags (Phase 11/13)
+
+- `SelectQ.into<T, R>()` replaces projections with static-shape `R.columns()` handles in order;
+  empty `R.columns()` or an unknown column on a known main table (no joins/opaque source) records
+  deferred `sql.Error.Usage` before any database call; first deferred error wins; compounds are
+  rejected. Joined/opaque sources skip membership validation and render bare identifiers.
+- `Joined<A, B>` (`pub left: A`, `pub right: Option<B>`) implements `sql.Row` with `a_<col>` and
+  `b_<col>` requested columns; `SelectQ.select_joined<T, A, B>(a_alias, b_alias)` replaces
+  projections with `"alias"."col" AS "prefix_col"` static-shape handles and binds no values. Left
+  join decodes `right: None` when all mapped B cells are SQL `NULL`; a matched B row whose every
+  selected column is `NULL` is indistinguishable from no match.
+- `SelectQ.load_by` / `load_by_opt` deduplicate keys in first-seen order, run **zero** statements
+  for an empty key list, preserve the base query's filters/order, chunk keys to fit
+  `max_bind_params` (SQLite also caps at 14,000 IDs and a 32,000-token budget), and run one
+  `SELECT ... WHERE key_col IN (...)` per chunk with static-shape bound predicates. Results are
+  `Map<K, Vec<R>>` in first-appearance key order and encounter-order buckets; missing keys are
+  omitted. `load_by_opt` takes a nullable `ColumnRef<Option<K>>` and `R -> Option<K>`, drops NULL
+  keys, and returns `Map<K, Vec<R>>` keyed by non-null `K`.
+- `tag_query(q, tag)` validates 1–64 ASCII `[A-Za-z0-9_.:-]` and prefixes `/*tag*/ ` to SQL;
+  appears in `sql.SlowLog` `sql` output and keeps static/dynamic shape and `PrepareMode`, so
+  prepared statements stay enabled. Invalid tags record deferred `sql.Error.Usage`.
+
 ## Typed SQL writes, execution and transactions (Form S)
 
 `linq.sql` completes the Form S lifecycle on Blood 0.0.24 with typed write
