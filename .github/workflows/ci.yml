@@ -41,6 +41,44 @@ jobs:
       - uses: ./.github/actions/setup-blood
       - run: ${{ matrix.run }}
 
+  # Oldest supported and current PostgreSQL; live tests compare the same queries with SQLite.
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: ["14", "18"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup-blood
+      - name: Start PostgreSQL ${{ matrix.pg }}
+        run: |
+          docker run -d --name pg-test \
+            -e POSTGRES_HOST_AUTH_METHOD=trust \
+            -e POSTGRES_DB=linq_test \
+            -p 5432:5432 postgres:${{ matrix.pg }}
+          for i in $(seq 1 40); do
+            docker exec pg-test pg_isready -U postgres -d linq_test && exit 0
+            sleep 1
+          done
+          exit 1
+      - run: LINQ_PG_URL=postgres://postgres@127.0.0.1:5432/linq_test blood test --release
+      - if: always()
+        run: docker rm -f pg-test
+
+  # Deterministic allocation metrics must not grow above the recorded baseline.
+  allocations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup-blood
+      - run: blood bench -k bench_ --samples 1 --json > /tmp/bench.json
+      - run: node scripts/check-bench-allocs.mjs /tmp/bench.json benchmarks/baseline.json
+
   # The site shows recorded output of real queries. Fail when a recording is stale.
   recordings:
     runs-on: ubuntu-24.04
