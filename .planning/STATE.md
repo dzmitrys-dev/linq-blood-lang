@@ -23,7 +23,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-26)
 
 **Core value:** Give Blood developers one idiomatic, typed LINQ interface for data — from in-memory collections to SQL — so `linq` becomes the standard query library of the Blood ecosystem.
-**Current focus:** Phase 6 — SQL Writes, Execution & Transactions
+**Current focus:** Phase 7 — Quality Gates, Docs & Publish Readiness
 
 ## Current Position
 
