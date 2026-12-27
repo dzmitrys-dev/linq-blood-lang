@@ -4,16 +4,16 @@ milestone: v0.1.0
 current_phase: 07
 current_phase_name: Quality Gates, Docs & Publish Readiness
 status: executing
-stopped_at: Completed 07-03-PLAN.md
-last_updated: "2026-12-27T02:22:18.416Z"
+stopped_at: Completed 07-04-PLAN.md
+last_updated: "2026-12-27T02:33:57.750Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 06 complete, transitioned to Phase 7
-state_head: 6e08730d3f6f333e055fc9e8abdd4578a9c9a0b1
+state_head: 493b26f939e6d2eccc4912461a1d2792d595515d
 progress:
   total_phases: 7
   completed_phases: 6
   total_plans: 38
-  completed_plans: 34
+  completed_plans: 35
 ---
 
 # Project State
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Phase: 07 (Quality Gates, Docs & Publish Readiness) — READY TO EXECUTE
-Plan: 3 of 6
+Plan: 4 of 6
 Status: Ready to execute
 Last activity: 2026-12-27 — Phase 06 complete, transitioned to Phase 7
 Progress: [█████████░] 86%
@@ -94,6 +94,7 @@ Progress: [█████████░] 86%
 | Phase 06 P06 | 6 min (382 s) | 2 tasks | 4 files |
 | Phase 07 P01 | 10 min (632 s) | 3 tasks | 13 files |
 | Phase 07 P03 | 3 min (184 s) | 2 tasks | 9 files |
+| Phase 07 P04 | 8 min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -309,6 +310,9 @@ Recent decisions affecting current work:
 - [Phase 07]: Observed example outputs via blood run: eager sum: 6, lazy total: 60, query evens: 2, sql rows: 1; workspace blood test/release 209 passed failed=0 (206 root + 3 example tests), blood lint 0 findings, blood check ok (QUAL-03)
 - [Phase 07]: No TDD RED/GREEN commit sequence applies: plan type=execute, both tasks auto without tdd=true; commits 596d61f feat (workspace + examples) and 6e08730 test (example tests) (QUAL-03)
 - [Phase 07]: QUAL-03 is declared only by 07-03; requirements.ready-ids returned it ready and marked it complete
+- [Phase 07]: 07-04 added src/parity_tests.blood with five E↔L↔Q parity/edge tests (terminals/errors, combining/partitioning with _with policies, empty/one/ties/NaN/overflow/ordering, query DSL triple) and src/property_tests.blood with six seeded verify.property laws (seed 7, trials 32, 24-element u64 inputs)
+- [Phase 07]: 07-04 is test-only (plan type=execute, tasks test files against existing API; semantic RED recorded, no production/manifest/docs edits): blood check ok, blood test and --release 220 passed failed=0 (206 root + 3 example + 11 new), blood lint 0 findings, blood pkg lock --offline 9 verified deps; Form L lacks order_by_descending/then_by/join/group_join/let_/into/group_by_into so those parity checks are E↔Q (lazy tuple-key equivalent for order_by), per contract
+- [Phase 07]: QUAL-04 is declared only by 07-04; requirements.ready-ids returns it ready and marks it complete
 
 ### Pending Todos
 
@@ -327,6 +331,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T02:22:18.156Z
-Stopped at: Completed 07-03-PLAN.md
+Last session: 2026-12-27T02:33:57.492Z
+Stopped at: Completed 07-04-PLAN.md
 Resume file: None
