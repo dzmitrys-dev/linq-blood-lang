@@ -36,6 +36,7 @@ pub struct InsertQ<T> {
 
 /// Start a typed INSERT builder for the derived table `T` (C# `Add`/insert builder analogue);
 /// starts from `T.table()` and records all subsequent errors deferred (first error wins).
+/// Example: `linq.sql.insert<User>().set(User.c().email, "a@example.com")`.
 pub fn insert<T: sql.Table>() -> InsertQ<T> {
     InsertQ<T> {
         table: T.table(),
@@ -67,6 +68,7 @@ priv fn insert_note_err<T>(move q: InsertQ<T>, e: sql.Error) -> InsertQ<T> {
 /// (never SQL text). Duplicate columns, mixing with `set_many` rows other than one, mixing with
 /// `default_values()` and `ToVal` failures (`u64 > i64::MAX`) record a deferred `sql.Error` on
 /// the builder (first error wins).
+/// Example: `linq.sql.insert<User>().set(User.c().id, 1i64).set(User.c().email, "a@example.com")`.
 pub fn InsertQ.set<T: sql.Table, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, value: U) -> InsertQ<T> {
     let out: InsertQ<T> = move q
     if out.err is Option.Some { .. } { return out }
@@ -98,6 +100,7 @@ pub fn InsertQ.set<T: sql.Table, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<
 /// (row-major order across columns at render time). Every column must carry the same row count
 /// and the list must be non-empty; duplicate columns, row-count mismatch, an empty list, mixing
 /// with `default_values()` and `ToVal` failures record a deferred `sql.Error` (first error wins).
+/// Example: `linq.sql.insert<User>().set_many(User.c().id, [1i64, 2i64]).set_many(User.c().email, ["a", "b"])`.
 pub fn InsertQ.set_many<T: sql.Table, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, values: [U]) -> InsertQ<T> {
     let out: InsertQ<T> = move q
     if out.err is Option.Some { .. } { return out }
@@ -132,6 +135,7 @@ pub fn InsertQ.set_many<T: sql.Table, U: sql.ToVal>(move q: InsertQ<T>, col: sql
 /// repeated calls keep the flag. Combining `default_values()` with an upsert action
 /// (`do_nothing`/`do_update`) records deferred `sql.Error.Usage` at render on every dialect
 /// (SQLite rejects `DEFAULT VALUES ON CONFLICT`; v1 keeps both dialects aligned).
+/// Example: `linq.sql.insert<User>().default_values()`.
 pub fn InsertQ.default_values<T>(move q: InsertQ<T>) -> InsertQ<T> {
     let out: InsertQ<T> = move q
     if out.err is Option.Some { .. } { return out }
@@ -148,6 +152,7 @@ pub fn InsertQ.default_values<T>(move q: InsertQ<T>) -> InsertQ<T> {
 /// before `do_nothing`/`do_update`. v1 limitations: no `excluded` column references, no conflict
 /// `WHERE`/partial-index filter target, and no multi-row chunking (a conflicting upsert fails
 /// with the dialect's deferred `sql.Error`).
+/// Example: `linq.sql.insert<User>().set(User.c().email, "a@example.com").on_conflict(User.c().email).do_nothing()`.
 pub fn InsertQ.on_conflict<T: sql.Table, U>(move q: InsertQ<T>, col: sql.Col<U>) -> InsertQ<T> {
     let out: InsertQ<T> = move q
     if out.err is Option.Some { .. } { return out }
@@ -165,6 +170,7 @@ pub fn InsertQ.on_conflict<T: sql.Table, U>(move q: InsertQ<T>, col: sql.Col<U>)
 /// `ON CONFLICT (<targets>) DO NOTHING`. Requires a conflict target and cannot be combined with
 /// `do_update`; violations record deferred `sql.Error.Usage` (first error wins). v1 limitations:
 /// no `excluded` references, no conflict `WHERE`/partial-index target, no multi-row chunking.
+/// Example: `linq.sql.insert<User>().set(User.c().email, "a@example.com").on_conflict(User.c().email).do_nothing()`.
 pub fn InsertQ.do_nothing<T>(move q: InsertQ<T>) -> InsertQ<T> {
     let out: InsertQ<T> = move q
     if out.err is Option.Some { .. } { return out }
@@ -181,6 +187,7 @@ pub fn InsertQ.do_nothing<T>(move q: InsertQ<T>) -> InsertQ<T> {
 /// records deferred `sql.Error.Usage`. Call repeatedly for multiple assignments (call order is
 /// preserved). v1 limitations: no `excluded` references, no conflict `WHERE`/partial-index target,
 /// and no multi-row chunking.
+/// Example: `linq.sql.insert<User>().set(User.c().email, "a@example.com").on_conflict(User.c().email).do_update(User.c().age, 31i64)`.
 pub fn InsertQ.do_update<T: sql.Table, U: sql.ToVal>(move q: InsertQ<T>, col: sql.Col<U>, value: U) -> InsertQ<T> {
     let out: InsertQ<T> = move q
     if out.err is Option.Some { .. } { return out }
@@ -204,6 +211,7 @@ pub fn InsertQ.do_update<T: sql.Table, U: sql.ToVal>(move q: InsertQ<T>, col: sq
 /// Append `RETURNING *` to the INSERT (C# insert + fetch-back analogue); gated by
 /// `DialectCaps.has_returning` in `to_query_for`/`build`/`to_sql`/execution (MySQL fails with
 /// deferred `sql.Error.Usage`).
+/// Example: `linq.sql.insert<User>().set(User.c().email, "a@example.com").returning_star()`.
 pub fn InsertQ.returning_star<T>(move q: InsertQ<T>) -> InsertQ<T> {
     let out: InsertQ<T> = move q
     if out.err is Option.Some { .. } { return out }
@@ -214,6 +222,7 @@ pub fn InsertQ.returning_star<T>(move q: InsertQ<T>) -> InsertQ<T> {
 /// Attach a `sql.PrepareMode` to the rendered `sql.Query` (C# prepared-statement strategy
 /// analogue); propagated through `to_query`/`to_query_for`/`build`/`to_sql`/`exec`/`returning_*`,
 /// including errored queries.
+/// Example: `linq.sql.insert<User>().set(User.c().email, "a@example.com").with_prepare(sql.PrepareMode.Always)`.
 pub fn InsertQ.with_prepare<T>(move q: InsertQ<T>, mode: sql.PrepareMode) -> InsertQ<T> {
     let out: InsertQ<T> = move q
     out.prepare_mode = mode
@@ -328,6 +337,7 @@ priv fn insert_query_for<T>(q: InsertQ<T>, dialect: sql.Dialect, default_cols: O
 /// Render the INSERT builder into a dialect-neutral `sql.Query` (C# `ToQuery` preview analogue);
 /// read-borrows `q`, preserves `PrepareMode`, and does not apply dialect gates or the bind-limit
 /// check (documented preview/composition form — execution must use `to_query_for`/`build`).
+/// Example: `linq.sql.insert<User>().set(User.c().email, "a@example.com").to_query()`.
 pub fn InsertQ.to_query<T>(q: InsertQ<T>) -> sql.Query {
     render_insert(q, Option<Vec<str>>.None)
 }
@@ -336,6 +346,8 @@ pub fn InsertQ.to_query<T>(q: InsertQ<T>) -> sql.Query {
 /// applies `DialectCaps.has_on_conflict`/`has_returning` gates and the dialect bind-parameter
 /// limit (`max_bind_params`: SQLite 32,766 / PostgreSQL 32,767), returning an errored
 /// `sql.Query` preserving `PrepareMode` on failure so execution cannot bypass the limits.
+/// (C# dialect-specific INSERT builder render analogue).
+/// Example: `linq.sql.insert<User>().set(User.c().email, "a@example.com").to_query_for(.Sqlite)`.
 pub fn InsertQ.to_query_for<T>(q: InsertQ<T>, dialect: sql.Dialect) -> sql.Query {
     insert_query_for(q, dialect, Option<Vec<str>>.None)
 }
@@ -343,6 +355,8 @@ pub fn InsertQ.to_query_for<T>(q: InsertQ<T>, dialect: sql.Dialect) -> sql.Query
 /// Build the INSERT statement for `dialect` returning SQL text and bound `sql.Val` parameters
 /// (C# `Build` analogue); read-borrows `q` and applies the same dialect gates and bind-limit
 /// check as `to_query_for`.
+/// fails `sql.Error` (same gates and bind-limit check as `insert_query_for`: `has_on_conflict`/`has_returning` dialect gates, deferred builder errors and `max_bind_params`).
+/// Example: `linq.sql.insert<User>().set(User.c().email, "a@example.com").build(.Sqlite)`.
 pub fn InsertQ.build<T>(q: InsertQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error } {
     let query: sql.Query = insert_query_for(q, dialect, Option<Vec<str>>.None)
     query.build(dialect)?
@@ -350,6 +364,8 @@ pub fn InsertQ.build<T>(q: InsertQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Va
 
 /// Render the INSERT statement for `dialect` as SQL text only (C# preview/`ToSql` analogue);
 /// read-borrows `q` and applies the same gates/bind-limit as `build`.
+/// fails `sql.Error` (same as `InsertQ.build`: dialect gates, bind limit and deferred `sql.Error` propagation).
+/// Example: `linq.sql.insert<User>().set(User.c().email, "a@example.com").to_sql(.Sqlite)`.
 pub fn InsertQ.to_sql<T>(q: InsertQ<T>, dialect: sql.Dialect) -> str fails { sql.Error } {
     let (s, _params) = q.build(dialect)?
     s
@@ -358,6 +374,7 @@ pub fn InsertQ.to_sql<T>(q: InsertQ<T>, dialect: sql.Dialect) -> str fails { sql
 /// Execute the INSERT against the ambient `sql.Db` dialect and return the affected row count
 /// (C# `ExecuteNonQuery`/`Add` analogue); deferred builder errors fail before any `Db` call and
 /// `sql.Error` propagates through `?`.
+/// Example: `linq.sql.insert<User>().set(User.c().email, "a@example.com").exec()?`.
 pub fn InsertQ.exec<T>(q: InsertQ<T>) -> i64 needs { sql.Db } fails { sql.Error } {
     match q.err {
         Option.Some { value } => fail value,
@@ -373,6 +390,7 @@ pub fn InsertQ.exec<T>(q: InsertQ<T>) -> i64 needs { sql.Db } fails { sql.Error 
 /// `DialectCaps.has_returning`, fails `sql.Error.Usage` on empty `R.columns()`, and propagates
 /// `sql.Error`. Call with a binding annotation (`let row: T = q.returning_one()?`) because Blood
 /// 0.0.24 requires all type arguments on generic-receiver methods.
+/// Example: `let row: User = linq.sql.insert<User>().set(User.c().email, "a@example.com").returning_one()?;`.
 pub fn InsertQ.returning_one<T, R: sql.Row>(q: InsertQ<T>) -> R needs { sql.Db } fails { sql.Error } {
     match q.err {
         Option.Some { value } => fail value,
@@ -387,6 +405,8 @@ pub fn InsertQ.returning_one<T, R: sql.Row>(q: InsertQ<T>) -> R needs { sql.Db }
 /// `Option<R: sql.Row>`; defaults to `RETURNING <R.columns()>` (validated via `push_ident`) unless
 /// `returning_star()` was called, requires `DialectCaps.has_returning`, fails `sql.Error.Usage` on
 /// empty `R.columns()`, and propagates `sql.Error`. Annotate the binding (`let row: Option<T> = q.returning_opt()?`).
+/// (C# insert + fetch-back optional analogue).
+/// Example: `let row: Option<User> = linq.sql.insert<User>().set(User.c().email, "a@example.com").returning_opt()?;`.
 pub fn InsertQ.returning_opt<T, R: sql.Row>(q: InsertQ<T>) -> Option<R> needs { sql.Db } fails { sql.Error } {
     match q.err {
         Option.Some { value } => fail value,
@@ -401,6 +421,8 @@ pub fn InsertQ.returning_opt<T, R: sql.Row>(q: InsertQ<T>) -> Option<R> needs { 
 /// defaults to `RETURNING <R.columns()>` (validated via `push_ident`) unless `returning_star()`
 /// was called, requires `DialectCaps.has_returning`, fails `sql.Error.Usage` on empty
 /// `R.columns()`, and propagates `sql.Error`. Annotate the binding (`let rows: Vec<T> = q.returning_all()?`).
+/// (C# insert + fetch-back collection analogue).
+/// Example: `let rows: Vec<User> = linq.sql.insert<User>().set(User.c().email, "a@example.com").returning_all()?;`.
 pub fn InsertQ.returning_all<T, R: sql.Row>(q: InsertQ<T>) -> Vec<R> needs { sql.Db } fails { sql.Error } {
     match q.err {
         Option.Some { value } => fail value,

@@ -9,6 +9,7 @@ namespace linq.sql
 /// generic-receiver methods. `sql.Row` decode follows pkg/sql rules: missing or duplicate
 /// requested columns fail `sql.Error.Decode`, extra columns are ignored, and `Option<T>` maps
 /// SQL `NULL`.
+/// Example: `let rows: Vec<User> = linq.sql.from<User>().query_as()?;`.
 pub fn SelectQ.query_as<T, R: sql.Row>(q: SelectQ<T>) -> Vec<R> needs { sql.Db } fails { sql.Error } {
     let query: sql.Query = q.to_query_for(sql.Db.dialect())
     query.query_as<R>()?
@@ -20,6 +21,7 @@ pub fn SelectQ.query_as<T, R: sql.Row>(q: SelectQ<T>) -> Vec<R> needs { sql.Db }
 /// `sql.Error.Decode`. Renders through `to_query_for(sql.Db.dialect())` and fails deferred
 /// builder errors before any SQL executes. Call with a binding annotation
 /// (`let one: T = q.query_one()?`).
+/// Example: `let one: User = linq.sql.from<User>().first().query_one()?;`.
 pub fn SelectQ.query_one<T, R: sql.Row>(q: SelectQ<T>) -> R needs { sql.Db } fails { sql.Error } {
     let query: sql.Query = q.to_query_for(sql.Db.dialect())
     query.query_one<R>()?
@@ -31,6 +33,7 @@ pub fn SelectQ.query_one<T, R: sql.Row>(q: SelectQ<T>) -> R needs { sql.Db } fai
 /// than one row fails `sql.Error.Decode`. Renders through `to_query_for(sql.Db.dialect())` and
 /// fails deferred builder errors before any SQL executes. Call with a binding annotation
 /// (`let one: Option<T> = q.query_opt()?`).
+/// Example: `let maybe: Option<User> = linq.sql.from<User>().where(linq.sql.eq(User.c().id, 1i64)).query_opt()?;`.
 pub fn SelectQ.query_opt<T, R: sql.Row>(q: SelectQ<T>) -> Option<R> needs { sql.Db } fails { sql.Error } {
     let query: sql.Query = q.to_query_for(sql.Db.dialect())
     query.query_opt<R>()?
@@ -42,6 +45,7 @@ pub fn SelectQ.query_opt<T, R: sql.Row>(q: SelectQ<T>) -> Option<R> needs { sql.
 /// row or a result shape other than one column fails `sql.Error.Decode`. Renders through
 /// `to_query_for(sql.Db.dialect())` and fails deferred builder errors before any SQL executes.
 /// Call with a binding annotation (`let n: i64 = q.scalar()?`).
+/// Example: `let n: i64 = linq.sql.from<User>().count().scalar()?;`.
 pub fn SelectQ.scalar<T, U: sql.FromVal>(q: SelectQ<T>) -> U needs { sql.Db } fails { sql.Error } {
     let query: sql.Query = q.to_query_for(sql.Db.dialect())
     query.scalar<U>()?
@@ -54,6 +58,7 @@ pub fn SelectQ.scalar<T, U: sql.FromVal>(q: SelectQ<T>) -> U needs { sql.Db } fa
 /// or a decode error fails `sql.Error.Decode`. Renders through `to_query_for(sql.Db.dialect())`
 /// and fails deferred builder errors before any SQL executes. Call with a binding annotation
 /// (`let n: Option<i64> = q.scalar_opt()?`).
+/// Example: `let n: Option<i64> = linq.sql.from<User>().count().scalar_opt()?;`.
 pub fn SelectQ.scalar_opt<T, U: sql.FromVal>(q: SelectQ<T>) -> Option<U> needs { sql.Db } fails { sql.Error } {
     let query: sql.Query = q.to_query_for(sql.Db.dialect())
     query.scalar_opt<U>()?
