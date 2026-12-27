@@ -10,15 +10,17 @@ A. undocumented      every public item/field/variant/trait method has a contiguo
 B. missing_csharp    every top-level public item (fn/struct/enum/trait) mentions
                      ``C#`` in its doc block
 C. missing_failure   every ``pub fn`` whose signature contains ``fails`` has a
-                     failure word in its doc block
+                     failure word (``fail``/``fails``/``failure``) in its doc block
 D. missing_laziness  every ``pub`` item in namespace ``linq.iter`` mentions
-                     laziness/buffering wording in its doc block
-E. missing_example   every ``pub fn`` has ``example`` (case-insensitive) in its
-                     doc block
+                     positive laziness/buffering wording (negated phrases do not
+                     count) in its doc block
+E. missing_example   every ``pub fn`` has the canonical ``Example:`` marker in
+                     its doc block
 F. mapping           ``docs/operators.md`` has the C# System.Linq mapping and
                      explicit omissions headings, all public function/method
-                     names, the five Form S type names and the required omission
-                     terms
+                     names (including trait methods) and five Form S type names
+                     matched on word boundaries inside the mapping section, and
+                     the required omission terms inside Explicit omissions
 
 The script is read-only (it never writes to disk), standard-library-only and
 works from any current working directory. It exits 0 when every active gate has
@@ -40,9 +42,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 TOP_KINDS = ("fn", "struct", "enum", "trait", "const")
 CSHARP_RE = re.compile(r"C#")
-FAILURE_RE = re.compile(r"(?i)\b(fail|fails|failure|error|errors)\b")
-LAZY_RE = re.compile(r"(?i)(lazy|stream|defer|buffer|allocat|zero-alloc|one-shot|single-pass)")
-EXAMPLE_RE = re.compile(r"(?i)\bexample\b")
+FAILURE_RE = re.compile(r"(?i)\b(fail|fails|failure)\b")
+LAZY_RE = re.compile(
+    r"(?i)\b(lazy|stream\w*|defer\w*|buffer\w*|allocat\w*|zero-alloc\w*|"
+    r"one-shot|single-pass)\b"
+)
+LAZY_NEGATION_RE = re.compile(
+    r"(?i)\b(?:not|no|never|without|non)[- ]+(?:a\s+|an\s+|the\s+)?"
+    r"(?:lazy|stream\w*|defer\w*|buffer\w*|allocat\w*|zero-alloc\w*|"
+    r"one-shot|single-pass)\b"
+)
+EXAMPLE_RE = re.compile(r"\bExample:")
 
 MAPPING_HEADING = "## C# System.Linq mapping"
 OMISSIONS_HEADING = "## Explicit omissions"
@@ -275,7 +285,8 @@ def check_structure(items, gates):
                 counts["missing_failure"] += 1
                 issues.append((item["file"], item["line"], item["name"], "missing_failure"))
         if "D" in gates and item["namespace"] == "linq.iter" and item["kind"] in ("fn", "struct", "enum", "trait"):
-            if not LAZY_RE.search(item["doc"]):
+            positive_doc = LAZY_NEGATION_RE.sub(" ", item["doc"])
+            if not LAZY_RE.search(positive_doc):
                 counts["missing_laziness"] += 1
                 issues.append((item["file"], item["line"], item["name"], "missing_laziness"))
         if "E" in gates and item["kind"] == "fn" and not EXAMPLE_RE.search(item["doc"]):
@@ -294,7 +305,6 @@ def check_mapping(items):
             lines = handle.read().splitlines()
     except OSError:
         return [(rel, 1, "docs/operators.md", "mapping")], False
-    text = "\n".join(lines)
 
     heading_lines = {}
     for idx, line in enumerate(lines, start=1):
@@ -309,18 +319,30 @@ def check_mapping(items):
     if "omissions" not in heading_lines:
         issues.append((rel, 1, "Explicit omissions heading", "mapping"))
 
+    mapping_line = heading_lines.get("mapping", 1)
+    mapping_region = ""
+    if "mapping" in heading_lines:
+        start = heading_lines["mapping"]
+        end = len(lines)
+        if "omissions" in heading_lines and heading_lines["omissions"] > start:
+            end = heading_lines["omissions"] - 1
+        mapping_region = "\n".join(lines[start:end])
+
+    def word_present(term, text):
+        return bool(re.search(r"\b" + re.escape(term) + r"\b", text))
+
     fn_names = sorted({
         item["name"].split(".")[-1]
         for item in items
         if item["kind"] in ("fn", "trait_method")
     })
     for name in fn_names:
-        if name not in text:
-            issues.append((rel, heading_lines.get("mapping", 1), name, "mapping"))
+        if not word_present(name, mapping_region):
+            issues.append((rel, mapping_line, name, "mapping"))
 
     for type_name in FORM_S_TYPE_NAMES:
-        if type_name not in text:
-            issues.append((rel, heading_lines.get("mapping", 1), type_name, "mapping"))
+        if not word_present(type_name, mapping_region):
+            issues.append((rel, mapping_line, type_name, "mapping"))
 
     omissions_text = ""
     if "omissions" in heading_lines:
@@ -332,7 +354,7 @@ def check_mapping(items):
             chunk.append(line)
         omissions_text = "\n".join(chunk)
     for term in OMISSION_TERMS:
-        if term not in omissions_text:
+        if not word_present(term, omissions_text):
             issues.append((rel, heading_lines.get("omissions", 1), term, "mapping"))
 
     return issues, len(issues) == 0

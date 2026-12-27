@@ -348,7 +348,8 @@ pub fn UpdateQ.returning_star<T>(move q: UpdateQ<T>) -> UpdateQ<T> {
 /// (C# `Build` analogue); read-borrows `q` and delegates guards to `pkg/sql` `sql.Update.build`
 /// (non-empty SET, WHERE/unbounded guard, `DEFAULT`/`RETURNING` capability gates, duplicate
 /// columns, lexical guards), adding the dialect bind-parameter limit
-/// (`dialect.caps().max_bind_params`: SQLite 32,766 / PostgreSQL 32,767 -> `sql.Error.Usage`).
+/// (`dialect.caps().max_bind_params`: SQLite 32,766 / PostgreSQL 32,767 -> `sql.Error.Usage`);
+/// fails `sql.Error` on those guards/gates and bind-limit violations.
 /// Example: `linq.sql.update<User>().set(User.c().age, 31i64).where_eq(User.c().id, 1i64).build(.Sqlite)`.
 pub fn UpdateQ.build<T>(q: UpdateQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error } {
     match q.err {

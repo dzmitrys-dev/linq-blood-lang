@@ -599,6 +599,7 @@ System.Linq; semantics are frozen in [docs/contract.md](contract.md).
 |---|---|---|
 | `Where` | `where` | predicate `T -> bool` (read-borrow); order preserved; accepts fallible callbacks (`fails E`, propagate via `?`) |
 | `Select` | `select` | `(move T) -> U` (consumes); zero-clone; accepts fallible callbacks (`fails E`, propagate via `?`) |
+| `Where` + `Select` fusion (documented addition, PKG-03) | `filter_map` | `(move T) -> Option<U>` predicate + projection in one pass (`None` skips); eager immediate; no `filter_map` alias in System.Linq |
 | `SelectMany` | `select_many` | callback `(move T) -> Vec<U>`; flattens in order; the eager form does not accept a generic iterator |
 | `Take` / `Skip` | `take` / `skip` | `u64` counts; never subtract, safe at `std.u64.MAX` |
 | `TakeWhile` / `SkipWhile` | `take_while` / `skip_while` | read-borrow predicate; short-circuit after the first `false`; order preserved |
@@ -623,10 +624,12 @@ System.Linq; semantics are frozen in [docs/contract.md](contract.md).
 | `Last` / `LastOrDefault` | `last` / `last_opt` | `last` fails `std.NotFound` on empty; no `last_or_default` |
 | `Single` / `SingleOrDefault` | `single` / `single_opt` | `single` fails `std.NotFound` on empty and `linq.Error.MultipleMatches` on more than one element; `single_opt` returns `Option<T>` and fails `Error.MultipleMatches`; both read at most two elements; no implicit default value |
 | `ElementAt` / `ElementAtOrDefault` | `element_at` / `element_at_opt` | 0-based `u64` index; `element_at` fails `std.NotFound` out of range; `element_at_opt` returns `Option<T>` and never traps |
+| predicate search / projection lookup (no direct System.Linq name) | `find` / `find_map` | short-circuit scan returning `Option<T>` / `Option<U>`; `find_map` fuses predicate + projection; `position` returns the 0-based index |
 | `Any` / `All` | `any` / `any_where` / `all_where` | no predicate-less `all()`; predicates short-circuit; empty `all_where` is `true` |
 | `Count` | `count` / `count_where` | returns `u64`; empty is `0` |
 | `Sum` | `sum` | `T: linq.Num`; folds with `checked_add`; integer overflow fails `std.Overflow`; empty -> `zero()`; floats follow IEEE (`NaN`/`Infinity` propagate) |
 | `Average` | `average` | `T: linq.Num`; accumulates `f64` via `to_f64` and returns `f64`; empty fails `std.NotFound`; values above `2^53` lose precision; integer `sum` overflow is not inherited |
+| numeric trait (no System.Linq trait) | `linq.Num.add` / `linq.Num.div` | trait methods on `linq.Num` alongside `zero`, `checked_add`, `to_f64`; `add`/`div` are plain `+`/`/` (checked-arithmetic traps) and are not used by `sum`/`average` |
 | `Min` / `Max` | `min` / `max` | `Option<T>` on empty (no `fails`); follow `std.num.min`/`max` (ties first, NaN loses) |
 | `MinBy` / `MaxBy` | `min_by` / `max_by` | equal keys keep the first element; NaN keys lose to ordered keys |
 | `Aggregate` | `aggregate` | left fold `(move A, move T) -> A`; accepts fallible callbacks (`fails E`, propagate via `?`); no result-projector overload in v1 — apply the result transformation to the returned `A` as a plain function/closure (or fold it into `f`); `aggregate` returns a scalar, not a `Seq` |
@@ -639,6 +642,7 @@ System.Linq; semantics are frozen in [docs/contract.md](contract.md).
 | `Range` | `range` | free function `linq.range(start, count)`; C# count semantics (`start..start+count-1`); `count == 0` empty; overflow of `start + count - 1` fails `std.Overflow` |
 | `Repeat` | `repeat` | free function `linq.repeat(value, count)`; requires `T: std.Clone`; count 0 empty |
 | `Empty` | `empty` | free function `linq.empty<T>()`; no bounds |
+| source conversions (no direct System.Linq constructor) | `from_vec` / `from_slice` / `from_map` / `from_set` / `from_option` / `from_str` / `from_range` / `from_range_inclusive` | native Blood source constructors (free `linq.from_*` and `Seq.from_*`): owned vec, borrowed-clone slice, map entries, set, optional 0/1, `str` chars, half-open and inclusive ranges |
 | `Where`/`Select`/`Count`/`Any`/`All`/`FindIndex` over arrays | slice layer | free `where_slice_copy`, `where_slice_clone`, `select_slice`, `count_where_slice` plus scalar-only `CountExt<T>` (`count_where`, `any_where`, `all_where`, `position`); non-consuming `[T]`; arrays auto-borrow for free functions and need a `[T]` coercion for trait methods; typed literals required in trait-call closures, and non-`Copy` method-call predicates need an annotated parameter or typed local |
 
 ### Form L mapping
@@ -651,9 +655,12 @@ zero-allocation; buffering adapters allocate and are noted below.
 | C# System.Linq | linq Form L (`linq.iter`) | Notes |
 |---|---|---|
 | `AsEnumerable` | `linq.iter.from(it)` | lazy module entry wrapping any `I: std.Iter<T>`; closest analogue, no `IEnumerable` hierarchy; one-shot cursor |
+| *(no direct C# analogue)* lazy sources | `from_vec` / `from_slice` / `from_map` / `from_set` / `from_option` / `from_str` / `from_chars` / `from_char_indices` | converter functions over native sources; owned/copied, streaming zero-allocation; `Chars`/`CharIndices` views require `from_str`/`from_chars`/`from_char_indices` |
 | `Where` | `where` / `where_with` | `fn(T) -> bool` capture-free pointer, or `linq.Pred<T>` policy; streaming zero-allocation |
 | `Select` | `select` / `select_with` | `fn(move T) -> U` or `linq.MapFn<T, U>`; streaming zero-allocation |
+| `Where` + `Select` fusion (no System.Linq name) | `filter_map` / `filter_map_with` | streaming zero-allocation predicate + projection (`fn(move T) -> Option<U>` or `linq.FilterMapper<T, U>` policy); `None` drops the element |
 | `SelectMany` | `select_many` | iterator callback `fn(move T) -> J` with concrete `J: std.Iter<U>`; streaming zero-allocation; flatten `Vec` via `linq.iter.from_vec` |
+| *(no C# analogue)* terminal-state guard | `fuse` | streaming zero-allocation wrapper making `.None` sticky (subsequent `next` keeps returning `.None`) |
 | `Concat` | `chain` | lazy canonical concatenation (no `concat` alias; eager `concat` stays); streaming zero-allocation |
 | `Take` / `Skip` | `take` / `skip` | `u64` counts; guarded countdowns (never decrement at zero), safe at `std.u64.MAX`; streaming zero-allocation |
 | `TakeWhile` / `SkipWhile` | `take_while` / `skip_while` (+ `take_while_with` / `skip_while_with`) | capture-free pointer or `linq.Pred<T>`; short-circuit after the first `false`; streaming zero-allocation |
@@ -670,11 +677,13 @@ zero-allocation; buffering adapters allocate and are noted below.
 | `Sum` / `Average` | `sum` / `average` | `T: linq.Num`; `sum` uses `checked_add` (`std.Overflow`; empty `zero()`); `average` returns `f64` (empty `std.NotFound`) |
 | `Min` / `Max` / `MinBy` / `MaxBy` | `min` / `max` / `min_by` / `max_by` | `Option<T>` on empty; ties keep first; NaN loses; key selector read-borrows |
 | `First` / `FirstOrDefault` | `first` / `first_opt` / `first_or_default` | `first` fails `std.NotFound` on empty; `first_opt` returns `Option<T>`; `first_or_default` requires `T: std.Default` |
+| predicate search / projection lookup (no direct System.Linq name) | `find` / `find_map` | short-circuit scan returning `Option<T>` / `Option<U>`; streaming terminal over the one-shot cursor |
 | `Last` / `LastOrDefault` | `last` / `last_opt` | `last` fails `std.NotFound` on empty; `last_opt` returns `Option<T>` |
 | `ElementAt` / `ElementAtOrDefault` | `element_at` / `element_at_opt` | 0-based `u64`; `element_at` fails `std.NotFound` out of range; `element_at_opt` returns `Option<T>`; equality-counter scan |
 | `ToList` / `ToDictionary` / `ToHashSet` / `ForEach` | `to_vec` / `to_map` / `to_set` / `each` | drain the pipeline; `to_map` fails `linq.Error.DuplicateKey` before the value selector; `each` accepts `fails E`; inline closures allowed |
 | `FindIndex` | `position` | returns `Option<u64>` 0-based index; short-circuits; `Option`, not `int` |
 | *(no C# analogue)* | `collect_result` / `ok_values` / `err_values` | Result-item core: `collect_result` returns `Result<Vec<T>, E>` short-circuiting at the first `.Err`; `ok_values`/`err_values` stream only `.Ok`/`.Err` payloads; stored lazy callbacks stay infallible |
+| *(no C# analogue)* policy traits | `linq.Pred.check` / `linq.MapFn.apply` / `linq.FilterMapper.apply` | stateful capture-free callback traits used by `_with` adapters; immutable state is read-borrowed per item and promises owned results |
 
 ### Form Q mapping
 
@@ -690,7 +699,7 @@ limitation.
 
 | C# System.Linq query syntax / operator | linq Form Q (`linq.query`) | Notes |
 |---|---|---|
-| `from x in source` | `linq.query.from(...)` / `linq.query.from_*` | entry/wrapper and eight `from_*` source builders over `Seq<T>`; eager/immediate |
+| `from x in source` | `linq.query.from(...)` / `linq.query.from_vec` / `from_slice` / `from_map` / `from_set` / `from_option` / `from_str` / `from_range` / `from_range_inclusive` | entry/wrapper and eight `from_*` source builders over `Seq<T>`; eager/immediate |
 | `where` | `.where(...)` | `T -> bool fails E`; delegates to `Seq.where`; implicit `?` propagation |
 | `select` | `.select(...)` | `(move T) -> U fails E`; delegates to `Seq.select` |
 | multiple `from` / `SelectMany` | `.select_many(...)` | `(move T) -> Vec<U>`; flattens in order; delegates to `Seq.select_many` |
@@ -724,8 +733,10 @@ frozen in [docs/contract.md](contract.md#typed-sql-builder-form-s) and
 |---|---|---|
 | `from x in source` | `linq.sql.from<T>()` / `from_as` / `from_query` / `from_cte` / `from_subquery` | typed `@derive(sql.Table)` source; aliases validated by `pkg/sql` |
 | `Where` | `where` / `where_if` | typed predicates; strict `Option` typing (`eq(..., None)` -> `IS NULL`, `ne(..., None)` -> `IS NOT NULL`); empty `IN` -> `1 = 0`, empty `NOT IN` -> `1 = 1`; SQL `NULL` 3VL differs from in-memory `None == None`; LIKE case-sensitivity caveat |
-| typed predicate handles (no direct C# System.Linq analogue) | `ColumnRef<T>` (`write_column`, `column_table`), `Operand<T>` (`write_expr`, `write_cmp`) | trait methods behind the typed predicates; `sql.Col<T>`/`Expr<T>` references render SQL, primitive/`Option`/`sql.Val` operands bind as parameters, and `column_table` returns `Some(table)` for `sql.Col<T>` (`None` for computed `Expr<T>`) |
+| typed predicate handles (no direct C# System.Linq analogue) | `ColumnRef<T>` (`write_column`, `column_table`), `Operand<T>` (`write_expr`, `write_cmp`) | trait methods behind the typed predicates; `sql.Col<T>`/`Expr<T>` references render SQL, primitive/`Option`/`sql.Val` operands bind as parameters, `column_table` returns `Some(table)` for `sql.Col<T>` (`None` for computed `Expr<T>`), `CompareOp` carries the comparison operator, and `TextKind` marks text columns/operands |
+| typed predicate helpers (C# `Where` predicate building blocks) | `eq` / `ne` / `lt` / `le` / `gt` / `ge` / `like` / `not_like` / `is_null` / `is_not_null` / `in_list` / `not_in_list` / `between` / `opt` / `where_if` | column/value predicates bind `sql.Val` parameters (`Option` `None` maps `eq`/`ne` to `IS NULL`/`IS NOT NULL`; ordering `None` records `sql.Error.Usage`); `opt(None, f)` drops the predicate |
 | `Select` / `SelectAs` | `select` / `select_as` / `select_query` | first explicit projection replaces default columns; `select_query` is a trusted raw escape hatch |
+| scalar projection expressions (no direct C# query-syntax name) | `val` / `col` / `col_as` / `add` / `sub` / `mul` / `div` / `lower` / `upper` / `coalesce` / `case_of` / `case_when` / `else_` / `end` | typed `Expr<T>` builders; arithmetic/text functions render bound operands; `case_of`/`case_when` return `SimpleCase`/`SimpleCaseR`/`SearchedCase` chains whose `else_` and `end` complete the CASE expression |
 | `OrderBy` / `ThenBy` | `order_by` items (`asc` / `desc` / `order`) | default explicit `NULLS LAST`; `order` selects `sql.Dir`/`sql.Nulls`; tie stability needs a tie-breaker |
 | `OrderByDescending` | `order_by(desc(...))` / `order(..., .Desc, ...)` | explicit `NULLS LAST` default |
 | `GroupBy` | `group_by` (+ `having`) | builder does not validate grouped columns; aggregate `NULL`/empty semantics documented |
@@ -738,14 +749,16 @@ frozen in [docs/contract.md](contract.md#typed-sql-builder-form-s) and
 | `Sum` / `Average` / `Min` / `Max` | `sum` / `avg` / `min` / `max` | aggregate expressions; ignore NULLs and return SQL NULL on empty/all-NULL input; PostgreSQL `SUM`/`AVG` result type follows the argument (`INTEGER` -> `SUM` `BIGINT` (`Val.Int`), `AVG` `NUMERIC` (`Val.Text`); `BIGINT` -> `NUMERIC` (`Val.Text`); `REAL`/`DOUBLE PRECISION` -> `Val.Real`, with `SUM(REAL)` `REAL`, `AVG(REAL)` `DOUBLE PRECISION`); `MIN`/`MAX` preserve argument type; `sql.pg` decodes `NUMERIC` results as `Val.Text` |
 | `Any` | `exists(sub)` | SQL `EXISTS` subquery (correlated via `col_as` outer alias) |
 | `Contains` | `in_list` / `in_subquery` | values bind as parameters; empty `in_list` -> `1 = 0`; `NULL` elements follow 3VL |
-| `Concat` / `Union` | `union` / `union_all` | compound arms; outer tail applies to the whole compound; `UNION ALL` works on both dialects |
+| common table expressions (no direct C# query-syntax name) | `cte` / `with` / `Cte` | `Cte` is the owned CTE definition (name plus body query) consumed by `with`; `from_cte` consumes it as a source |
+| `Concat` / `Union` | `union` / `union_all` | compound arms; outer tail applies to the whole compound; `UNION ALL` works on both dialects; `SetOp` enumerates `Union`, `UnionAll`, `Intersect`, `IntersectAll`, `Except`, `ExceptAll` |
 | `Intersect` / `Except` | `intersect` / `except` (+ `intersect_all` / `except_all`) | SQLite `INTERSECT ALL`/`EXCEPT ALL` gated (`sql.Error.Usage`); PostgreSQL renders; mixed set-op precedence differs (wrap in subquery) |
 | `DefaultIfEmpty` / `SelectMany` | join / subquery caveats | no direct SQL equivalent; use `left_join`, `from_subquery`, `exists`, `in_subquery` or explicit compound arms |
 | `Add` / `Insert` | `insert` / `set` / `set_many` / `default_values` | typed `InsertQ<T>`; single-row `set` or multi-row `set_many` (row-major params); values bound as `sql.Val`; deferred first-error-wins; `RETURNING` gated by `has_returning` |
 | `AddRange` / bulk | `set_many` / `sql.insert_many_chunked` | `set_many` is one multi-row statement (bind-limit gated); large batches use multiple statements or pkg/sql `sql.insert_many_chunked` (Db-coupled, no `RETURNING`/upsert/defaults) |
-| `AddOrUpdate` / upsert | `on_conflict` / `do_nothing` / `do_update` | conflict target required; `has_on_conflict` gate; v1 has no `excluded`, conflict `WHERE`, target filter/partial index or multi-row chunking |
-| `Update` / `ExecuteUpdate` | `update` / `set` / `set_null` / `set_default` / `set_if_some` / `apply_patch` | move-chain `UpdateQ<T>` over `sql.Update`; unbounded guard (`allow_unbounded`); patch via `sql.FieldPatch`/`std.FieldPatch`/`@derive(sql.Patch)`; no `with_prepare`; `to_query` re-encoding caveat |
+| `AddOrUpdate` / upsert | `on_conflict` / `do_nothing` / `do_update` | `ConflictMode` selects the upsert action (`None` / `DoNothing` / `DoUpdate`); conflict target required; `has_on_conflict` gate; v1 has no `excluded`, conflict `WHERE`, target filter/partial index or multi-row chunking |
+| `Update` / `ExecuteUpdate` | `update` / `set` / `set_null` / `set_default` / `set_if_some` / `set_patch` / `apply_patch` | move-chain `UpdateQ<T>` over `sql.Update`; unbounded guard (`allow_unbounded`); patch via `sql.FieldPatch`/`std.FieldPatch`/`@derive(sql.Patch)`; no `with_prepare`; `to_query` re-encoding caveat |
 | `ExecuteDelete` / `Remove` | `delete` / `where_eq` / `allow_unbounded` | mandatory WHERE guard (blank/empty predicate fails `Usage`); `returning_star` gated; `exec` returns affected rows |
+| write execution results (no direct C# query-syntax name) | `exec` / `returning_one` / `returning_opt` / `returning_all` | `exec` returns affected rows (`i64`); `returning_*` are `needs { sql.Db } fails { sql.Error }` helpers; typed `returning_*<R>` defaults to `RETURNING <R.columns()>` unless `returning_star` was called |
 | `ToList` / `ToArray` (SQL) | `query_as` | `needs { sql.Db } fails { sql.Error }`; annotated binding (`let rows: Vec<T> = q.query_as()?`); no `ToArray` and no `SelectQ.exec` |
 | `First` / `Single` / `FirstOrDefault` / `SingleOrDefault` (SQL) | `query_one` / `query_opt` | `query_one` fails `NotFound` on 0 rows and `Decode` on >1; `query_opt` returns `Option` (`None` on 0 rows, `Decode` on >1) |
 | `Count` / `Sum` / `Any` (scalar SQL) | `scalar` / `scalar_opt` | `FromVal` single-column decode; `scalar_opt` maps 0 rows or SQL `NULL` to `None`; `exists(sub)` covers SQL `EXISTS` |

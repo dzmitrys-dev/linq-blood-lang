@@ -98,6 +98,134 @@ class MappingGateTraitMethodTests(AuditTestBase):
         self.assertTrue(ok, issues)
 
 
+class HardenedGatesTests(AuditTestBase):
+    def test_gate_f_checks_word_boundaries_and_mapping_region(self):
+        self.write_minimal_source(namespace="linq", fn_name="eq")
+        docs = """
+            Vocabulary mentions eq outside the mapping section.
+
+            ## C# System.Linq mapping
+
+            | C# System.Linq | linq |
+            |---|---|
+            | `Where` | `equal` |
+
+            Form S type names: CompareOp, ConflictMode, Cte, SetOp, TextKind.
+
+            ## Explicit omissions
+
+            Cast, OfType, LongCount, AsEnumerable, AsQueryable, ToArray, Index, Range
+            """
+        self.write("docs/operators.md", docs)
+        issues, ok = doc_audit.check_mapping(doc_audit.parse_sources())
+        self.assertFalse(ok)
+        self.assertIn("eq", [item for _f, _l, item, _g in issues])
+
+        self.write_mapping_docs(["eq"])
+        issues, ok = doc_audit.check_mapping(doc_audit.parse_sources())
+        self.assertTrue(ok, issues)
+
+    def test_gate_f_omission_terms_use_word_boundaries(self):
+        self.write_minimal_source(namespace="linq", fn_name="foo")
+        docs = """
+            ## C# System.Linq mapping
+
+            | C# System.Linq | linq |
+            |---|---|
+            | `Where` | `foo` |
+
+            Form S type names: CompareOp, ConflictMode, Cte, SetOp, TextKind.
+
+            ## Explicit omissions
+
+            Broadcast, OfType, LongCount, AsEnumerable, AsQueryable, ToArray, Index, Range
+            """
+        self.write("docs/operators.md", docs)
+        issues, ok = doc_audit.check_mapping(doc_audit.parse_sources())
+        self.assertFalse(ok)
+        self.assertIn("Cast", [item for _f, _l, item, _g in issues])
+
+    def test_gate_c_requires_failure_wording_not_just_error_type(self):
+        self.write(
+            "src/foo.blood",
+            """
+            namespace linq
+
+            /// C# analogue returning `sql.Error.Usage` on bad input.
+            /// Example: `foo()`.
+            pub fn foo() -> u64 fails { sql.Error } { 1 }
+            """,
+        )
+        issues, counts = doc_audit.check_structure(doc_audit.parse_sources(), ["C"])
+        self.assertEqual(counts["missing_failure"], 1, issues)
+
+        self.write(
+            "src/foo.blood",
+            """
+            namespace linq
+
+            /// C# analogue that fails `sql.Error.Usage` on bad input.
+            /// Example: `foo()`.
+            pub fn foo() -> u64 fails { sql.Error } { 1 }
+            """,
+        )
+        issues, counts = doc_audit.check_structure(doc_audit.parse_sources(), ["C"])
+        self.assertEqual(counts["missing_failure"], 0, issues)
+
+    def test_gate_e_requires_canonical_example_marker(self):
+        self.write(
+            "src/foo.blood",
+            """
+            namespace linq
+
+            /// C# analogue, for example returning 1.
+            pub fn foo() -> u64 { 1 }
+            """,
+        )
+        issues, counts = doc_audit.check_structure(doc_audit.parse_sources(), ["E"])
+        self.assertEqual(counts["missing_example"], 1, issues)
+
+        self.write(
+            "src/foo.blood",
+            """
+            namespace linq
+
+            /// C# analogue.
+            /// Example: `foo()` returns 1.
+            pub fn foo() -> u64 { 1 }
+            """,
+        )
+        issues, counts = doc_audit.check_structure(doc_audit.parse_sources(), ["E"])
+        self.assertEqual(counts["missing_example"], 0, issues)
+
+    def test_gate_d_ignores_negated_laziness_wording(self):
+        self.write(
+            "src/foo.blood",
+            """
+            namespace linq.iter
+
+            /// C# analogue; not lazy and no buffering.
+            /// Example: `foo()`.
+            pub fn foo() -> u64 { 1 }
+            """,
+        )
+        issues, counts = doc_audit.check_structure(doc_audit.parse_sources(), ["D"])
+        self.assertEqual(counts["missing_laziness"], 1, issues)
+
+        self.write(
+            "src/foo.blood",
+            """
+            namespace linq.iter
+
+            /// C# analogue; streaming zero-allocation adapter.
+            /// Example: `foo()`.
+            pub fn foo() -> u64 { 1 }
+            """,
+        )
+        issues, counts = doc_audit.check_structure(doc_audit.parse_sources(), ["D"])
+        self.assertEqual(counts["missing_laziness"], 0, issues)
+
+
 class CliFailClosedTests(AuditTestBase):
     def setUp(self):
         super().setUp()

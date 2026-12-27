@@ -864,7 +864,7 @@ pub fn SelectQ.with_prepare<T>(move q: SelectQ<T>, mode: sql.PrepareMode) -> Sel
 /// builder without cloning. Runs dialect gates (rejecting SQLite `INTERSECT ALL`/`EXCEPT ALL`
 /// and deferred builder errors with `sql.Error.Usage`) and enforces the dialect bind-parameter
 /// limit (`dialect.caps().max_bind_params`: SQLite 32,766 / PostgreSQL 32,767) with
-/// `sql.Error.Usage`.
+/// `sql.Error.Usage`; fails `sql.Error` on those gates and bind-limit violations.
 /// Example: `linq.sql.from<User>().select(User.c().id).build(.Sqlite)`.
 pub fn SelectQ.build<T>(q: SelectQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error } {
     match gate_error(q, dialect) {
