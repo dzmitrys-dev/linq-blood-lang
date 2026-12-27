@@ -25,6 +25,9 @@ Give Blood developers one idiomatic, typed LINQ interface for data — from in-m
 ### Active
 
 - [ ] v0.2.0 (Phase 8): верные `count`/`sum`/`avg` и сортировка по индексу на PostgreSQL; `UPDATE` с выражением, `excluded`, сравнение `Option<T>` с `T`, `for_update`; CI с живым PostgreSQL (SQL-16..23, QUAL-07)
+- [ ] v0.2.0 (Phases 9–10): сайт, логотип, документация в одном коммите с кодом; релиз и продвижение (SITE, BRAND, DOCS, PROMO)
+- [ ] v0.3.0 (Phases 11–12): структуры, связи без N+1, постраничный вывод, безопасная запись (ORM-01..09)
+- [ ] v0.4.0 (Phase 13): доказательства готовности и заморозка API для Kardio (PROD-01..03)
 
 ### Out of Scope
 

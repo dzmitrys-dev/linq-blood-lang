@@ -1,9 +1,9 @@
-# Requirements: linq v0.2.0
+# Requirements: linq v0.2.0 – v0.4.0
 
 **Defined:** 2026-12-27
 **Core Value:** Give Blood developers one idiomatic, typed LINQ interface for data — from in-memory collections to SQL — so `linq` becomes the standard query library of the Blood ecosystem.
 
-Источник: ревью v0.1.0, `.planning/phases/08-sql-correctness-and-gaps/08-FINDINGS.md`. Требования v0.1.0: `.planning/milestones/v0.1.0-REQUIREMENTS.md`.
+Источник: ревью v0.1.0, `.planning/phases/08-sql-correctness-and-gaps/08-FINDINGS.md`; исследования `.planning/research/ORM-READINESS.md` и `.planning/research/PROMOTION.md`. Требования v0.1.0: `.planning/milestones/v0.1.0-REQUIREMENTS.md`.
 
 ## v0.2.0 Requirements
 
@@ -25,6 +25,44 @@
 
 - [ ] **QUAL-07**: CI запускает check, test, test --release, lint и doc-audit, а один набор запросов выполняется на SQLite и живом PostgreSQL с одинаковым ответом
 
+### Сайт, логотип и документация
+
+- [ ] **SITE-01**: Сайт на бесплатном GitHub Pages: главная, быстрый старт, четыре формы API, SQL, соответствие C#, замеры, ограничения и статус
+- [ ] **SITE-02**: Примеры кода на сайте и в README проходят `blood check` в CI, показанный SQL записан из реального запуска
+- [ ] **SITE-03**: Сборка создаёт `llms.txt`, sitemap, canonical и описания страниц и падает на битых ссылках
+- [ ] **BRAND-01**: Логотип в одном стиле с Kardio, выбранный владельцем: SVG для светлого и тёмного фона, favicon, картинка для соцсетей
+- [ ] **DOCS-01**: В `AGENTS.md` есть таблица «изменение → что обновить»; код и документация меняются одним коммитом
+- [ ] **DOCS-02**: CI падает, если примеры, версия или список операторов в документации расходятся с кодом
+
+### Продвижение
+
+- [ ] **PROMO-01**: На GitHub заполнены описание, темы, сайт, картинка и релиз с известными ограничениями
+- [ ] **PROMO-02**: Заявки в списки Blood поданы по правилам каждого списка
+- [ ] **PROMO-03**: Опубликована статья с воспроизводимыми замерами и честное сравнение с `pkg/sql` и Spatter
+- [ ] **PROMO-04**: Владелец утверждает каждый публичный текст; просьб о голосах и звёздах нет
+
+## v0.3.0 Requirements
+
+- [ ] **ORM-01**: Запрос возвращает нужную структуру и читает только её колонки
+- [ ] **ORM-02**: Join двух таблиц с одинаковыми именами колонок возвращает типизированную пару, left join даёт `Option`
+- [ ] **ORM-03**: Связанные записи загружаются одним вызовом с фильтром и порядком, без N+1
+- [ ] **ORM-04**: Запросы с псевдонимами и списками используют кэш подготовленных запросов
+- [ ] **ORM-05**: Постраничный вывод по ключу (keyset) вперёд и назад
+- [ ] **ORM-06**: Обновление с проверкой версии отличает устаревшую запись от отсутствующей
+- [ ] **ORM-07**: Большие вставки и upsert делятся на части, большие выборки читаются пачками
+- [ ] **ORM-08**: `where_required` отказывает при пустом условии
+- [ ] **ORM-09**: Поиск по тексту экранирует `%` и `_`
+
+## v0.4.0 Requirements
+
+- [ ] **PROD-01**: Каждый пункт списка готовности подтверждён тестом или опубликованным числом
+- [ ] **PROD-02**: CI проверяет несколько версий PostgreSQL и PgBouncer и ловит рост аллокаций и числа запросов
+- [ ] **PROD-03**: Метка запроса видна в `sql.SlowLog`, тест может запретить полное чтение таблицы
+
+## Не делаем
+
+Ленивую загрузку связей, отслеживание изменений, колбэки, скрытые глобальные фильтры и миграции. Причины: `ORM-READINESS.md`, раздел 1.
+
 ## Future Requirements
 
 Остаются из v0.1.0: NETM-01..03, CONV-01, EFF-01, SQLX-01 (без `for_update`, он стал SQL-22), SQLX-02, FUT-01..05.
@@ -42,10 +80,32 @@
 | SQL-22 | Phase 8 | Pending |
 | SQL-23 | Phase 8 | Pending |
 | QUAL-07 | Phase 8 | Pending |
+| SITE-01 | Phase 9 | Pending |
+| SITE-02 | Phase 9 | Pending |
+| SITE-03 | Phase 9 | Pending |
+| BRAND-01 | Phase 9 | Pending |
+| DOCS-01 | Phase 9 | Pending |
+| DOCS-02 | Phase 9 | Pending |
+| PROMO-01 | Phase 10 | Pending |
+| PROMO-02 | Phase 10 | Pending |
+| PROMO-03 | Phase 10 | Pending |
+| PROMO-04 | Phase 10 | Pending |
+| ORM-01 | Phase 11 | Pending |
+| ORM-02 | Phase 11 | Pending |
+| ORM-03 | Phase 11 | Pending |
+| ORM-04 | Phase 11 | Pending |
+| ORM-05 | Phase 12 | Pending |
+| ORM-06 | Phase 12 | Pending |
+| ORM-07 | Phase 12 | Pending |
+| ORM-08 | Phase 12 | Pending |
+| ORM-09 | Phase 12 | Pending |
+| PROD-01 | Phase 13 | Pending |
+| PROD-02 | Phase 13 | Pending |
+| PROD-03 | Phase 13 | Pending |
 
 **Coverage:**
-- v0.2.0 requirements: 9 total
-- Mapped to phases: 9
+- v0.2.0 – v0.4.0 requirements: 31 total
+- Mapped to phases: 31
 - Unmapped: 0 ✓
 
 ---

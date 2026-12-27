@@ -1,21 +1,21 @@
 ---
 gsd_state_version: "1.0"
 milestone: v0.2.0
-milestone_name: SQL Correctness and Gaps
+milestone_name: Correct, documented, announced
 current_phase: 8
 current_phase_name: SQL Correctness and Gaps
 status: planning
-stopped_at: Phase 07 complete — all phases complete
+stopped_at: Phases 8-13 planned from the v0.1.0 review and research
 last_updated: "2026-12-27T05:30:43.376Z"
 last_activity: 2026-12-27
 state_head: 7d925eeea1bbcaca2ea32822b901ae6aaefe7878
 progress:
-  total_phases: 1
+  total_phases: 3
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
   percent: 0
-last_activity_desc: Phase 8 added from the v0.1.0 review
+last_activity_desc: Phases 8-13 planned from the v0.1.0 review and research
 ---
 
 # Project State

@@ -3,7 +3,9 @@
 ## Milestones
 
 - ✅ **v0.1.0 Initial Release** — Phases 1-7 (shipped 2026-12-27)
-- 🚧 **v0.2.0 SQL Correctness and Gaps** — Phase 8 (planned)
+- 🚧 **v0.2.0 Correct, documented, announced** — Phases 8-10 (planned)
+- 📋 **v0.3.0 Rows, relations and paging** — Phases 11-12 (planned; Kardio Phase 4 needs it)
+- 📋 **v0.4.0 Production proof** — Phase 13 (planned)
 
 ## Phases
 
@@ -20,9 +22,20 @@
 
 </details>
 
-### 🚧 v0.2.0 SQL Correctness and Gaps (Planned)
+### 🚧 v0.2.0 Correct, documented, announced (Planned)
 
 - [ ] **Phase 8: SQL Correctness and Gaps** - Fix wrong counts, slow ordering and failing aggregates on PostgreSQL, and add the SQL that real apps need
+- [ ] **Phase 9: Site, Logo and Docs Discipline** - Give the package a site and a logo, and make docs change in the same commit as code
+- [ ] **Phase 10: Release and Promotion** - Release v0.2.0, enter the Blood lists and publish an honest technical article
+
+### 📋 v0.3.0 Rows, relations and paging (Planned)
+
+- [ ] **Phase 11: Rows and Relations** - Load a struct, a joined pair or a relation in one call, without N+1
+- [ ] **Phase 12: Paging and Safe Writes** - Cover list pages, large imports and concurrent edits
+
+### 📋 v0.4.0 Production proof (Planned)
+
+- [ ] **Phase 13: Production Proof** - Prove the checklist with tests and numbers, then freeze the API for Kardio
 
 ## Phase Details
 
@@ -42,7 +55,82 @@
   8. A column from a table outside the query is rejected before the database is reached, or the README states the limit.
   9. CI runs all gates, and one shared query suite passes on SQLite and a live PostgreSQL with equal answers.
   10. README, `docs/`, `blood-resource.json` and a changelog of behaviour changes are updated; the release is a new tag and `v0.1.0` is not rewritten.
-**Order**: CI and the shared suite first, so each defect starts as a failing test; then SQL-16..18; then the gaps.
+  11. The README lists the known defects of v0.1.0 and stops calling Form S complete until they are fixed. This is the first commit of the phase.
+**Order**: the README warning, then CI and the shared suite, so each defect starts as a failing test; then SQL-16..18; then the gaps.
+**Plans**: TBD
+
+### Phase 9: Site, Logo and Docs Discipline
+**Goal**: A newcomer understands from one page what `linq` does and what does not work yet, and no later change can leave the docs behind.
+**Depends on**: Phase 8
+**Requirements**: SITE-01, SITE-02, SITE-03, BRAND-01, DOCS-01, DOCS-02
+**Model**: the Kardio repository (`site/`, `AGENTS.md` "Keep docs in step", `docs/assets/`): reuse its Astro Starlight setup, checks and UI rules instead of inventing new ones.
+**Success Criteria** (what must be TRUE):
+  1. The owner picks a logo from several drawn options. It belongs to the same family as the Kardio logo, reads at 16 px, and exists as SVG for light and dark backgrounds, favicon and social preview.
+  2. The site is live on free GitHub Pages, in English: home page, quickstart, the four forms, SQL guide, C# mapping, benchmarks, limits, status.
+  3. The site and README say what is experimental: Blood is pre-alpha, its TLS and cryptography are unaudited, and planned features are marked as planned.
+  4. Every code sample on the site and in the README passes `blood check` in CI; SQL shown next to it is recorded from a real run.
+  5. The build writes `llms.txt`, `llms-full.txt`, a sitemap, canonical links and page descriptions; a script fails the build on broken links or missing metadata.
+  6. `AGENTS.md` has a table "change → what to update" for README, `docs/`, site, `blood-resource.json`, changelog, skill and `llms.txt`, placed outside the generated GSD blocks.
+  7. CI fails when recorded samples, the version or the operator list in the docs differ from the code.
+  8. A short agent skill shows how to use `linq` and is tested the same way as other samples.
+**UI hint**: yes
+**Plans**: TBD
+
+### Phase 10: Release and Promotion
+**Goal**: v0.2.0 is easy to find for Blood developers, and every public claim about it is true.
+**Depends on**: Phase 8, Phase 9
+**Requirements**: PROMO-01, PROMO-02, PROMO-03, PROMO-04
+**Input**: `.planning/research/PROMOTION.md` (channels, rules with links, what not to do)
+**Success Criteria** (what must be TRUE):
+  1. GitHub has a description, topics, homepage, social preview, CI badge and a release with behaviour changes and known limits.
+  2. `linq` is submitted to each Blood list whose rules it meets, one request per list, after that list's own checks pass locally.
+  3. The article about `NULLS LAST` and PostgreSQL indexes is published with a script and query plans that anyone can repeat; timings come from repeated runs, not from one.
+  4. A fair comparison page covers at least `pkg/sql` and Spatter, with what each does better.
+  5. The owner approves every public text before it is posted, writes the Hacker News and Habr texts personally, and decides about the stars that the HOL list requires.
+  6. Free metrics (questions from strangers, dependants, traffic every two weeks) are written down for the first eight weeks.
+**Plans**: TBD
+
+### Phase 11: Rows and Relations
+**Goal**: One call loads a struct, a joined pair or a relation, with a fixed number of statements.
+**Depends on**: Phase 8
+**Requirements**: ORM-01, ORM-02, ORM-03, ORM-04
+**Input**: `.planning/research/ORM-READINESS.md` sections 3 and 6
+**Success Criteria** (what must be TRUE):
+  1. `into<R>()` selects only the columns of `R`; an unknown column fails before any query runs.
+  2. `Joined<A, B>` decodes two tables that both have `id`; a left join gives `Option<B>`.
+  3. `load_by` runs one statement per chunk of keys, removes duplicate keys and runs nothing for an empty list.
+  4. `load_by` accepts filters, order and nullable foreign keys; 100 parents with three relations take four statements, checked with `sql.QueryBudget`.
+  5. Aliased joins and lists reuse prepared statements, proved by a cache counter.
+  6. All of this passes on SQLite and live PostgreSQL.
+**Prototype first**: `Joined<A, B>` as a generic `sql.Row`; `= ANY($1)` against an `IN` list for 1, 100 and 10,000 keys.
+**Plans**: TBD
+
+### Phase 12: Paging and Safe Writes
+**Goal**: List pages, large imports and concurrent edits are short to write and correct.
+**Depends on**: Phase 11
+**Requirements**: ORM-05, ORM-06, ORM-07, ORM-08, ORM-09
+**Success Criteria** (what must be TRUE):
+  1. Keyset paging works forwards and backwards with mixed directions, visits every row once when sort values repeat, and uses an index on PostgreSQL.
+  2. A key that is not unique or can be NULL is refused with a clear error.
+  3. A versioned update reports a stale row separately from a missing one; of two writers with the same version exactly one succeeds.
+  4. A 100,000-row upsert is split into chunks and is all or nothing; duplicate keys give a clear error.
+  5. `each_batch` keeps memory flat on 1,000,000 rows.
+  6. `where_required` refuses an empty predicate on select, update and delete, so a broken access rule never returns every row.
+  7. `contains` and `starts_with` escape `%` and `_` from user input.
+**Plans**: TBD
+
+### Phase 13: Production Proof
+**Goal**: Evidence replaces promises, and the API is frozen for Kardio.
+**Depends on**: Phase 12
+**Requirements**: PROD-01, PROD-02, PROD-03
+**Success Criteria** (what must be TRUE):
+  1. Every item of the checklist in `ORM-READINESS.md` section 4 has a test or a published number.
+  2. CI covers the oldest supported and the current PostgreSQL, and PgBouncer in transaction mode.
+  3. CI fails when allocations or statement counts grow.
+  4. A query tag appears in `sql.SlowLog` output and does not turn off prepared statements.
+  5. A plan helper fails a test on an unexpected full table scan.
+  6. A sample Kardio app passes with a pinned `linq` version.
+**Note**: this does not make apps production ready while Blood itself is pre-alpha; the docs say so.
 **Plans**: TBD
 
 ## Archive
@@ -65,3 +153,8 @@
 | 6. SQL Writes, Execution & Transactions | 6/6 | Complete | 2026-12-27 |
 | 7. Quality Gates, Docs & Publish Readiness | 6/6 | Complete | 2026-12-27 |
 | 8. SQL Correctness and Gaps | 0/0 | Not started | - |
+| 9. Site, Logo and Docs Discipline | 0/0 | Not started | - |
+| 10. Release and Promotion | 0/0 | Not started | - |
+| 11. Rows and Relations | 0/0 | Not started | - |
+| 12. Paging and Safe Writes | 0/0 | Not started | - |
+| 13. Production Proof | 0/0 | Not started | - |

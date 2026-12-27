@@ -7,6 +7,16 @@
       "number": "8",
       "name": "SQL Correctness and Gaps",
       "status": "pending"
+    },
+    {
+      "number": "9",
+      "name": "Site, Logo and Docs Discipline",
+      "status": "pending"
+    },
+    {
+      "number": "10",
+      "name": "Release and Promotion",
+      "status": "pending"
     }
   ],
   "next": {
