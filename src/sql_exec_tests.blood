@@ -1,0 +1,151 @@
+namespace linq
+
+/// Table fixture for SELECT execution helper and transaction tests (table `xusers`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "xusers")
+pub struct XUser {
+    pub id: i64,
+    @sql.Table(unique: true) pub email: str,
+    pub bio: Option<str>,
+    pub age: i64
+}
+
+/// Row fixture projecting an aliased `email_addr` column (`@sql.Row(column: ...)`).
+@derive(sql.Row, Eq, Show)
+pub struct XEmailRow {
+    @sql.Row(column: "email_addr") pub email: str
+}
+
+/// Row fixture projecting a single `age` column.
+@derive(Copy, sql.Row)
+pub struct XAgeRow {
+    pub age: i64
+}
+
+/// Row fixture projecting a single `id` column.
+@derive(Copy, sql.Row)
+pub struct XIdRow {
+    pub id: i64
+}
+
+test "sql exec select helpers sqlite" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(XUser.create_table_sql(.Sqlite))?
+        let _ = sql.exec(
+            "INSERT INTO \"xusers\" (\"id\", \"email\", \"bio\", \"age\") VALUES (?, ?, ?, ?)",
+            [sql.int(1), sql.text("alice@example.com"), sql.text("bio"), sql.int(30)]
+        )?
+        let _ = sql.exec(
+            "INSERT INTO \"xusers\" (\"id\", \"email\", \"bio\", \"age\") VALUES (?, ?, ?, ?)",
+            [sql.int(2), sql.text("bob@example.com"), sql.Val.Null, sql.int(17)]
+        )?
+
+        let q = linq.sql.from<XUser>()
+            .where(linq.sql.ge(XUser.c().age, 18i64))
+            .order_by(linq.sql.asc(XUser.c().id))
+        let rows: Vec<XUser> = q.query_as()?
+        std.test.assert_eq("exec select rows len", rows.len(), 1u64)
+        std.test.assert_eq("exec select rows email", rows[0].email, "alice@example.com")
+        let one: XUser = q.query_one()?
+        std.test.assert_eq("exec select one id", one.id, 1i64)
+        let opt: Option<XUser> = q.query_opt()?
+        assert opt is Option.Some { .. }
+
+        let missing: Option<XUser> = linq.sql.from<XUser>()
+            .where(linq.sql.eq(XUser.c().id, 999i64))
+            .query_opt()?
+        assert missing is Option.None
+        let none_one: Result<XUser, sql.Error> = try linq.sql.from<XUser>()
+            .where(linq.sql.eq(XUser.c().id, 999i64))
+            .query_one()
+        assert none_one.is_err()
+
+        let cnt: i64 = linq.sql.from<XUser>()
+            .where(linq.sql.gt(XUser.c().age, 0i64))
+            .count()
+            .scalar()?
+        std.test.assert_eq("exec select count scalar", cnt, 2i64)
+        let cnt_opt: Option<i64> = linq.sql.from<XUser>().count().scalar_opt()?
+        match cnt_opt {
+            Option.Some { value } => std.test.assert_eq("exec select count opt", value, 2i64),
+            Option.None => assert false
+        }
+        let bio_null: Option<str> = linq.sql.from<XUser>()
+            .where(linq.sql.eq(XUser.c().id, 2i64))
+            .select(XUser.c().bio)
+            .scalar_opt()?
+        assert bio_null is Option.None
+        let none_scalar: Option<i64> = linq.sql.from<XUser>()
+            .where(linq.sql.eq(XUser.c().id, 999i64))
+            .select(XUser.c().age)
+            .scalar_opt()?
+        assert none_scalar is Option.None
+        let none_scalar_hard: Result<i64, sql.Error> = try linq.sql.from<XUser>()
+            .where(linq.sql.eq(XUser.c().id, 999i64))
+            .select(XUser.c().age)
+            .scalar()
+        assert none_scalar_hard.is_err()
+
+        let by_alias: Vec<XEmailRow> = linq.sql.from<XUser>()
+            .select_as(XUser.c().email, "email_addr")
+            .query_as()?
+        std.test.assert_eq("exec select alias len", by_alias.len(), 2u64)
+        std.test.assert_eq("exec select alias email", by_alias[0].email, "alice@example.com")
+
+        let extra: Vec<XIdRow> = linq.sql.from<XUser>().query_as()?
+        std.test.assert_eq("exec select extra ignored len", extra.len(), 2u64)
+        let dup: Result<Vec<XIdRow>, sql.Error> = try linq.sql.from<XUser>()
+            .select(XUser.c().id)
+            .select(XUser.c().id)
+            .query_as()
+        assert dup.is_err()
+        let missing_col: Result<Vec<XAgeRow>, sql.Error> = try linq.sql.from<XUser>()
+            .select(XUser.c().id)
+            .query_as()
+        assert missing_col.is_err()
+    }
+}
+
+test "sql exec row decode matrix" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        let bad_f64: Result<f64, sql.Error> = try sql.scalar<f64>("SELECT 1", [])
+        assert bad_f64.is_err()
+        let bad_i64: Result<i64, sql.Error> = try sql.scalar<i64>("SELECT 1.5", [])
+        assert bad_i64.is_err()
+        let bad_u64: Result<u64, sql.Error> = try sql.scalar<u64>("SELECT -1", [])
+        assert bad_u64.is_err()
+        let ok_bool: Result<bool, sql.Error> = try sql.scalar<bool>("SELECT 1", [])
+        assert ok_bool.is_ok()
+        let bad_str: Result<str, sql.Error> = try sql.scalar<str>("SELECT 1", [])
+        assert bad_str.is_err()
+        let dup: Result<XIdRow, sql.Error> = try sql.returning_one<XIdRow>(
+            "SELECT 1 AS \"id\", 2 AS \"id\"",
+            []
+        )
+        assert dup.is_err()
+        let extra: Result<XIdRow, sql.Error> = try sql.returning_one<XIdRow>(
+            "SELECT 1 AS \"id\", 'x' AS \"other\"",
+            []
+        )
+        assert extra.is_ok()
+        let missing: Result<XAgeRow, sql.Error> = try sql.returning_one<XAgeRow>("SELECT 1 AS \"id\"", [])
+        assert missing.is_err()
+    }
+}
+
+test "sql exec deferred errors" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        let r: Result<Vec<XUser>, sql.Error> = try linq.sql.from_as<XUser>("bad alias").query_as()
+        match move r {
+            .Err(e) => { std.test.assert_eq("exec deferred bad alias query_as err", e, sql.Error.Usage) },
+            .Ok(_) => assert false
+        }
+        let r2: Result<Vec<XUser>, sql.Error> = try linq.sql.from_query<XUser>(sql.frag("")).query_as()
+        assert r2.is_err()
+        let r3: Result<i64, sql.Error> = try linq.sql.from_as<XUser>("bad alias").scalar()
+        match move r3 {
+            .Err(e) => { std.test.assert_eq("exec deferred bad alias scalar err", e, sql.Error.Usage) },
+            .Ok(_) => assert false
+        }
+    }
+}
