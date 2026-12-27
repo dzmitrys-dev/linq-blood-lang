@@ -93,8 +93,8 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Quality Deliverables
 
-- [ ] **QUAL-01**: Таблица соответствия C# System.Linq → `linq` в документации, включая отличия перегрузок, семантические заметки и omissions (`Cast`, `OfType`, `LongCount`, `AsEnumerable`/`AsQueryable`, `ToArray`, `Index`/`Range`)
-- [ ] **QUAL-02**: `///`-документация на каждый публичный оператор (C#-аналог, формы, laziness/buffering, failures, пример)
+- [x] **QUAL-01**: Таблица соответствия C# System.Linq → `linq` в документации, включая отличия перегрузок, семантические заметки и omissions (`Cast`, `OfType`, `LongCount`, `AsEnumerable`/`AsQueryable`, `ToArray`, `Index`/`Range`)
+- [x] **QUAL-02**: `///`-документация на каждый публичный оператор (C#-аналог, формы, laziness/buffering, failures, пример)
 - [x] **QUAL-03**: Четыре запускаемых примера (E/L/Q/S), компилируются и проходят; живут вне библиотечного пакета (tests/workspace)
 - [x] **QUAL-04**: Тесты: `blood test` проходит по всем формам, parity-тесты (eager vs lazy/DSL), edge-cases (empty/one/many/ties/NaN/overflow/ordering), `blood lint` чистый
 - [ ] **QUAL-05**: Бенчмарки с замерами аллокаций: eager vs lazy vs прямые циклы; streaming-операции подтверждены `@budget`, буферизующие измеряются отдельно; воспроизводимо через `blood bench`/`profile`
@@ -230,8 +230,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SQL-13 | Phase 5 | Complete |
 | SQL-14 | Phase 6 | Complete |
 | SQL-15 | Phase 6 | Complete |
-| QUAL-01 | Phase 7 | Pending |
-| QUAL-02 | Phase 7 | Pending |
+| QUAL-01 | Phase 7 | Complete |
+| QUAL-02 | Phase 7 | Complete |
 | QUAL-03 | Phase 7 | Complete |
 | QUAL-04 | Phase 7 | Complete |
 | QUAL-05 | Phase 7 | Pending |
