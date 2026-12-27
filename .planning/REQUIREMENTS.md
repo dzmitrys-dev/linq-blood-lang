@@ -13,7 +13,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **PKG-02**: Библиотека проходит `blood check`, `blood test`, `blood lint` без ошибок; lint-конфиг настроен (в т.ч. `unmarked_copy`)
 - [x] **PKG-03**: Единый словарь имён: операторы в `snake_case` по System.Linq, один канонический оператор на операцию (без дублей `map`/`filter`), `filter_map` — единственное документированное дополнение
 - [x] **PKG-04**: Документированный семантический контракт: пустые последовательности, ties, ошибки, overflow/NaN, порядок, ownership/move-конвенции
-- [ ] **PKG-05**: Все четыре формы API доступны из одного пакета в модулях `linq`, `linq.iter`, `linq.query`, `linq.sql`
+- [x] **PKG-05**: Все четыре формы API доступны из одного пакета в модулях `linq`, `linq.iter`, `linq.query`, `linq.sql`
 
 ### Eager / Fluent Pipeline (`linq.from`)
 
@@ -80,16 +80,16 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **SQL-03**: SELECT builder: typed projections/алиасы, `from`, `distinct`, `where`, `order_by` (asc/desc + nulls placement), `limit`/`offset`, `first()` (auto `LIMIT 1`), `count()`
 - [x] **SQL-04**: Joins: inner/left с typed `on`-предикатом и алиасами таблиц
 - [x] **SQL-05**: Grouping/агрегаты: `group_by`, `having`, `count`/`sum`/`avg`/`min`/`max`-выражения, типизированные по колонке/выражению
-- [ ] **SQL-06**: INSERT: typed row insert, multi-row insert, default-колонки, `returning*` (capability-gated)
-- [ ] **SQL-07**: UPDATE: typed `set`, `set_null`/`set_default`, `set_if_some`, patch через `sql.Patch`/`sql.FieldPatch`, unbounded guard, `returning*`
-- [ ] **SQL-08**: DELETE с обязательным WHERE guard (если не разрешён явный unbounded) и `returning*`
-- [ ] **SQL-09**: Upsert `on_conflict` (`do nothing` / `do update`) с проверкой `DialectCaps`
+- [x] **SQL-06**: INSERT: typed row insert, multi-row insert, default-колонки, `returning*` (capability-gated)
+- [x] **SQL-07**: UPDATE: typed `set`, `set_null`/`set_default`, `set_if_some`, patch через `sql.Patch`/`sql.FieldPatch`, unbounded guard, `returning*`
+- [x] **SQL-08**: DELETE с обязательным WHERE guard (если не разрешён явный unbounded) и `returning*`
+- [x] **SQL-09**: Upsert `on_conflict` (`do nothing` / `do update`) с проверкой `DialectCaps`
 - [x] **SQL-10**: Render/bind: `build(dialect) -> (str, Vec<Val>)`, `to_sql(dialect)`, `?`/`$1` через `pkg/sql`, `DialectCaps`-проверки, IN-list bind-limit chunking, identifier quoting, инвариант «все значения — параметры»
-- [ ] **SQL-11**: Execution: `exec`, `query_as<T: sql.Row>`, `query_one`, `query_opt`, `scalar`, `scalar_opt`; `needs { sql.Db } fails { sql.Error }`; работает внутри `sql.tx`/`sql.tx_write`/`sql.tx_with`
-- [ ] **SQL-12**: Диалекты SQLite + PostgreSQL: runtime `sql.Dialect`/`DialectCaps` для обоих; `sql.sqlite` исполнение в `sql.sqlite.Memory`; `sql.pg` — поддерживаемый backend + test-зависимость с golden SQL для PostgreSQL и live-интеграцией, когда сервер/CI доступен
+- [x] **SQL-11**: Execution: `exec`, `query_as<T: sql.Row>`, `query_one`, `query_opt`, `scalar`, `scalar_opt`; `needs { sql.Db } fails { sql.Error }`; работает внутри `sql.tx`/`sql.tx_write`/`sql.tx_with`
+- [x] **SQL-12**: Диалекты SQLite + PostgreSQL: runtime `sql.Dialect`/`DialectCaps` для обоих; `sql.sqlite` исполнение в `sql.sqlite.Memory`; `sql.pg` — поддерживаемый backend + test-зависимость с golden SQL для PostgreSQL и live-интеграцией, когда сервер/CI доступен
 - [x] **SQL-13**: Расширенный SQL в v1: subqueries (`EXISTS`, `IN (SELECT)`), CTEs (`WITH`), set operations (`UNION`/`INTERSECT`/`EXCEPT`), scalar expressions (арифметика, `lower`/`upper`, `coalesce`, `CASE`)
-- [ ] **SQL-14**: SQL-тесты: `sql.Recorder(dialect)` для проверки SQL text/params, golden SQL для `.Sqlite` и `.Postgres`, roundtrip-интеграция в `sql.sqlite.Memory`, dialect capability-тесты
-- [ ] **SQL-15**: Совместимость с `pkg/sql`: `sql.Row` decode, `sql.Patch`/`FieldPatch`, `sql.Recorder`, `sql.Tx`; coexistence и границы с `sql.migrate`/`@derive(sql.Table)` документированы
+- [x] **SQL-14**: SQL-тесты: `sql.Recorder(dialect)` для проверки SQL text/params, golden SQL для `.Sqlite` и `.Postgres`, roundtrip-интеграция в `sql.sqlite.Memory`, dialect capability-тесты
+- [x] **SQL-15**: Совместимость с `pkg/sql`: `sql.Row` decode, `sql.Patch`/`FieldPatch`, `sql.Recorder`, `sql.Tx`; coexistence и границы с `sql.migrate`/`@derive(sql.Table)` документированы
 
 ### Quality Deliverables
 
@@ -165,7 +165,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | PKG-02 | Phase 1 | Complete |
 | PKG-03 | Phase 1 | Complete |
 | PKG-04 | Phase 1 | Complete |
-| PKG-05 | Phase 6 | Pending |
+| PKG-05 | Phase 6 | Complete |
 | EAGER-01 | Phase 1 | Complete |
 | EAGER-02 | Phase 1 | Complete |
 | EAGER-03 | Phase 1 | Complete |
@@ -220,16 +220,16 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SQL-03 | Phase 5 | Complete |
 | SQL-04 | Phase 5 | Complete |
 | SQL-05 | Phase 5 | Complete |
-| SQL-06 | Phase 6 | Pending |
-| SQL-07 | Phase 6 | Pending |
-| SQL-08 | Phase 6 | Pending |
-| SQL-09 | Phase 6 | Pending |
+| SQL-06 | Phase 6 | Complete |
+| SQL-07 | Phase 6 | Complete |
+| SQL-08 | Phase 6 | Complete |
+| SQL-09 | Phase 6 | Complete |
 | SQL-10 | Phase 5 | Complete |
-| SQL-11 | Phase 6 | Pending |
-| SQL-12 | Phase 6 | Pending |
+| SQL-11 | Phase 6 | Complete |
+| SQL-12 | Phase 6 | Complete |
 | SQL-13 | Phase 5 | Complete |
-| SQL-14 | Phase 6 | Pending |
-| SQL-15 | Phase 6 | Pending |
+| SQL-14 | Phase 6 | Complete |
+| SQL-15 | Phase 6 | Complete |
 | QUAL-01 | Phase 7 | Pending |
 | QUAL-02 | Phase 7 | Pending |
 | QUAL-03 | Phase 7 | Pending |

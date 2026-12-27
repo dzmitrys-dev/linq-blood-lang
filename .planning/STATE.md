@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 06
 current_phase_name: SQL Writes, Execution & Transactions
-status: executing
-stopped_at: Completed 06-05-PLAN.md
-last_updated: "2026-12-27T00:24:59.513Z"
+status: verifying
+stopped_at: Completed 06-06-PLAN.md
+last_updated: "2026-12-27T00:33:47.386Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 05 complete, transitioned to Phase 6
-state_head: d6b85ce181fc586362e0cb4085899203c33e0dfd
+state_head: d1a181849665838cac03f9fdca7b06b655197557
 progress:
   total_phases: 7
   completed_phases: 5
   total_plans: 32
-  completed_plans: 31
+  completed_plans: 32
   percent: 71
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 
 Phase: 06 (SQL Writes, Execution & Transactions) — READY TO EXECUTE
 Plan: 6 of 6
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-27 — Phase 05 complete, transitioned to Phase 6
 Progress: [███████░░░] 71%
 
@@ -90,6 +90,7 @@ Progress: [███████░░░] 71%
 | Phase 06 P03 | 4 min (254 s) | 2 tasks | 2 files |
 | Phase 06 P04 | 3 min (201 s) | 2 tasks | 2 files |
 | Phase 06 P05 | 2 min (165 s) | 3 tasks | 3 files |
+| Phase 06 P06 | 6 min (382 s) | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -289,6 +290,12 @@ Recent decisions affecting current work:
 - [Phase 06]: Tasks in 06-05 are type auto without tdd=true (test-only against already implemented 06-01..06-04 API), so no TDD RED/GREEN commit sequence applies; commits are three test(06-05) commits
 - [Phase 06]: Shared requirements PKG-05, SQL-06, SQL-07, SQL-08, SQL-09, SQL-11, SQL-12, SQL-14, SQL-15 stayed blocked by the ready-ids gate because sibling 06-06 declares all of them without a SUMMARY yet; none marked complete here
 - [Phase 06]: Task 2 Recorder tx tests push_exec(1i64) alongside push_begin because sql.Recorder defaults Exec to 0; Task 1 savepoint helper uses Result match instead of bare assert to keep needs { sql.Db } fails { sql.Error } (both confined to new test files)
+- [Phase 06]: Docs document only implemented 06-01..06-05 APIs (canonical .where, upsert v1 limits, no auto chunking, no UpdateQ.with_prepare, no SelectQ.exec, no free execution functions, live PG optional)
+- [Phase 06]: Consumer manifest docs record exact Dep+Grant lines, explain caps-omitted package.blood, and list SQLite (sql.sqlite.Memory) and PostgreSQL (sql.pg) adapter manifests with the unaudited crypto/TLS caveat (D-09, D-10, PKG-05)
+- [Phase 06]: Recorded Open Question decisions: UpdateQ.to_query/to_query_for re-encoding caveat for raw sql.frag literal ?/$n, live PostgreSQL optional/CI, PG NUMERIC -> Val.Text for SUM(BIGINT)/AVG(INTEGER/BIGINT), PgBouncer PoolConfig { stmt_cache: .Off } (D-06, D-08, SQL-12, SQL-15)
+- [Phase 06]: Full Phase 6 gate observed: blood check ok; blood test and blood test --release 196 passed failed=0; blood lint ok: 0 lint findings; blood pkg lock --offline pkg: 9 verified dependencies; guard confirms no caps ceiling, unchanged package.lock/blood-lint.json from 5cfeb11, no fn main and no non-test sql.pg/sql.sqlite (D-10)
+- [Phase 06]: Fresh Git consumer smoke (file:// local tag v0.1.0, Dep+Grant .Clock) resolved pkg: 2 verified dependencies and ok: check
+- [Phase 06]: Both 06-06 tasks are documentation/README-only type auto without tdd=true, so no TDD RED/GREEN commit sequence applies
 
 ### Pending Todos
 
@@ -307,6 +314,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T00:24:59.334Z
-Stopped at: Completed 06-05-PLAN.md
+Last session: 2026-12-27T00:33:47.172Z
+Stopped at: Completed 06-06-PLAN.md
 Resume file: None
