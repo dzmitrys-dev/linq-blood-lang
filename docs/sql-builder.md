@@ -388,8 +388,10 @@ caching:
   `col_as`.
 - Dynamic-shape: aliases and identifiers passed through `push_ident` /
   `sql.ident` (including `from_as`, join aliases, `select_as` aliases, CTE
-  names, `from_cte`, `count()`'s `"count"` alias) and `in_list` /
-  `not_in_list` values.
+  names, `from_cte`, `count()`'s `"count"` alias), `sql.unsafe_raw`, and
+  `in_list` / `not_in_list` values. `UpdateQ` propagates dynamic shape from
+  predicates appended through `where`/`where_if`/`where_eq` into both
+  `sql.Update` execution and the re-encoded `to_query`/`to_query_for` queries.
 
 Use `with_prepare(sql.PrepareMode.Always)` to force prepared-statement caching
 for dynamic-shape queries, or `with_prepare(sql.PrepareMode.Never)` to disable
@@ -527,7 +529,9 @@ lexical span rules (skipping quoted literals/identifiers, comments, and
 PostgreSQL dollar-quoted literals) and checked `u64` placeholder numbering, so
 literal `?`/`$n` inside them is preserved; an unquoted placeholder-shaped token
 in a raw `sql.frag` is still interpreted as a placeholder (count/sequence
-mismatch fails `sql.Error.Usage`). `to_query()` tries `.Sqlite`, falls back to
+mismatch fails `sql.Error.Usage`). The re-encoded `sql.Query` preserves the
+dynamic-shape flag of `q`'s WHERE predicates that `sql.Update` itself tracks.
+`to_query()` tries `.Sqlite`, falls back to
 `.Postgres` when the SQLite render fails (for example `DEFAULT` gated on
 SQLite), applies only the structural guards (deferred error, non-empty SET,
 WHERE/unbounded) and does **not** apply dialect capability gates or the

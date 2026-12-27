@@ -925,8 +925,12 @@ Form S has **no 1:1 equivalence** with the in-memory forms for `group_by`,
   `Col.of`, `col_as`) keep the static-shape flag for automatic statement
   caching under `sql.PrepareMode.Auto`.
 - Identifiers through `push_ident`/`sql.ident` (aliases in `from_as`, joins,
-  `select_as`, CTE names, `from_cte`, `count()`'s `"count"` alias) and
-  `in_list`/`not_in_list` mark the query dynamic-shape.
+  `select_as`, CTE names, `from_cte`, `count()`'s `"count"` alias),
+  `sql.unsafe_raw`, and `in_list`/`not_in_list` mark the query dynamic-shape.
+- `UpdateQ` tracks dynamic-shape predicates appended through `where`/
+  `where_if`/`where_eq` and propagates that flag into `sql.Update` and into
+  the re-encoded `to_query`/`to_query_for` queries, so `PrepareMode.Auto`
+  skips automatic caching on both execution paths for dynamic shapes.
 - `with_prepare(mode)` attaches a `sql.PrepareMode` and propagates it through
   `to_query`, `to_query_for` and `build`; use `sql.PrepareMode.Always` to
   cache dynamic-shape queries.
@@ -1059,7 +1063,8 @@ new dependency (`pkg/sql` remains the only runtime dependency).
   dollar-quoted literals) and checked `u64` placeholder numbering, so literal
   `?`/`$n` inside them is preserved; an unquoted placeholder-shaped token in
   raw `sql.frag` is still interpreted as a placeholder (count/sequence
-  mismatch fails `sql.Error.Usage`). `to_query()` tries `.Sqlite`, then
+  mismatch fails `sql.Error.Usage`). The re-encoded `sql.Query` preserves the
+  dynamic-shape flag of `q`'s tracked WHERE predicates. `to_query()` tries `.Sqlite`, then
   `.Postgres`, and applies only structural guards (deferred error, non-empty
   SET, WHERE/unbounded) without dialect gates or the bind limit;
   `to_query_for(dialect)` applies gates and the bind limit and returns an

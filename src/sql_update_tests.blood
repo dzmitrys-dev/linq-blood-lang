@@ -470,6 +470,58 @@ test "sql write update to_query and bind limit" {
     assert r_over_pg.is_ok()
 }
 
+test "sql write update to_query preserves dynamic shape" {
+    let q_dyn = linq.sql.update<UUser>()
+        .set(UUser.c().age, 1i64)
+        .where(sql.ident("id"))
+    let tq_dyn = q_dyn.to_query_for(.Postgres)
+    assert tq_dyn.is_ok()
+    let shown_dyn: str = ""
+    std.Show.show(tq_dyn, mut shown_dyn)
+    assert shown_dyn.contains("static_shape: false")
+    let tq_dyn_neutral = q_dyn.to_query()
+    assert tq_dyn_neutral.is_ok()
+    let shown_dyn_neutral: str = ""
+    std.Show.show(tq_dyn_neutral, mut shown_dyn_neutral)
+    assert shown_dyn_neutral.contains("static_shape: false")
+    let (s_dyn_pg, p_dyn_pg) = q_dyn.build(.Postgres)?
+    let (tq_dyn_s, tq_dyn_p) = tq_dyn.build(.Postgres)?
+    std.test.assert_eq("update dynamic to_query_for pg sql parity", tq_dyn_s, s_dyn_pg)
+    std.test.assert_eq("update dynamic to_query_for pg params parity", tq_dyn_p, p_dyn_pg)
+
+    let q_unsafe = linq.sql.update<UUser>()
+        .set(UUser.c().age, 2i64)
+        .where(sql.unsafe_raw("age > 10"))
+    let tq_unsafe = q_unsafe.to_query_for(.Postgres)
+    assert tq_unsafe.is_ok()
+    let shown_unsafe: str = ""
+    std.Show.show(tq_unsafe, mut shown_unsafe)
+    assert shown_unsafe.contains("static_shape: false")
+
+    let q_in = linq.sql.update<UUser>()
+        .set(UUser.c().age, 3i64)
+        .where(linq.sql.in_list(UUser.c().id, [1i64, 2i64]))
+    let tq_in = q_in.to_query_for(.Postgres)
+    assert tq_in.is_ok()
+    let shown_in: str = ""
+    std.Show.show(tq_in, mut shown_in)
+    assert shown_in.contains("static_shape: false")
+
+    let q_static = linq.sql.update<UUser>()
+        .set(UUser.c().age, 4i64)
+        .where(linq.sql.eq(UUser.c().id, 1i64))
+    let tq_static = q_static.to_query_for(.Postgres)
+    assert tq_static.is_ok()
+    let shown_static: str = ""
+    std.Show.show(tq_static, mut shown_static)
+    assert shown_static.contains("static_shape: true")
+    let tq_static_neutral = q_static.to_query()
+    assert tq_static_neutral.is_ok()
+    let shown_static_neutral: str = ""
+    std.Show.show(tq_static_neutral, mut shown_static_neutral)
+    assert shown_static_neutral.contains("static_shape: true")
+}
+
 test "sql write update to_query placeholder scanning" {
     let q_over = linq.sql.update<UUser>()
         .set(UUser.c().age, 1i64)
