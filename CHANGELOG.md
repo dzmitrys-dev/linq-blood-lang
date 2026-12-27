@@ -3,6 +3,13 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor
 version can change the interface. [STABILITY.md](STABILITY.md) says what you can rely on.
 
+## Unreleased
+
+### Changed
+
+- Development, CI and the sample app now use Blood 0.0.25. The library code is unchanged, and 0.4.1 works
+  with Blood 0.0.24 and 0.0.25.
+
 ## 0.4.1 - 2026-12-27
 
 ### Fixed

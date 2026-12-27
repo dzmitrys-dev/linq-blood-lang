@@ -7,7 +7,7 @@ Starlight. A push to `main` that touches `site/` or `docs/` publishes it.
 npm ci
 npm run dev      # local preview
 npm run build    # build, then check links, titles and descriptions
-npm run record   # refresh recorded output; needs blood 0.0.24
+npm run record   # refresh recorded output; needs blood 0.0.25
 ```
 
 Nothing on the site is typed in by hand if it can be recorded or copied:

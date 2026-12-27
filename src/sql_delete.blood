@@ -249,7 +249,7 @@ pub fn DeleteQ.exec<T>(q: DeleteQ<T>) -> i64 needs { sql.Db } fails { sql.Error 
 /// validated/quoted through `push_ident`) unless `returning_star()` was called, requires
 /// `DialectCaps.has_returning`, fails `sql.Error.Usage` on empty `R.columns()`, and propagates
 /// `sql.Error`. Call with a binding annotation (`let row: T = q.returning_one()?`) because Blood
-/// 0.0.24 requires all type arguments on generic-receiver methods.
+/// 0.0.25 requires all type arguments on generic-receiver methods.
 /// Example: `let row: User = linq.sql.delete<User>().where_eq(User.c().id, 1i64).returning_one()?;`.
 pub fn DeleteQ.returning_one<T, R: sql.Row>(q: DeleteQ<T>) -> R needs { sql.Db } fails { sql.Error } {
     match q.err {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic documentation-coverage audit for the linq package (Blood 0.0.24).
+"""Deterministic documentation-coverage audit for the linq package (Blood 0.0.25).
 
 Reads non-test ``src/*.blood`` source files and ``docs/operators.md`` from the
 repository root (the parent directory of this script) and checks the public

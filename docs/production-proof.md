@@ -8,7 +8,7 @@ an honest "not yet" with the reason. Status checked 2026-12-27.
 
 | Condition | Evidence | Status |
 |---|---|---|
-| Blood is 1.0 or gives a written compatibility promise | <https://github.com/anomalyco/blood> (still 0.0.24 pre-alpha) | Not yet |
+| Blood is 1.0 or gives a written compatibility promise | <https://github.com/anomalyco/blood> (still 0.0.25 pre-alpha) | Not yet |
 | CI fails when a public signature changes without an upgrade-guide line | `.github/workflows/ci.yml` runs `node scripts/api-snapshot.mjs`; `api/public.txt` is the 0.4.1 baseline (592 names); `docs/upgrade/0.2.md` announces the three 0.2.0 changes and 0.3.0/0.4.0/0.4.1 add or change no existing name | Implemented; CI green on 0.3.0, 0.4.0 and 0.4.1 |
 | Tests pin the documented behavior | `blood test` / `--release` (265 tests at 0.4.1) include contract, parity, property, SQL golden, SQLite Memory, live PostgreSQL, ORM rows/relations, safe-write and production tests; `docs/contract.md` is the rule source | Implemented |
 | Two minor releases in a row, over at least 90 days, break nothing stable | `CHANGELOG.md` has 0.1.0, 0.2.0, 0.3.0 and 0.4.0; 0.2.0 intentionally breaks documented 0.1 behavior and 0.3.0/0.4.0 break nothing, but the 90-day window has not elapsed | Not yet (time) |

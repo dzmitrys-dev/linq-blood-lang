@@ -143,7 +143,7 @@ impl<A: sql.Row, B: sql.Row> sql.Row for Joined<A, B> {
 /// `sql.Error.Usage`. Joined or opaque sources skip column membership validation and render bare
 /// identifiers (duplicate names across joined tables are ambiguous; prefer `select_joined` /
 /// explicit aliases there). First deferred error wins; compound queries are rejected with
-/// `sql.Error.Usage`. Call with all type arguments because Blood 0.0.24 requires them on
+/// `sql.Error.Usage`. Call with all type arguments because Blood 0.0.25 requires them on
 /// generic-receiver methods: `into<SourceTable, RowType>()`.
 /// Example: `linq.sql.from<User>().into<User, UserCard>().query_as()?;`.
 pub fn SelectQ.into<T: sql.Table, R: sql.Row>(move q: SelectQ<T>) -> SelectQ<T> {

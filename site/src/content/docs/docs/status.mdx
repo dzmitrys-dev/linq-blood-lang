@@ -1,6 +1,6 @@
 ---
 title: "What works and what does not"
-description: "Current state of linq 0.4.1 for Blood 0.0.24: working parts, limits and plans."
+description: "Current state of linq 0.4.1 for Blood 0.0.25: working parts, limits and plans."
 sidebar:
   label: "What works"
 ---
@@ -23,7 +23,7 @@ chunked writes; 0.4.1 fixes fail-closed `where_required` on keyset pages. See th
 
 ## Tested with
 
-- Blood 0.0.24 on Linux. macOS and Windows are not tested yet.
+- Blood 0.0.25 on Linux; 0.4.1 was released on 0.0.24. macOS and Windows are not tested yet.
 - SQLite in memory: queries run in the tests.
 - PostgreSQL: golden SQL and `sql.Recorder` tests run everywhere, and CI runs the shared query suite on live PostgreSQL 14 and 18 plus PgBouncer transaction mode. Set `LINQ_PG_URL` to run the live tests locally. Production proof and measured numbers are on the [production proof page](/linq-blood-lang/docs/reference/production-proof/).
 
