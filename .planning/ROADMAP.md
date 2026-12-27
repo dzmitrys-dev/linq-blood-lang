@@ -24,7 +24,7 @@
 
 ### 🚧 v0.2.0 Correct, documented, announced (Planned)
 
-- [ ] **Phase 8: SQL Correctness and Gaps** - Fix wrong counts, slow ordering and failing aggregates on PostgreSQL, and add the SQL that real apps need
+- [x] **Phase 8: SQL Correctness and Gaps** - Fix wrong counts, slow ordering and failing aggregates on PostgreSQL, and add the SQL that real apps need
 - [ ] **Phase 9: Site, Logo and Docs Discipline** - Give the package a site and a logo, and make docs change in the same push as code
 - [ ] **Phase 10: Release and Promotion** - Release v0.2.0, enter the Blood lists and publish an honest technical article
 
@@ -58,7 +58,7 @@
   11. The README lists the known defects of v0.1.0 and stops calling Form S complete until they are fixed. This is the first commit of the phase.
   12. `docs/upgrade/0.2.md` has an entry for each break, marks the silent ones, and `docs/upgrade/0.2.blood` was run on an app that uses 0.1.0.
 **Order**: the README warning, then CI and the shared suite, so each defect starts as a failing test; then SQL-16..18; then the gaps.
-**Plans**: TBD
+**Plans**: 1/1 plan complete
 
 ### Phase 9: Site, Logo and Docs Discipline
 **Goal**: A newcomer understands from one page what `linq` does and what does not work yet, and no later change can leave the docs behind.
@@ -157,7 +157,7 @@
 | 5. Typed SQL Builder Core | 6/6 | Complete | 2026-12-27 |
 | 6. SQL Writes, Execution & Transactions | 6/6 | Complete | 2026-12-27 |
 | 7. Quality Gates, Docs & Publish Readiness | 6/6 | Complete | 2026-12-27 |
-| 8. SQL Correctness and Gaps | 0/0 | Not started | - |
+| 8. SQL Correctness and Gaps | 1/1 | Complete | 2026-12-27 |
 | 9. Site, Logo and Docs Discipline | - | Built, waits for the owner | - |
 | 10. Release and Promotion | 0/0 | Not started | - |
 | 11. Rows and Relations | 0/0 | Not started | - |

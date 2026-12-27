@@ -2,9 +2,9 @@
 gsd_state_version: "1.0"
 milestone: v0.2.0
 milestone_name: Correct, documented, announced
-current_phase: 8
-current_phase_name: SQL Correctness and Gaps
-status: planning
+current_phase: 9
+current_phase_name: Site, Logo and Docs Discipline
+status: in_progress
 stopped_at: Phases 8-13 planned from the v0.1.0 review and research
 last_updated: "2026-12-27T05:30:43.376Z"
 last_activity: 2026-12-27
@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-12-27)
 
 ## Current Position
 
-Phase: 8 — SQL Correctness and Gaps
-Plan: —
-Status: Ready to plan
+Phase: 9 — Site, Logo and Docs Discipline
+Plan: built outside GSD; awaiting owner approval/pages
+Status: Phase 8 complete — v0.2.0 release prepared
 Last activity: 2026-12-27
 
 ## Performance Metrics

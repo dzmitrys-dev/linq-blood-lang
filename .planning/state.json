@@ -6,7 +6,7 @@
     {
       "number": "8",
       "name": "SQL Correctness and Gaps",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "9",
@@ -21,8 +21,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (plan phase 8)",
-    "reason": "Phase 8 needs a plan"
+    "label": "Continue with Phase 9/10",
+    "reason": "Phase 8 complete; v0.2.0 release prepared"
   },
   "updated_at": "2026-12-27T05:31:05.000Z"
 }
