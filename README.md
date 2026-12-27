@@ -5,60 +5,85 @@ with a feature-complete eager `Seq<T>` pipeline over native Blood collections, a
 `std.Iter` core, a method-chain query DSL, and the complete Form S typed SQL surface
 (builder, write builders, execution helpers and transactions).
 
-> **Status: pre-alpha (Phase 6).** All four API forms are in place in one package.
-> Form E (the eager `Seq<T>` core) is feature-complete: ordering (`order_by` /
-> `order_by_descending` / `then_by` / `then_by_descending` and the `Ordered<T>`
-> builder), `group_by`, joins (`join` / `group_join`), set operations
-> (`distinct*` / `union*` / `intersect*` / `except*`), partitioning and generation
-> operators, `linq.Num` with `sum` / `average`, fallible callbacks and `[T]` helpers
-> (`CountExt<T>`). Form L (the lazy `std.Iter` core) provides `linq.iter.from`,
-> streaming zero-allocation adapters, explicit buffering adapters, policy `_with`
-> forms, owning sources/converters, terminals with inline closures and the
-> Result-item core (`collect_result`, `ok_values`, `err_values`). Form Q (the
-> method-chain query DSL) provides `linq.query` with `Query<T>` / `OrderedQuery<T>`,
-> the `from_*` entries, clauses (`where` / `select` / `select_many` / `join` /
-> `group_join` / `group_by` / `group_by_into` / `into` / `let_` / `distinct*`),
-> ordered queries and terminals, evaluating eagerly with no deferred plan. Form S
-> (the typed SQL surface) is complete: `linq.sql` provides the typed
-> `@derive(sql.Table)` / `sql.Col<T>` model and builder, typed predicates, the
-> SELECT builder with joins, grouping and aggregates, extended SQL (CTEs,
-> subqueries, set operations, scalar expressions), typed INSERT/upsert/UPDATE/DELETE
-> builders with guards and `RETURNING`, execution helpers (`exec`, `query_as`,
-> `query_one`, `query_opt`, `scalar`, `scalar_opt`) and transaction interop through
-> `pkg/sql`, rendering safe dialect-aware SQL for SQLite and PostgreSQL with bound
-> parameters.
+> **Status: v0.1.0 — Phase 7 (done).** All four API forms are complete in one package:
+> Form E (`linq`, eager `Seq<T>`), Form L (`linq.iter`, lazy `std.Iter` adapters),
+> Form Q (`linq.query`, method-chain query DSL) and Form S (`linq.sql`, typed SQL over
+> `pkg/sql`). The project ships four runnable examples, 29 private benchmarks with a
+> committed same-host baseline, an automated `///` doc-coverage audit, complete C#
+> System.Linq mapping docs, and release packaging (`blood-resource.json`, MIT
+> `LICENSE`, annotated tag `v0.1.0`). Blood 0.0.24 is pre-alpha; see
+> [Limitations](#limitations).
+
+Form E (the eager `Seq<T>` core) is feature-complete: ordering (`order_by` /
+`order_by_descending` / `then_by` / `then_by_descending` and the `Ordered<T>`
+builder), `group_by`, joins (`join` / `group_join`), set operations
+(`distinct*` / `union*` / `intersect*` / `except*`), partitioning and generation
+operators, `linq.Num` with `sum` / `average`, fallible callbacks and `[T]` helpers
+(`CountExt<T>`). Form L (the lazy `std.Iter` core) provides `linq.iter.from`,
+streaming zero-allocation adapters, explicit buffering adapters, policy `_with`
+forms, owning sources/converters, terminals with inline closures and the
+Result-item core (`collect_result`, `ok_values`, `err_values`). Form Q (the
+method-chain query DSL) provides `linq.query` with `Query<T>` / `OrderedQuery<T>`,
+the `from_*` entries, clauses (`where` / `select` / `select_many` / `join` /
+`group_join` / `group_by` / `group_by_into` / `into` / `let_` / `distinct*`),
+ordered queries and terminals, evaluating eagerly with no deferred plan. Form S
+(the typed SQL surface) is complete: `linq.sql` provides the typed
+`@derive(sql.Table)` / `sql.Col<T>` model and builder, typed predicates, the
+SELECT builder with joins, grouping and aggregates, extended SQL (CTEs,
+subqueries, set operations, scalar expressions), typed INSERT/upsert/UPDATE/DELETE
+builders with guards and `RETURNING`, execution helpers (`exec`, `query_as`,
+`query_one`, `query_opt`, `scalar`, `scalar_opt`) and transaction interop through
+`pkg/sql`, rendering safe dialect-aware SQL for SQLite and PostgreSQL with bound
+parameters.
 
 ## Install
 
-The package targets Blood 0.0.24 (`toolchain: "0.0.24"`). Add it to a Blood package with
-its consumer manifest lines:
+The package targets Blood 0.0.24 (the root workspace pins
+`toolchain: "0.0.24"`). Add it to a Blood package with:
+
+```bash
+blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.1.0 --name linq --caps Clock
+```
+
+On a fresh package the first run without a matching grant prints:
 
 ```text
-Dep { name: "linq", caps: [.Clock] }
 Grant { via: ["linq", "sql"], caps: [.Clock] }
 ```
 
-`blood pkg add` prints the exact `Dep` and `Grant` lines for your manifest. The `.Clock`
-capability is required by the transitive runtime dependency `pkg/sql` (the SQL interface
-package); `pkg/sql` is the only runtime dependency of `linq`. `package.blood` deliberately
-omits a `caps` ceiling, so a consumer requests only `.Clock` instead of all five test
-capabilities.
+and reports `authority approval required (no files modified)`. Add that `Grant`
+line to your `package.blood` `grants:` (or add it up front) and re-run the command.
+Always pass `--caps Clock`; without it the generated dependency entry omits the
+capability. The resulting manifest lines are a complete `.Git` dependency pinned
+to the release tag plus the transitive grant:
+
+```text
+Dep { name: "linq", source: .Git { url: "https://github.com/dzmitrys-dev/linq-blood-lang.git", tag: "v0.1.0" }, caps: [.Clock] }
+Grant { via: ["linq", "sql"], caps: [.Clock] }
+```
+
+Keep the full `source: .Git { ... }` entry: a dependency line without a source
+does not pass `blood pkg lock` for a fresh consumer. The `.Clock` capability is
+required by the transitive runtime dependency `pkg/sql` (the SQL interface
+package); `pkg/sql` is the only runtime dependency of `linq`. `package.blood`
+deliberately omits a `caps` ceiling, so a consumer requests only `.Clock`
+instead of all five test capabilities.
 
 **Execution adapter manifest.** The build path (`build` / `to_sql` / `to_query` /
 `to_query_for`) needs only the `linq` `Dep`/`Grant` above. Execution helpers
-(`exec` / `query_*` / `scalar*` / `returning_*`) need an ambient `sql.Db`; a consumer adds
-one adapter:
+(`exec` / `query_*` / `scalar*` / `returning_*`) need an ambient `sql.Db`; a
+consumer adds one adapter:
 
-- SQLite (`sql.sqlite` is test-only in this repository; consumers add the adapter for
-  runtime SQLite):
+- SQLite (`sql.sqlite` is test-only in this repository; consumers add the adapter
+  for runtime SQLite):
 
   ```text
   Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
   Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }
   ```
 
-  and provides `provide { std.sys.Clock.Fixed, sql.sqlite.Memory }` when running the
-  in-memory SQLite layer.
+  and provides `provide { std.sys.Clock.Fixed, sql.sqlite.Memory }` when running
+  the in-memory SQLite layer.
 
 - PostgreSQL (`sql.pg` is consumer-supplied and test-only in this repository):
 
@@ -83,8 +108,8 @@ linq.from_vec(std.slice.to_vec([1u64, 2, 3]))
     .count()
 ```
 
-Phase 2 additions — stable ordering, the `Ordered<T>` builder and numeric/grouping
-terminals:
+Eager operator breadth — stable ordering, the `Ordered<T>` builder and
+numeric/grouping terminals:
 
 ```blood
 // Stable ordering; takes the first three in order.
@@ -106,7 +131,7 @@ let groups = linq.from_vec(std.slice.to_vec([1u64, 2, 3, 4]))
     .group_by { x => x % 2 }
 ```
 
-Form L (Phase 3) — lazy single-pass pipelines over any `std.Iter<T>`:
+Form L — lazy single-pass pipelines over any `std.Iter<T>`:
 
 ```blood
 // Deferred streaming adapters: nothing is pulled until the terminal runs.
@@ -165,7 +190,7 @@ buffering adapters (`chunk`, `distinct`, `reverse`, `order_by`, `group_by`,
 `distinct_by`) are explicit and allocate. See
 [docs/contract.md](docs/contract.md) for the one-shot cursor semantics.
 
-Form Q (Phase 4) — method-chain queries over the eager core:
+Form Q — method-chain queries over the eager core:
 
 ```blood
 // Immediate chain over a Vec: filtering and projection run at call time.
@@ -208,7 +233,7 @@ single-use wrappers. `let_` is the canonical name (there is no `with` alias), an
 `all_where` is the predicate terminal (there is no predicate-less `all`). See
 [docs/contract.md](docs/contract.md) for the Form Q semantic contract.
 
-Form S (Phase 6) — typed SQL builder, writes, execution and transactions over `pkg/sql`:
+Form S — typed SQL builder, writes, execution and transactions over `pkg/sql`:
 
 ```blood
 @derive(sql.Table, Eq, Show)
@@ -229,9 +254,7 @@ let q = linq.sql.from<User>()
 
 let (sqlite_sql, params) = q.build(.Sqlite)?
 // SELECT "id", "email" AS "email" FROM "users" WHERE "bio" IS NULL ORDER BY "id" DESC NULLS LAST LIMIT ?
-
-let (pg_sql, pg_params) = q.build(.Postgres)?
-// SELECT "id", "email" AS "email" FROM "users" WHERE "bio" IS NULL ORDER BY "id" DESC NULLS LAST LIMIT $1
+// (PostgreSQL uses $1 placeholders: ... LIMIT $1)
 ```
 
 Every value is a bound `sql.Val` parameter and no database is required to build
@@ -308,16 +331,86 @@ covered in tests by golden `.Postgres` SQL, `sql.Recorder(.Postgres)` and a test
 suite); MySQL/DuckDB runtime support is untested in v1. Use
 `PoolConfig { stmt_cache: .Off }` with PgBouncer.
 
+## Examples
+
+Four runnable examples live outside the library package in the workspace member
+`examples` (`examples/package.blood`, path dependency on `linq` and a runtime
+`sql.sqlite` dependency for the SQL example). The root `workspace.blood` lists
+`members: [".", "examples"]`; the library package itself keeps no `entry` or
+`main()`. Run them from the repository root:
+
+```bash
+blood run examples.eager.main   # eager sum: 6
+blood run examples.lazy.main    # lazy total: 60
+blood run examples.query.main   # query evens: 2
+blood run examples.sql.main     # sql rows: 1
+```
+
+- `examples/src/eager.blood` — Form E: `from_vec` / `where` / `sum`.
+- `examples/src/lazy.blood` — Form L: `linq.iter.from` / `where` / `select` / `take` / `aggregate`.
+- `examples/src/query.blood` — Form Q: `linq.query.from_vec` / `where` / `select` / `to_vec`.
+- `examples/src/sql.blood` — Form S: typed `@derive(sql.Table)` model, `sql.sqlite.Memory`
+  (`provide { std.sys.Clock.Fixed, sql.sqlite.Memory }`), `linq.sql.insert`, `linq.sql.from`,
+  `where` and `query_as`.
+
+Example assertion tests live in `examples/src/example_tests.blood` and run as part of
+the workspace `blood test` suite.
+
+## Benchmarks
+
+The benchmark suite compares direct loops, eager `Seq<T>` pipelines and lazy
+`linq.iter` pipelines, and measures buffering adapter allocations separately from
+streaming zero-allocation proofs. Full methodology, environment, tables and
+limitations are in [docs/benchmarks.md](docs/benchmarks.md), with a committed
+same-host baseline at `benchmarks/baseline.json`:
+
+```bash
+blood bench -k bench_ --json
+blood bench -k bench_ --samples 5 --save benchmarks/baseline.json
+blood bench -k bench_ --samples 5 --compare benchmarks/baseline.json
+blood test -k "lazy zero allocation"
+blood test -k "lazy buffering allocates"
+blood profile examples.eager.main --alloc
+```
+
+The 29 private `bench_*` functions live in `src/bench.blood`. The baseline is
+machine-dependent: use same-host comparisons only, not as a cross-machine or CI
+performance gate.
+
+## Development and quality gates
+
+Run from the repository root (workspace root) on Blood 0.0.24:
+
+```bash
+blood check
+blood test
+blood test --release
+blood lint
+blood pkg lock --offline
+python3 scripts/doc_audit.py
+```
+
+Expected results in this repository:
+
+- `blood check` — `ok: check`
+- `blood test` and `blood test --release` — all tests pass (`failed=0`)
+- `blood lint` — `ok: 0 lint findings`
+- `blood pkg lock --offline` — `pkg: 9 verified dependencies`
+- `python3 scripts/doc_audit.py` — exit 0 (zero undocumented public items, C# analogues,
+  failure/laziness notes and examples; mapping verified)
+
+`scripts/doc_audit.py` is a dev-only Python 3 script (stdlib only) over non-test
+`src/*.blood` and `docs/operators.md`; Python 3 is not a runtime or build dependency
+of the package. Also run the four examples and benchmark commands listed above.
+
 ## Documentation
 
-- [docs/sql-builder.md](docs/sql-builder.md) — Form S typed SQL guide: typed
-  model/identifiers, predicates and Option/3VL, SELECT builder, joins, grouping
-  and aggregates, extended SQL (CTEs, subqueries, set operations, scalar
-  expressions), write builders (INSERT/upsert, UPDATE/patch, DELETE with guards
-  and `RETURNING`), execution helpers, transactions, PostgreSQL/live
-  integration, pkg/sql interop boundaries, consumer manifest/grants,
-  rendering/safety/bind limits/caching, dialect differences, worked examples and
-  limitations.
+- [docs/operators.md](docs/operators.md) — canonical operator vocabulary for all four
+  forms (eager surface, Form L `linq.iter` surface, Form Q `linq.query` vocabulary and
+  Form S `linq.sql` vocabulary including write builders, execution helpers and
+  transactions interop), naming rules, the complete C# System.Linq mapping tables
+  (Forms E/L/Q/S including Form S type names `CompareOp`, `TextKind`, `ConflictMode`,
+  `Cte`, `SetOp`) and explicit omissions.
 - [docs/contract.md](docs/contract.md) — semantic contract: Form E ownership/move
   rules, empty sequences, ties/ordering/NaN, errors, overflow/numeric policy, untrusted
   keys, borrowed-slice layer, the Form L lazy one-shot cursor, streaming vs buffering,
@@ -328,11 +421,20 @@ suite); MySQL/DuckDB runtime support is untested in v1. Use
   delete rules and guards, execution contract, transactions/`sql.InTx`, dialects/
   bind limits/caps, pkg/sql interop, consumer manifest, rendering invariants and
   to_query/to_query_for execution contract, caching).
-- [docs/operators.md](docs/operators.md) — canonical operator vocabulary (Phase 2 eager
-  surface, Phase 3 Form L `linq.iter` surface, Phase 4 Form Q `linq.query` vocabulary
-  and the Form S `linq.sql` vocabulary including write builders, execution helpers and
-  transactions interop), naming rules, C# System.Linq mapping tables (Form E, Form L,
-  Form Q and Form S) and explicit omissions.
+- [docs/sql-builder.md](docs/sql-builder.md) — Form S typed SQL guide: typed
+  model/identifiers, predicates and Option/3VL, SELECT builder, joins, grouping
+  and aggregates, extended SQL (CTEs, subqueries, set operations, scalar
+  expressions), write builders (INSERT/upsert, UPDATE/patch, DELETE with guards
+  and `RETURNING`), execution helpers, transactions, PostgreSQL/live integration,
+  pkg/sql interop boundaries, consumer manifest/grants, rendering/safety/bind
+  limits/caching, dialect differences, worked examples and limitations.
+- [docs/benchmarks.md](docs/benchmarks.md) — benchmark methodology, environment,
+  reproducing commands, latency/allocation results, buffering measurements, streaming
+  `@budget` proofs, baseline caveat and profile notes.
+- [blood-resource.json](blood-resource.json) — validated HOL Blood resource manifest
+  (spec 1.1.0) describing the package URL, version, license, tested toolchain,
+  maintainers and usage.
+- [LICENSE](LICENSE) — MIT license.
 
 ## Roadmap
 
@@ -358,10 +460,41 @@ suite); MySQL/DuckDB runtime support is untested in v1. Use
   `tx_with` / `InTx` / `savepoint` / `tx_retry*`), SQLite Memory integration and
   PostgreSQL golden/`sql.Recorder` coverage with test-only `sql.pg`; all four API
   forms exposed from one package.
-- **Phase 7:** quality gates, docs/examples/benchmarks and publish readiness.
+- **Phase 7 (done):** quality gates, docs/examples/benchmarks and publish readiness —
+  `///` docs and automated doc audit, complete C# mapping, four workspace examples,
+  29 allocation benchmarks with `docs/benchmarks.md` and same-host baseline,
+  `blood-resource.json`, final README, annotated tag `v0.1.0` and fresh-consumer
+  install smoke, plus a read-only prepared `awesome-blood` listing diff.
 
-Quality gates, docs/examples/benchmarks and publish readiness (Phase 7) remain; see
-[docs/operators.md](docs/operators.md) for the explicit omissions.
+## Limitations
+
+- **Pre-alpha toolchain:** Blood 0.0.24 and this package are pre-alpha with no
+  backward-compatibility guarantee before 1.0; pin the toolchain and re-check on each
+  compiler bump.
+- **PostgreSQL:** live PostgreSQL is optional/CI only (the default suite has no
+  server); coverage uses golden `.Postgres` SQL, `sql.Recorder(.Postgres)` and a
+  test-only `sql.pg` compile smoke. `sql.pg`/`pg`/`tls`/`tls.io` are test-only in this
+  repository and carry **unaudited** crypto/TLS — consumers supply them explicitly and
+  must not treat them as production-ready. MySQL/DuckDB runtime support is untested in
+  v1.
+- **SQL bind limits:** no automatic chunking; split batches or use
+  `sql.insert_many_chunked` when approaching the dialect bind limit (`32,766` SQLite /
+  `32,767` PostgreSQL). Empty IN lists render `1 = 0` / `1 = 1`, and `LIKE` patterns
+  are not escaped (dialect case sensitivity differs).
+- **Writes:** upsert v1 has no `excluded` references, conflict `WHERE`/target filters,
+  partial indexes or multi-row chunking. `UpdateQ.to_query()` is a preview and carries
+  the raw `sql.frag` placeholder caveat; execute with `exec`/`returning_*`/`build`.
+  There is no `SelectQ.exec` and no free execution function in `linq.sql`; bind
+  results to annotated locals because Blood 0.0.24 requires all type arguments on
+  generic-receiver methods.
+- **Benchmarks:** `benchmarks/baseline.json` is machine-dependent and same-host only;
+  there is no CI benchmark gate, hardware counters were not collected, and latency
+  varies with host load/frequency.
+- **Examples layout:** the `examples` workspace member declares `sql.sqlite` as a
+  runtime dependency for the SQL example; the library package's runtime dependency
+  remains only `pkg/sql`.
+- **Docs examples:** snippets assume an ambient database only where execution helpers
+  are shown; build-only examples need no database and no extra capability.
 
 ## License
 

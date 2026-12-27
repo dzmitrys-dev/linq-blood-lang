@@ -1,0 +1,42 @@
+{
+  "$schema": "https://raw.githubusercontent.com/hashgraph-online/awesome-blood/main/schema/blood-resource-v1.1.0.schema.json",
+  "specVersion": "1.1.0",
+  "name": "linq",
+  "version": "0.1.0",
+  "kind": "package",
+  "summary": "LINQ-style query library for Blood with eager, lazy, query DSL and typed SQL forms over pkg/sql.",
+  "url": "https://github.com/dzmitrys-dev/linq-blood-lang",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dzmitrys-dev/linq-blood-lang"
+  },
+  "documentation": "https://github.com/dzmitrys-dev/linq-blood-lang/blob/main/README.md",
+  "license": "MIT",
+  "blood": {
+    "testedVersions": ["0.0.24"],
+    "notes": "Targets Blood 0.0.24 pre-alpha with no backward-compatibility guarantee before 1.0."
+  },
+  "platforms": ["linux", "macos", "windows"],
+  "maturity": "experimental",
+  "topics": ["linq", "query", "sql", "collections"],
+  "maintainers": [
+    {
+      "github": "dzmitrys-dev",
+      "name": "Dzmitry Sukhau"
+    }
+  ],
+  "usage": {
+    "summary": "Add linq to a Blood package with the printed Dep and Grant lines, then use linq, linq.iter, linq.query or linq.sql.",
+    "commands": [
+      {
+        "label": "Add dependency",
+        "command": "blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.1.0 --name linq"
+      }
+    ]
+  },
+  "safety": {
+    "notes": [
+      "Blood 0.0.24 and this package are pre-alpha; pkg/sql PostgreSQL/TLS adapters are unaudited and test-only in this repository."
+    ]
+  }
+}
