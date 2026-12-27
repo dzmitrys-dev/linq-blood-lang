@@ -9,6 +9,9 @@ namespace linq
 /// or effect is involved. Keep the state immutable: mutable aggregation
 /// belongs in terminal inline closures.
 pub trait Pred<T> {
+    /// Test the item against the immutable policy state: read-borrows both the
+    /// policy (`p: Self`) and the item, returns an owned `bool` (`from {}`), and
+    /// stores no closure or effect.
     fn check(p: Self, x: T) -> bool from {}
 }
 
@@ -19,6 +22,9 @@ pub trait Pred<T> {
 /// the state immutable: mutable aggregation belongs in terminal inline
 /// closures.
 pub trait MapFn<T, U> {
+    /// Project one item with the immutable policy state: read-borrows the policy
+    /// (`m: Self`) and the item, returns an owned `U` (`from {}`), and stores no
+    /// closure or effect.
     fn apply(m: Self, x: T) -> U from {}
 }
 
@@ -29,5 +35,8 @@ pub trait MapFn<T, U> {
 /// involved. Keep the state immutable: mutable aggregation belongs in terminal
 /// inline closures.
 pub trait FilterMapper<T, U> {
+    /// Optionally project one item: read-borrows the policy (`m: Self`) and the
+    /// item, returns an owned `Option<U>` (`from {}`) where `.None` drops the
+    /// element, and stores no closure or effect.
     fn apply(m: Self, x: T) -> Option<U> from {}
 }

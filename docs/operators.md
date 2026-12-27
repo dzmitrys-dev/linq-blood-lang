@@ -398,7 +398,10 @@ execution helpers and `pkg/sql` transaction interop. The full guide is
 `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `like`, `not_like`, `is_null`,
 `is_not_null`, `in_list`, `not_in_list`, `between`, `and`, `or`, `not`, `opt`,
 `where_if` — typed by `ColumnRef<T>` / `Operand<T>`; column-to-column via
-`col_as` or `sql.Col<T>` / `Expr<T>` operands.
+`col_as` or `sql.Col<T>` / `Expr<T>` operands. `CompareOp` enumerates the typed
+comparison operators (`Eq`, `Ne`, `Lt`, `Le`, `Gt`, `Ge`) carried by operands,
+and `TextKind` is the marker trait for text-typed columns/operands (`str`,
+`Option<str>`) accepted by `like` / `not_like` and `lower` / `upper`.
 
 ### SELECT builder functions
 
@@ -420,7 +423,9 @@ execution helpers and `pkg/sql` transaction interop. The full guide is
 ### Extended SQL
 
 `cte`, `with`, `exists`, `in_subquery`, `union`, `union_all`, `intersect`,
-`intersect_all`, `except`, `except_all`.
+`intersect_all`, `except`, `except_all`. `Cte` is the owned CTE definition
+(name plus body query) consumed by `with`, and `SetOp` enumerates the compound
+kinds (`Union`, `UnionAll`, `Intersect`, `IntersectAll`, `Except`, `ExceptAll`).
 
 ### Scalar expressions
 
@@ -433,7 +438,8 @@ execution helpers and `pkg/sql` transaction interop. The full guide is
 - `linq.sql.insert<T>()` -> `InsertQ<T>`: `set`, `set_many`, `default_values`,
   `on_conflict`, `do_nothing`, `do_update`, `returning_star`, `with_prepare`,
   `to_query`, `to_query_for`, `build`, `to_sql`, `exec`, `returning_one`,
-  `returning_opt`, `returning_all`.
+  `returning_opt`, `returning_all`; `ConflictMode` selects the upsert action
+  (`None`, `DoNothing`, `DoUpdate`).
 - `linq.sql.update<T>()` -> `UpdateQ<T>`: `set`, `set_null`, `set_default`,
   `set_if_some`, `set_patch`, `apply_patch`, `where`, `where_if`, `where_eq`,
   `allow_unbounded`, `returning_star`, `to_query`, `to_query_for`, `build`,

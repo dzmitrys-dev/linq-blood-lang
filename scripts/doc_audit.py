@@ -1,0 +1,434 @@
+#!/usr/bin/env python3
+"""Deterministic documentation-coverage audit for the linq package (Blood 0.0.24).
+
+Reads non-test ``src/*.blood`` source files and ``docs/operators.md`` from the
+repository root (the parent directory of this script) and checks the public
+surface documentation gates (D-01, D-02, QUAL-01, QUAL-02):
+
+A. undocumented      every public item/field/variant/trait method has a contiguous
+                     ``///`` block directly above it (``@`` attributes skipped)
+B. missing_csharp    every top-level public item (fn/struct/enum/trait) mentions
+                     ``C#`` in its doc block
+C. missing_failure   every ``pub fn`` whose signature contains ``fails`` has a
+                     failure word in its doc block
+D. missing_laziness  every ``pub`` item in namespace ``linq.iter`` mentions
+                     laziness/buffering wording in its doc block
+E. missing_example   every ``pub fn`` has ``example`` (case-insensitive) in its
+                     doc block
+F. mapping           ``docs/operators.md`` has the C# System.Linq mapping and
+                     explicit omissions headings, all public function/method
+                     names, the five Form S type names and the required omission
+                     terms
+
+The script is read-only (it never writes to disk), standard-library-only and
+works from any current working directory. It exits 0 when every active gate has
+zero findings and 1 otherwise; bad CLI input exits 2.
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+TOP_KINDS = ("fn", "struct", "enum", "trait", "const")
+CSHARP_RE = re.compile(r"C#")
+FAILURE_RE = re.compile(r"(?i)\b(fail|fails|failure|error|errors)\b")
+LAZY_RE = re.compile(r"(?i)(lazy|stream|defer|buffer|allocat|zero-alloc|one-shot|single-pass)")
+EXAMPLE_RE = re.compile(r"(?i)\bexample\b")
+
+MAPPING_HEADING = "## C# System.Linq mapping"
+OMISSIONS_HEADING = "## Explicit omissions"
+FORM_S_TYPE_NAMES = ("CompareOp", "ConflictMode", "Cte", "SetOp", "TextKind")
+OMISSION_TERMS = ("Cast", "OfType", "LongCount", "AsEnumerable", "AsQueryable", "ToArray", "Index", "Range")
+
+
+def strip_code(line: str) -> str:
+    """Remove string/char literal contents and ``//`` comments from a source line."""
+    out = []
+    i = 0
+    n = len(line)
+    while i < n:
+        c = line[i]
+        if c == '"':
+            i += 1
+            while i < n:
+                if line[i] == "\\":
+                    i += 2
+                    continue
+                if line[i] == '"':
+                    i += 1
+                    break
+                i += 1
+            continue
+        if c == "'":
+            i += 1
+            while i < n:
+                if line[i] == "\\":
+                    i += 2
+                    continue
+                if line[i] == "'":
+                    i += 1
+                    break
+                i += 1
+            continue
+        if c == "/" and i + 1 < n and line[i + 1] == "/":
+            break
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def doc_above(lines, index):
+    """Collect the contiguous ``///`` block directly above ``lines[index]``.
+
+    Attribute lines (``@...``) between the doc block and the declaration are
+    skipped. Returns the joined doc text (empty string when undocumented).
+    """
+    j = index - 1
+    while j >= 0 and lines[j].strip().startswith("@"):
+        j -= 1
+    parts = []
+    while j >= 0 and lines[j].strip().startswith("///"):
+        parts.append(lines[j].strip()[3:].strip())
+        j -= 1
+    return " ".join(reversed(parts))
+
+
+def signature_text(lines, start):
+    """Return the declaration/signature text of a ``pub fn`` starting at ``start``.
+
+    Scans until the body-opening ``{`` at top-level parenthesis/bracket depth,
+    treating ``needs { ... }`` and ``fails { ... }`` clauses as part of the
+    signature (balanced-brace skip) so multi-line signatures are handled.
+    """
+    text = lines[start]
+    k = start
+    while True:
+        j = 0
+        paren = 0
+        brack = 0
+        n = len(text)
+        while j < n:
+            c = text[j]
+            if c == '"':
+                j += 1
+                while j < n:
+                    if text[j] == "\\":
+                        j += 2
+                        continue
+                    if text[j] == '"':
+                        j += 1
+                        break
+                    j += 1
+                continue
+            if c == "'":
+                j += 1
+                while j < n:
+                    if text[j] == "\\":
+                        j += 2
+                        continue
+                    if text[j] == "'":
+                        j += 1
+                        break
+                    j += 1
+                continue
+            if c == "/" and j + 1 < n and text[j + 1] == "/":
+                break
+            if c == "(":
+                paren += 1
+            elif c == ")":
+                paren -= 1
+            elif c == "[":
+                brack += 1
+            elif c == "]":
+                brack -= 1
+            elif c == "{" and paren == 0 and brack == 0:
+                prev = re.search(r"([A-Za-z_][A-Za-z0-9_]*)\s*$", text[:j])
+                word = prev.group(1) if prev else ""
+                if word in ("needs", "fails"):
+                    depth = 1
+                    j += 1
+                    while j < n and depth > 0:
+                        if text[j] == "{":
+                            depth += 1
+                        elif text[j] == "}":
+                            depth -= 1
+                        j += 1
+                    continue
+                return text[:j]
+            j += 1
+        k += 1
+        if k >= len(lines):
+            return text
+        text += "\n" + lines[k]
+
+
+def parse_sources():
+    """Parse public declarations from non-test ``src/*.blood`` files."""
+    pattern = os.path.join(ROOT, "src", "*.blood")
+    files = sorted(f for f in glob.glob(pattern) if not f.endswith("_tests.blood"))
+    items = []
+    for path in files:
+        rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
+        with open(path, "r", encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+        namespace = None
+        for line in lines:
+            m = re.match(r"^namespace\s+([A-Za-z_][A-Za-z0-9_.]*)", line)
+            if m:
+                namespace = m.group(1)
+                break
+        depth = 0
+        block = None  # (kind, name, base_depth)
+        for i, line in enumerate(lines):
+            stripped = line.strip()
+            if depth == 0:
+                m = re.match(r"^pub\s+(fn|struct|enum|trait|const)\s+([A-Za-z_][A-Za-z0-9_.]*)", line)
+                if m:
+                    kind, name = m.group(1), m.group(2)
+                    item = {
+                        "file": rel,
+                        "line": i + 1,
+                        "kind": kind,
+                        "name": name,
+                        "doc": doc_above(lines, i),
+                        "namespace": namespace,
+                        "sig": "",
+                    }
+                    if kind == "fn":
+                        item["sig"] = signature_text(lines, i)
+                    items.append(item)
+                    if kind in ("struct", "enum", "trait"):
+                        block = (kind, name, depth)
+            elif block is not None and depth == block[2] + 1:
+                kind, bname, _base = block
+                if kind == "struct":
+                    m = re.match(r"^pub\s+([A-Za-z_][A-Za-z0-9_]*)\s*:", stripped)
+                    if m:
+                        items.append({
+                            "file": rel,
+                            "line": i + 1,
+                            "kind": "field",
+                            "name": bname + "." + m.group(1),
+                            "doc": doc_above(lines, i),
+                            "namespace": namespace,
+                            "sig": "",
+                        })
+                elif kind == "enum":
+                    m = re.match(r"^([A-Z][A-Za-z0-9_]*)\b", stripped)
+                    if m:
+                        items.append({
+                            "file": rel,
+                            "line": i + 1,
+                            "kind": "variant",
+                            "name": bname + "." + m.group(1),
+                            "doc": doc_above(lines, i),
+                            "namespace": namespace,
+                            "sig": "",
+                        })
+                elif kind == "trait":
+                    m = re.match(r"^(?:pub\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)", stripped)
+                    if m:
+                        items.append({
+                            "file": rel,
+                            "line": i + 1,
+                            "kind": "trait_method",
+                            "name": bname + "." + m.group(1),
+                            "doc": doc_above(lines, i),
+                            "namespace": namespace,
+                            "sig": "",
+                        })
+            depth += strip_code(line).count("{") - strip_code(line).count("}")
+            if block is not None and depth <= block[2]:
+                block = None
+    return items
+
+
+def check_structure(items, gates):
+    """Evaluate gates A-E over ``items``; return (issues, counts)."""
+    issues = []
+    counts = {
+        "undocumented": 0,
+        "missing_csharp": 0,
+        "missing_failure": 0,
+        "missing_laziness": 0,
+        "missing_example": 0,
+    }
+    for item in items:
+        if "A" in gates and not item["doc"]:
+            counts["undocumented"] += 1
+            issues.append((item["file"], item["line"], item["name"], "undocumented"))
+        if "B" in gates and item["kind"] in ("fn", "struct", "enum", "trait"):
+            if not CSHARP_RE.search(item["doc"]):
+                counts["missing_csharp"] += 1
+                issues.append((item["file"], item["line"], item["name"], "missing_csharp"))
+        if "C" in gates and item["kind"] == "fn" and "fails" in item["sig"]:
+            if not FAILURE_RE.search(item["doc"]):
+                counts["missing_failure"] += 1
+                issues.append((item["file"], item["line"], item["name"], "missing_failure"))
+        if "D" in gates and item["namespace"] == "linq.iter" and item["kind"] in ("fn", "struct", "enum", "trait"):
+            if not LAZY_RE.search(item["doc"]):
+                counts["missing_laziness"] += 1
+                issues.append((item["file"], item["line"], item["name"], "missing_laziness"))
+        if "E" in gates and item["kind"] == "fn" and not EXAMPLE_RE.search(item["doc"]):
+            counts["missing_example"] += 1
+            issues.append((item["file"], item["line"], item["name"], "missing_example"))
+    return issues, counts
+
+
+def check_mapping(items):
+    """Evaluate gate F over ``docs/operators.md``; return (issues, ok)."""
+    rel = "docs/operators.md"
+    path = os.path.join(ROOT, rel)
+    issues = []
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return [(rel, 1, "docs/operators.md", "mapping")], False
+    text = "\n".join(lines)
+
+    heading_lines = {}
+    for idx, line in enumerate(lines, start=1):
+        s = line.strip()
+        if s == MAPPING_HEADING:
+            heading_lines["mapping"] = idx
+        elif s == OMISSIONS_HEADING:
+            heading_lines["omissions"] = idx
+
+    if "mapping" not in heading_lines:
+        issues.append((rel, 1, "C# System.Linq mapping heading", "mapping"))
+    if "omissions" not in heading_lines:
+        issues.append((rel, 1, "Explicit omissions heading", "mapping"))
+
+    fn_names = sorted({item["name"].split(".")[-1] for item in items if item["kind"] == "fn"})
+    for name in fn_names:
+        if name not in text:
+            issues.append((rel, heading_lines.get("mapping", 1), name, "mapping"))
+
+    for type_name in FORM_S_TYPE_NAMES:
+        if type_name not in text:
+            issues.append((rel, heading_lines.get("mapping", 1), type_name, "mapping"))
+
+    omissions_text = ""
+    if "omissions" in heading_lines:
+        start = heading_lines["omissions"]
+        chunk = []
+        for line in lines[start:]:
+            if line.startswith("## "):
+                break
+            chunk.append(line)
+        omissions_text = "\n".join(chunk)
+    for term in OMISSION_TERMS:
+        if term not in omissions_text:
+            issues.append((rel, heading_lines.get("omissions", 1), term, "mapping"))
+
+    return issues, len(issues) == 0
+
+
+def resolve_files(raw_files):
+    """Normalize ``--files`` paths relative to ROOT and validate them."""
+    pattern = os.path.join(ROOT, "src", "*.blood")
+    known = {
+        os.path.relpath(f, ROOT).replace(os.sep, "/")
+        for f in glob.glob(pattern)
+        if not f.endswith("_tests.blood")
+    }
+    resolved = []
+    for raw in raw_files:
+        if os.path.isabs(raw):
+            try:
+                rel = os.path.relpath(raw, ROOT)
+            except ValueError:
+                rel = raw
+        else:
+            rel = raw
+        rel = os.path.normpath(rel).replace(os.sep, "/")
+        if rel.startswith("../") or rel == ".." or not os.path.isfile(os.path.join(ROOT, rel)) or rel not in known:
+            raise ValueError("unknown source file: " + raw)
+        if rel not in resolved:
+            resolved.append(rel)
+    return resolved
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Deterministic doc-coverage audit for linq public API (read-only)."
+    )
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--structure-only", action="store_true", help="run only gate A (undocumented)")
+    group.add_argument("--mapping-only", action="store_true", help="run only gate F (docs/operators.md mapping)")
+    parser.add_argument("--namespace", default=None, help="run gates A-E only for items in this namespace")
+    parser.add_argument("--files", nargs="+", default=None, help="run gates A-E only for these source files")
+    args = parser.parse_args(argv)
+
+    if args.mapping_only:
+        # Only gate F: parse declarations for public function/method names, never A-E.
+        items = parse_sources()
+        issues, ok = check_mapping(items)
+        for file, line, item, gate in sorted(set(issues)):
+            print(f"{file}:{line}: {item}: {gate}")
+        print(
+            "doc-audit: undocumented=0 missing_csharp=0 missing_failure=0 "
+            "missing_laziness=0 missing_example=0 mapping=" + ("ok" if ok else "fail")
+        )
+        return 0 if ok else 1
+
+    selected_files = None
+    if args.files is not None:
+        try:
+            selected_files = resolve_files(args.files)
+        except ValueError as exc:
+            print("doc-audit: " + str(exc), file=sys.stderr)
+            return 2
+
+    items = parse_sources()
+    if selected_files is not None:
+        items = [item for item in items if item["file"] in selected_files]
+    if args.namespace is not None:
+        items = [item for item in items if item["namespace"] == args.namespace]
+
+    if args.structure_only:
+        gates = ["A"]
+        issues, counts = check_structure(items, gates)
+        mapping_ok = True
+    else:
+        gates = ["A", "B", "C", "D", "E"]
+        if selected_files is None and args.namespace is None:
+            gates.append("F")
+        issues, counts = check_structure(items, gates)
+        if "F" in gates:
+            mapping_issues, mapping_ok = check_mapping(items)
+            issues = list(issues) + list(mapping_issues)
+        else:
+            mapping_ok = True
+
+    ordered_issues = sorted(set(issues), key=lambda x: (x[0], x[1], x[2], x[3]))
+    for file, line, item, gate in ordered_issues:
+        print(f"{file}:{line}: {item}: {gate}")
+
+    mapping_text = "ok" if mapping_ok else "fail"
+    print(
+        "doc-audit: undocumented={} missing_csharp={} missing_failure={} "
+        "missing_laziness={} missing_example={} mapping={}".format(
+            counts["undocumented"],
+            counts["missing_csharp"],
+            counts["missing_failure"],
+            counts["missing_laziness"],
+            counts["missing_example"],
+            mapping_text,
+        )
+    )
+    failed = any(counts[key] > 0 for key in counts)
+    if "F" in gates and not mapping_ok:
+        failed = True
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
