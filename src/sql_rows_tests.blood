@@ -1,8 +1,8 @@
 namespace linq
 
-/// Phase 11 users fixture (table `r11_users`).
+/// Phase 11 users fixture (table `orm11_users`).
 @derive(sql.Table, Eq, Show)
-@sql.Table(name: "r11_users")
+@sql.Table(name: "orm11_users")
 pub struct R11User {
     pub id: i64,
     pub email: str,
@@ -10,18 +10,18 @@ pub struct R11User {
     pub age: i64
 }
 
-/// Phase 11 orders fixture (table `r11_orders`) with a nullable foreign key.
+/// Phase 11 orders fixture (table `orm11_orders`) with a nullable foreign key.
 @derive(Copy, sql.Table, Eq, Show)
-@sql.Table(name: "r11_orders")
+@sql.Table(name: "orm11_orders")
 pub struct R11Order {
     pub id: i64,
     pub user_id: Option<i64>,
     pub total: i64
 }
 
-/// Phase 11 posts fixture (table `r11_posts`) with a non-null foreign key.
+/// Phase 11 posts fixture (table `orm11_posts`) with a non-null foreign key.
 @derive(sql.Table, Eq, Show)
-@sql.Table(name: "r11_posts")
+@sql.Table(name: "orm11_posts")
 pub struct R11Post {
     pub id: i64,
     pub user_id: i64,
@@ -29,9 +29,9 @@ pub struct R11Post {
     pub rank: i64
 }
 
-/// Phase 11 notes fixture (table `r11_notes`) with a nullable foreign key.
+/// Phase 11 notes fixture (table `orm11_notes`) with a nullable foreign key.
 @derive(sql.Table, Eq, Show)
-@sql.Table(name: "r11_notes")
+@sql.Table(name: "orm11_notes")
 pub struct R11Note {
     pub id: i64,
     pub user_id: Option<i64>,
@@ -139,10 +139,10 @@ priv fn r11_create_tables() -> () needs { sql.Db } fails { sql.Error } {
 }
 
 priv fn r11_drop_tables() -> () needs { sql.Db } fails { sql.Error } {
-    let _ = sql.exec("DROP TABLE IF EXISTS \"r11_notes\"", [])?
-    let _ = sql.exec("DROP TABLE IF EXISTS \"r11_posts\"", [])?
-    let _ = sql.exec("DROP TABLE IF EXISTS \"r11_orders\"", [])?
-    let _ = sql.exec("DROP TABLE IF EXISTS \"r11_users\"", [])?
+    let _ = sql.exec("DROP TABLE IF EXISTS \"orm11_notes\"", [])?
+    let _ = sql.exec("DROP TABLE IF EXISTS \"orm11_posts\"", [])?
+    let _ = sql.exec("DROP TABLE IF EXISTS \"orm11_orders\"", [])?
+    let _ = sql.exec("DROP TABLE IF EXISTS \"orm11_users\"", [])?
 }
 
 priv fn r11_seed_small() -> () needs { sql.Db } fails { sql.Error } {
@@ -413,14 +413,14 @@ test "sql rows into projection sqlite and golden" {
         std.test.assert_eq(
             "rows into sqlite sql",
             s_sqlite,
-            "SELECT \"id\", \"email\" FROM \"r11_users\""
+            "SELECT \"id\", \"email\" FROM \"orm11_users\""
         )
         std.test.assert_eq("rows into sqlite params len", p_sqlite.len(), 0u64)
         let (s_pg, p_pg) = q.build(.Postgres)?
         std.test.assert_eq(
             "rows into pg sql",
             s_pg,
-            "SELECT \"id\", \"email\" FROM \"r11_users\""
+            "SELECT \"id\", \"email\" FROM \"orm11_users\""
         )
         std.test.assert_eq("rows into pg params len", p_pg.len(), 0u64)
         let cards: Vec<R11UserCard> = q.query_as()?
@@ -433,7 +433,7 @@ test "sql rows into projection sqlite and golden" {
         std.test.assert_eq(
             "rows into alias sql",
             s_alias,
-            "SELECT \"id\", \"email\" FROM \"r11_users\" AS \"u\""
+            "SELECT \"id\", \"email\" FROM \"orm11_users\" AS \"u\""
         )
         let alias_cards: Vec<R11UserCard> = q_alias.query_as()?
         std.test.assert_eq("rows into alias rows", alias_cards.len(), 4u64)
@@ -448,7 +448,7 @@ test "sql rows into projection sqlite and golden" {
         std.test.assert_eq(
             "rows into joined sql",
             s_joined,
-            "SELECT \"email\" FROM \"r11_users\" AS \"u\" INNER JOIN \"r11_orders\" AS \"o\" ON \"o\".\"user_id\" = \"u\".\"id\""
+            "SELECT \"email\" FROM \"orm11_users\" AS \"u\" INNER JOIN \"orm11_orders\" AS \"o\" ON \"o\".\"user_id\" = \"u\".\"id\""
         )
         let joined_emails: Vec<R11EmailRow> = q_joined.query_as()?
         std.test.assert_eq("rows into joined rows", joined_emails.len(), 3u64)
@@ -458,7 +458,7 @@ test "sql rows into projection sqlite and golden" {
         std.test.assert_eq(
             "rows into opaque sql",
             s_opaque,
-            "SELECT \"id\", \"email\" FROM \"r11_users\""
+            "SELECT \"id\", \"email\" FROM \"orm11_users\""
         )
         let opaque_cards: Vec<R11UserCard> = q_opaque.query_as()?
         std.test.assert_eq("rows into opaque rows", opaque_cards.len(), 4u64)
@@ -515,7 +515,7 @@ test "sql rows joined pair sqlite and golden" {
         std.test.assert_eq(
             "rows joined inner sqlite sql",
             s_inner,
-            "SELECT \"a\".\"id\" AS \"a_id\", \"a\".\"email\" AS \"a_email\", \"a\".\"city\" AS \"a_city\", \"a\".\"age\" AS \"a_age\", \"b\".\"id\" AS \"b_id\", \"b\".\"user_id\" AS \"b_user_id\", \"b\".\"total\" AS \"b_total\" FROM \"r11_users\" AS \"a\" INNER JOIN \"r11_orders\" AS \"b\" ON \"b\".\"user_id\" = \"a\".\"id\" ORDER BY \"b\".\"id\" ASC NULLS LAST"
+            "SELECT \"a\".\"id\" AS \"a_id\", \"a\".\"email\" AS \"a_email\", \"a\".\"city\" AS \"a_city\", \"a\".\"age\" AS \"a_age\", \"b\".\"id\" AS \"b_id\", \"b\".\"user_id\" AS \"b_user_id\", \"b\".\"total\" AS \"b_total\" FROM \"orm11_users\" AS \"a\" INNER JOIN \"orm11_orders\" AS \"b\" ON \"b\".\"user_id\" = \"a\".\"id\" ORDER BY \"b\".\"id\" ASC NULLS LAST"
         )
         std.test.assert_eq("rows joined inner params", p_inner.len(), 0u64)
         let (s_inner_pg, _) = q_inner.build(.Postgres)?
@@ -550,7 +550,7 @@ test "sql rows joined pair sqlite and golden" {
         std.test.assert_eq(
             "rows joined left sqlite sql",
             s_left,
-            "SELECT \"a\".\"id\" AS \"a_id\", \"a\".\"email\" AS \"a_email\", \"a\".\"city\" AS \"a_city\", \"a\".\"age\" AS \"a_age\", \"b\".\"id\" AS \"b_id\", \"b\".\"user_id\" AS \"b_user_id\", \"b\".\"total\" AS \"b_total\" FROM \"r11_users\" AS \"a\" LEFT JOIN \"r11_orders\" AS \"b\" ON \"b\".\"user_id\" = \"a\".\"id\" ORDER BY \"b\".\"id\" ASC NULLS LAST"
+            "SELECT \"a\".\"id\" AS \"a_id\", \"a\".\"email\" AS \"a_email\", \"a\".\"city\" AS \"a_city\", \"a\".\"age\" AS \"a_age\", \"b\".\"id\" AS \"b_id\", \"b\".\"user_id\" AS \"b_user_id\", \"b\".\"total\" AS \"b_total\" FROM \"orm11_users\" AS \"a\" LEFT JOIN \"orm11_orders\" AS \"b\" ON \"b\".\"user_id\" = \"a\".\"id\" ORDER BY \"b\".\"id\" ASC NULLS LAST"
         )
         let left_rows: Vec<linq.sql.Joined<R11User, R11Order>> = q_left.query_as()?
         std.test.assert_eq("rows joined left count", left_rows.len(), 5u64)
@@ -673,7 +673,7 @@ test "sql rows load_by golden sql dedupe chunking and stmt ids" {
         std.test.assert_eq(
             "rows golden sqlite load_by sql",
             sql_got,
-            "SELECT \"id\", \"user_id\", \"title\", \"rank\" FROM \"r11_posts\" WHERE (\"rank\" >= ?) AND (\"user_id\" IN (?, ?)) ORDER BY \"rank\" ASC NULLS LAST"
+            "SELECT \"id\", \"user_id\", \"title\", \"rank\" FROM \"orm11_posts\" WHERE (\"rank\" >= ?) AND (\"user_id\" IN (?, ?)) ORDER BY \"rank\" ASC NULLS LAST"
         )
         std.test.assert_eq(
             "rows golden sqlite load_by params",
@@ -692,7 +692,7 @@ test "sql rows load_by golden sql dedupe chunking and stmt ids" {
         std.test.assert_eq(
             "rows golden sqlite load_by_opt sql",
             ocalls[0u64].0,
-            "SELECT \"id\", \"user_id\", \"body\" FROM \"r11_notes\" WHERE \"user_id\" IN (?, ?) ORDER BY \"id\" ASC NULLS LAST"
+            "SELECT \"id\", \"user_id\", \"body\" FROM \"orm11_notes\" WHERE \"user_id\" IN (?, ?) ORDER BY \"id\" ASC NULLS LAST"
         )
         std.test.assert_eq(
             "rows golden sqlite load_by_opt params",
@@ -738,7 +738,7 @@ test "sql rows load_by golden sql dedupe chunking and stmt ids" {
         std.test.assert_eq(
             "rows golden pg load_by sql",
             qcalls[0u64].0,
-            "SELECT \"id\", \"user_id\", \"title\", \"rank\" FROM \"r11_posts\" WHERE (\"rank\" >= $1) AND (\"user_id\" IN ($2, $3)) ORDER BY \"rank\" ASC NULLS LAST"
+            "SELECT \"id\", \"user_id\", \"title\", \"rank\" FROM \"orm11_posts\" WHERE (\"rank\" >= $1) AND (\"user_id\" IN ($2, $3)) ORDER BY \"rank\" ASC NULLS LAST"
         )
 
         let pg_keys: Vec<i64> = Vec.with_capacity<i64>(32768u64)
