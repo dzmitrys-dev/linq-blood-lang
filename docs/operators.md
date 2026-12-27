@@ -456,6 +456,20 @@ kinds (`Union`, `UnionAll`, `Intersect`, `IntersectAll`, `Except`, `ExceptAll`).
 `case_when` with `.when` / `.else_` / `.end()` and `Expr.to_query` /
 `Expr.build` / `Expr.to_sql`.
 
+### Rows, relations and query tags
+
+- `SelectQ.into<T, R>(...)`: project only `R.columns()` into a row type; unknown columns fail
+  before the database when the main table is known.
+- `Joined<A, B>` (`pub left: A`, `pub right: Option<B>`; implements `sql.Row` with `a_`/`b_`
+  columns) and `SelectQ.select_joined<T, A, B>(a_alias, b_alias)`: decode two joined tables with
+  colliding column names; a left join gives `Option<B>`.
+- `SelectQ.load_by<T, K, R, C>(key_col, keys, key_fn)` and
+  `SelectQ.load_by_opt<T, K, R, C>(key_col, keys, key_fn)`: deduplicated, chunked batched relation
+  loading into `Map<K, Vec<R>>` with one statement per chunk and no statement for empty keys;
+  `load_by_opt` handles nullable foreign keys.
+- `tag_query(q: sql.Query, tag: str)`: prefix a fixed `/*tag*/ ` comment for `sql.SlowLog` while
+  preserving static/dynamic shape and `PrepareMode` (prepared statements stay on).
+
 ### Write builders
 
 - `linq.sql.insert<T>()` -> `InsertQ<T>`: `set`, `set_many`, `default_values`,
@@ -757,6 +771,8 @@ frozen in [docs/contract.md](contract.md#typed-sql-builder-form-s) and
 | typed predicate handles (no direct C# System.Linq analogue) | `ColumnRef<T>` (`write_column`, `column_table`), `Operand<T>` (`write_expr`, `write_cmp`) | trait methods behind the typed predicates; `sql.Col<T>`/`Expr<T>` references render SQL, primitive/`Option`/`sql.Val` operands bind as parameters, `column_table` returns `Some(table)` for `sql.Col<T>` (`None` for computed `Expr<T>`), `CompareOp` carries the comparison operator, and `TextKind` marks text columns/operands |
 | typed predicate helpers (C# `Where` predicate building blocks) | `eq` / `ne` / `lt` / `le` / `gt` / `ge` / `like` / `not_like` / `is_null` / `is_not_null` / `in_list` / `not_in_list` / `between` / `opt` / `where_if` | column/value predicates bind `sql.Val` parameters (`Option` `None` maps `eq`/`ne` to `IS NULL`/`IS NOT NULL`; ordering `None` records `sql.Error.Usage`); `opt(None, f)` drops the predicate |
 | `Select` / `SelectAs` | `select` / `select_as` / `select_query` | first explicit projection replaces default columns; `select_query` is a trusted raw escape hatch |
+| `Select` into a DTO / partial row (C# `Select(x => new Dto)`); related rows | `into` / `Joined` / `select_joined` / `load_by` / `load_by_opt` | `into<T, R>()` projects only `R.columns()` and rejects unknown columns before the query when the main table is known; `Joined<A, B>` (`left`, `right: Option<B>`) decodes joined pairs with `a_`/`b_` columns via `select_joined` (left join gives `Option<B>`); `load_by`/`load_by_opt` load related rows in one `IN` statement per key chunk, deduplicate keys, skip empty lists, keep filters/order, and return `Map<K, Vec<R>>` |
+| query tag / log correlation (no direct C# System.Linq name) | `tag_query` | prefixes a validated fixed `/*tag*/ ` SQL comment; appears in `sql.SlowLog` output and keeps static/dynamic shape and `PrepareMode`, so prepared statements stay on; changing tags defeat the cache key |
 | scalar projection expressions (no direct C# query-syntax name) | `val` / `col` / `col_as` / `add` / `sub` / `mul` / `div` / `lower` / `upper` / `coalesce` / `case_of` / `case_when` / `else_` / `end` | typed `Expr<T>` builders; arithmetic/text functions render bound operands; `case_of`/`case_when` return `SimpleCase`/`SimpleCaseR`/`SearchedCase` chains whose `else_` and `end` complete the CASE expression |
 | `OrderBy` / `ThenBy` | `order_by` items (`asc` / `desc` / `order`) | `asc` emits `ASC NULLS LAST`; `desc` emits plain `DESC` (PostgreSQL index-friendly, NULLs first there; SQLite NULLs last); `order` selects `sql.Dir`/`sql.Nulls`; tie stability needs a tie-breaker |
 | `OrderByDescending` | `order_by(desc(...))` / `order(..., .Desc, ...)` | no implicit `NULLS LAST`; use `order(..., .Desc, .Last)` for the old placement |

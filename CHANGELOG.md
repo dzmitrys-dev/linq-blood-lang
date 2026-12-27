@@ -3,6 +3,19 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor
 version can change the interface. [STABILITY.md](STABILITY.md) says what you can rely on.
 
+## Unreleased
+
+### Added
+
+- Phase 11 rows/relations: `SelectQ.into<T, R>()` projects only `R.columns()` and rejects unknown
+  columns before the database. `Joined<A, B>` and `SelectQ.select_joined` decode joined pairs with
+  colliding `id`; a left join gives `Option<B>`. `SelectQ.load_by` / `load_by_opt` deduplicate and
+  chunk keys, run no statement for an empty key list, and build static-shape cached `IN` lists.
+- Phase 13 query tags: `linq.sql.tag_query` prefixes `/*tag*/` for `sql.SlowLog` without turning
+  off prepared statements.
+- CI: PostgreSQL 14/18 matrix, PgBouncer transaction-mode job, deterministic allocation baseline
+  gate, and live PostgreSQL plan-check tests.
+
 ## 0.2.0 - 2026-12-27
 
 ### Breaking

@@ -414,6 +414,33 @@ Use `with_prepare(sql.PrepareMode.Always)` to force prepared-statement caching
 for dynamic-shape queries, or `with_prepare(sql.PrepareMode.Never)` to disable
 preparation.
 
+## Rows, relations and query tags
+
+- `SelectQ.into<T, R>(...)` replaces the projections with one static-shape column per
+  `R.columns()` entry. With a known main table (`T: sql.Table`, no joins, not an opaque source),
+  unknown columns fail with deferred `sql.Error.Usage` before any database query. Joined/opaque
+  sources skip membership validation (prefer `select_joined` there). Because Blood 0.0.24 needs
+  all type arguments on generic-receiver methods, call `.into<SourceTable, RowType>()`.
+- `Joined<A, B>` is a `sql.Row` pair with `pub left: A` and `pub right: Option<B>`; its requested
+  columns are `a_<col>` and `b_<col>`. `SelectQ.select_joined<T, A, B>("a", "b")` replaces the
+  projections with alias-qualified columns (`"a"."id" AS "a_id"`, ...) using static-shape
+  identifiers. A left join with all mapped `B` cells NULL decodes `right` as `Option.None`; a
+  matched row whose every selected column is NULL is indistinguishable from no match. Call
+  `.select_joined<SourceTable, A, B>("a", "b")`.
+- `SelectQ.load_by<T, K, R, C>(key_col, keys, key_fn) -> Map<K, Vec<R>>` deduplicates keys in
+  first-seen order, runs no statement for an empty list, preserves the query's filters and
+  ordering, chunks keys to fit `max_bind_params` (SQLite also honors its 14,000-ID / token safe
+  `IN` bounds), and runs one `SELECT ... WHERE key_col IN (...)` per chunk with static-shape,
+  cached predicates. Rows are grouped by `key_fn` in first-appearance key order and encounter-order
+  buckets; missing keys are omitted. `load_by_opt` is the nullable-FK variant: key column
+  `ColumnRef<Option<K>>`, row key `R -> Option<K>`, NULL rows dropped, result keyed by `K`.
+  Both require `needs { sql.Db } fails { sql.Error }`.
+- `tag_query(q: sql.Query, tag: str) -> sql.Query` prepends a validated `/*tag*/ ` SQL comment
+  (1–64 ASCII letters/digits/`_ . : -`). The tag appears in `sql.SlowLog` `sql` output and recorded
+  SQL, but preserves the query's static/dynamic shape and `PrepareMode`, so prepared statements
+  stay enabled. Never use request IDs or user input as tags (changing tags change the cache key).
+  Invalid tags record deferred `sql.Error.Usage`.
+
 ## Write builders
 
 The write builders live in `namespace linq.sql` alongside `SelectQ<T>` and
