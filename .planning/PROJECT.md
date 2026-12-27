@@ -12,20 +12,19 @@ Give Blood developers one idiomatic, typed LINQ interface for data — from in-m
 
 ### Validated
 
+- ✓ Тесты `blood test` и чистый `blood lint` — Phase 7 (v0.1.0 release)
+- ✓ Документация и примеры для каждой из четырёх форм API — Phase 7 (v0.1.0 release)
+- ✓ Бенчмарки и замеры аллокаций для eager/lazy цепочек — Phase 7 (v0.1.0 release)
+- ✓ Готовность к публикации в HOL / awesome-blood — Phase 7 (v0.1.0 release)
 - ✓ Типизированный SQL-builder над `pkg/sql` (`sql.sqlite`, `sql.pg`) — Phase 5 (Form S build path: typed model, predicates, SELECT/joins/grouping, CTEs/subqueries/set ops/scalar expressions, dialect-aware golden SQL; execution/записи — Phase 6)
 - ✓ Method-chain query DSL (`from(...).where(...).select(...)`) без изменения синтаксиса Blood — Phase 4 (Form Q: Query/OrderedQuery, полные clauses, continuations, parity с eager)
 - ✓ Ленивые адаптеры поверх `std.Iter<T>` и собственных источников/адаптеров — Phase 3 (Form L: streaming/buffering адаптеры, policy traits, converters, Result core, @budget zero-alloc)
 - ✓ Eager/fluent-конвейер над `Vec<T>`, `[T]`, `Map<K,V>`, `Set<T>`, `Option<T>`, `str`, `Range` — Phase 2 (полный Form E: ordering/grouping/joins/set ops/aggregates/Num/fallible callbacks/slice helpers)
 - ✓ Публичный пакет `linq` (namespace `linq`, лицензия MIT) для Blood 0.0.24 — Phase 1 (scaffold + package manifest/lock; полный API — Phase 6)
-- ✓ Порт операторов System.Linq с именами в стиле Blood `snake_case` и таблицей соответствия C#-именам — Phase 1 (замороженный словарь и каркас C# mapping; полная таблица — Phase 7)
 
 ### Active
 
-- [ ] Порт операторов System.Linq с именами в стиле Blood `snake_case` и таблицей соответствия C#-именам
-- [ ] Тесты `blood test` и чистый `blood lint`
-- [ ] Документация и примеры для каждой из четырёх форм API
-- [ ] Бенчмарки и замеры аллокаций для eager/lazy цепочек
-- [ ] Готовность к публикации в HOL / awesome-blood
+(None — v0.1.0 shipped; future work tracked in REQUIREMENTS v2/future sections)
 
 ### Out of Scope
 
@@ -89,4 +88,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-27 after Phase 6*
+*Last updated: 2026-12-27 — v0.1.0 released after Phase 7*
