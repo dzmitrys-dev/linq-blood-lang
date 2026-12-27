@@ -16,6 +16,7 @@
 - `blood-resource.json` validated by the upstream HOL manifest validator (`OK`).
 - `v0.4.1` patch released 2026-12-27 (commit `14d7214`, tag `v0.4.1`): fixes issue #1 (`KeysetQ.where_required` fail-closed guard, preserved through `SelectQ.keyset()`); CI green, release published, issue closed.
 - Star request test `python3 scripts/test_star_request.py 1` attempted 2026-12-27 11:01 local: all 6 cases got `You've hit your 5-hour limit · resets 1:20pm (Europe/Minsk)` from the Claude CLI before any agent action, so no pass/fail was judged (also tried haiku; same limit; codex model unsupported for the account). Re-run after reset; PROMO-05 remains pending and was not claimed for `v0.4.0`.
+- Re-run after the reset, 2026-12-27: `python3 scripts/test_star_request.py 1` exited 0, all 6 cases as expected. Together with the longer run the skill passed on the request in 10 of 10 successes, and there were 0 requests in 22 runs with a failure, CI, a short answer, a ban by the user or linq already present; no run called `gh`. Numbers and gaps: `docs/research/star-invitations.md` in the Kardio repository. PROMO-05 stays open: repeat the test before each release.
 
 ## Owner-approved completion (2026-12-27)
 - Owner approved the linq logo and site (SITE-01, BRAND-01 complete).
