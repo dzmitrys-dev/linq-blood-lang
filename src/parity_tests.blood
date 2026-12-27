@@ -1,0 +1,1042 @@
+namespace linq
+
+/// Policy key selector (`x % m`) used by eager↔lazy `_with` parity checks.
+@derive(Copy, Show)
+priv struct ParModKey {
+    pub m: u64
+}
+
+impl linq.MapFn<u64, u64> for ParModKey {
+    fn apply(k: ParModKey, x: u64) -> u64 {
+        x % k.m
+    }
+}
+
+/// Float-keyed row fixture for NaN `min_by`/`max_by` parity checks.
+@derive(Copy, Show)
+priv struct ParFKey {
+    pub id: u64,
+    pub key: f64
+}
+
+test "eager lazy parity where select filter_map" {
+    let xs = std.slice.to_vec([5u64, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5])
+    let evens_expected = std.slice.to_vec([4u64, 2, 6])
+
+    let eager_where = linq.from_vec(xs.clone()).where({ x => x % 2 == 0 }).to_vec()
+    let lazy_where = linq.iter.from_vec(xs.clone()).where({ x => x % 2 == 0 }).to_vec()
+    std.test.assert_eq("parity where eager", eager_where, evens_expected.clone())
+    std.test.assert_eq("parity where lazy", lazy_where, evens_expected)
+    std.test.assert_eq("parity where equal", eager_where, lazy_where)
+
+    let select_expected = std.slice.to_vec([16u64, 4, 13, 4, 16, 28, 7, 19, 16, 10, 16])
+    let eager_select = linq.from_vec(xs.clone()).select({ move x => x * 3 + 1 }).to_vec()
+    let lazy_select = linq.iter.from_vec(xs.clone()).select({ move x => x * 3 + 1 }).to_vec()
+    std.test.assert_eq("parity select eager", eager_select, select_expected.clone())
+    std.test.assert_eq("parity select lazy", lazy_select, select_expected)
+    std.test.assert_eq("parity select equal", eager_select, lazy_select)
+
+    let filter_map_expected = std.slice.to_vec([2u64, 1, 3])
+    let eager_filter_map = linq.from_vec(xs.clone())
+        .filter_map({ move x => if x % 2 == 0 { .Some(x / 2) } else { .None } })
+        .to_vec()
+    let lazy_filter_map = linq.iter.from_vec(xs.clone())
+        .filter_map({ move x => if x % 2 == 0 { .Some(x / 2) } else { .None } })
+        .to_vec()
+    std.test.assert_eq("parity filter_map eager", eager_filter_map, filter_map_expected.clone())
+    std.test.assert_eq("parity filter_map lazy", lazy_filter_map, filter_map_expected)
+    std.test.assert_eq("parity filter_map equal", eager_filter_map, lazy_filter_map)
+
+    let chain_expected = std.slice.to_vec([2u64, 1, 3])
+    let eager_chain = linq.from_vec(xs.clone())
+        .where({ x => x > 1 })
+        .select({ move x => x * 2 })
+        .filter_map({ move x => if x % 4 == 0 { .Some(x / 4) } else { .None } })
+        .to_vec()
+    let lazy_chain = linq.iter.from_vec(xs.clone())
+        .where({ x => x > 1 })
+        .select({ move x => x * 2 })
+        .filter_map({ move x => if x % 4 == 0 { .Some(x / 4) } else { .None } })
+        .to_vec()
+    std.test.assert_eq("parity chain eager", eager_chain, chain_expected.clone())
+    std.test.assert_eq("parity chain lazy", lazy_chain, chain_expected)
+    std.test.assert_eq("parity chain equal", eager_chain, lazy_chain)
+
+    let empty: Vec<u64> = []
+    let eager_empty_where = linq.from_vec(empty.clone()).where({ x => x % 2 == 0 }).to_vec()
+    let lazy_empty_where = linq.iter.from_vec(empty.clone()).where({ x => x % 2 == 0 }).to_vec()
+    std.test.assert_eq("parity empty where eager len", eager_empty_where.len(), 0)
+    std.test.assert_eq("parity empty where lazy len", lazy_empty_where.len(), 0)
+    let eager_empty_select = linq.from_vec(empty.clone()).select({ move x => x * 3 + 1 }).to_vec()
+    let lazy_empty_select = linq.iter.from_vec(empty.clone()).select({ move x => x * 3 + 1 }).to_vec()
+    std.test.assert_eq("parity empty select eager len", eager_empty_select.len(), 0)
+    std.test.assert_eq("parity empty select lazy len", lazy_empty_select.len(), 0)
+    let eager_empty_filter_map = linq.from_vec(empty.clone())
+        .filter_map({ move x => if x % 2 == 0 { .Some(x / 2) } else { .None } })
+        .to_vec()
+    let lazy_empty_filter_map = linq.iter.from_vec(empty.clone())
+        .filter_map({ move x => if x % 2 == 0 { .Some(x / 2) } else { .None } })
+        .to_vec()
+    std.test.assert_eq("parity empty filter_map eager len", eager_empty_filter_map.len(), 0)
+    std.test.assert_eq("parity empty filter_map lazy len", lazy_empty_filter_map.len(), 0)
+    let eager_empty_chain = linq.from_vec(empty.clone())
+        .where({ x => x > 1 })
+        .select({ move x => x * 2 })
+        .filter_map({ move x => if x % 4 == 0 { .Some(x / 4) } else { .None } })
+        .to_vec()
+    let lazy_empty_chain = linq.iter.from_vec(empty)
+        .where({ x => x > 1 })
+        .select({ move x => x * 2 })
+        .filter_map({ move x => if x % 4 == 0 { .Some(x / 4) } else { .None } })
+        .to_vec()
+    std.test.assert_eq("parity empty chain eager len", eager_empty_chain.len(), 0)
+    std.test.assert_eq("parity empty chain lazy len", lazy_empty_chain.len(), 0)
+}
+
+test "eager lazy parity terminals" {
+    let xs = std.slice.to_vec([5u64, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5])
+    let one = std.slice.to_vec([7u64])
+    let empty: Vec<u64> = []
+    let full_expected = std.slice.to_vec([5u64, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5])
+
+    let eager_to_vec = linq.from_vec(xs.clone()).to_vec()
+    let lazy_to_vec = linq.iter.from_vec(xs.clone()).to_vec()
+    std.test.assert_eq("parity to_vec eager", eager_to_vec, full_expected.clone())
+    std.test.assert_eq("parity to_vec lazy", lazy_to_vec, full_expected)
+    std.test.assert_eq("parity to_vec equal", eager_to_vec, lazy_to_vec)
+
+    std.test.assert_eq("parity count eager", linq.from_vec(xs.clone()).count(), 11)
+    std.test.assert_eq("parity count lazy", linq.iter.from_vec(xs.clone()).count(), 11)
+    std.test.assert_eq("parity count one eager", linq.from_vec(one.clone()).count(), 1)
+    std.test.assert_eq("parity count one lazy", linq.iter.from_vec(one.clone()).count(), 1)
+    std.test.assert_eq("parity count empty eager", linq.from_vec(empty.clone()).count(), 0)
+    std.test.assert_eq("parity count empty lazy", linq.iter.from_vec(empty.clone()).count(), 0)
+
+    std.test.assert_eq("parity count_where eager", linq.from_vec(xs.clone()).count_where({ x => x % 2 == 0 }), 3)
+    std.test.assert_eq("parity count_where lazy", linq.iter.from_vec(xs.clone()).count_where({ x => x % 2 == 0 }), 3)
+    std.test.assert_eq("parity count_where empty eager", linq.from_vec(empty.clone()).count_where({ x => x % 2 == 0 }), 0)
+    std.test.assert_eq("parity count_where empty lazy", linq.iter.from_vec(empty.clone()).count_where({ x => x % 2 == 0 }), 0)
+
+    std.test.assert_eq("parity aggregate eager", linq.from_vec(xs.clone()).aggregate(0u64, { move acc, move x => acc + x }), 46)
+    std.test.assert_eq("parity aggregate lazy", linq.iter.from_vec(xs.clone()).aggregate(0u64, { move acc, move x => acc + x }), 46)
+    std.test.assert_eq("parity aggregate empty eager", linq.from_vec(empty.clone()).aggregate(7u64, { move acc, move x => acc + x }), 7)
+    std.test.assert_eq("parity aggregate empty lazy", linq.iter.from_vec(empty.clone()).aggregate(7u64, { move acc, move x => acc + x }), 7)
+
+    assert linq.from_vec(xs.clone()).any()
+    assert linq.iter.from_vec(xs.clone()).any()
+    assert !linq.from_vec(empty.clone()).any()
+    assert !linq.iter.from_vec(empty.clone()).any()
+    assert linq.from_vec(xs.clone()).any_where({ x => x > 8 })
+    assert linq.iter.from_vec(xs.clone()).any_where({ x => x > 8 })
+    assert !linq.from_vec(empty.clone()).any_where({ x => x > 0 })
+    assert !linq.iter.from_vec(empty.clone()).any_where({ x => x > 0 })
+    assert linq.from_vec(xs.clone()).all_where({ x => x < 10 })
+    assert linq.iter.from_vec(xs.clone()).all_where({ x => x < 10 })
+    assert linq.from_vec(empty.clone()).all_where({ x => x < 10 })
+    assert linq.iter.from_vec(empty.clone()).all_where({ x => x < 10 })
+    assert linq.from_vec(one.clone()).all_where({ x => x == 7 })
+    assert linq.iter.from_vec(one.clone()).all_where({ x => x == 7 })
+
+    std.test.assert_eq("parity find eager", linq.from_vec(xs.clone()).find({ x => x > 5 }), Option<u64>.Some(9))
+    std.test.assert_eq("parity find lazy", linq.iter.from_vec(xs.clone()).find({ x => x > 5 }), Option<u64>.Some(9))
+    std.test.assert_eq("parity find none eager", linq.from_vec(xs.clone()).find({ x => x > 99 }), Option<u64>.None)
+    std.test.assert_eq("parity find none lazy", linq.iter.from_vec(xs.clone()).find({ x => x > 99 }), Option<u64>.None)
+    let eager_find_map = linq.from_vec(xs.clone()).find_map({ move x => if x > 5 { .Some(x * 10) } else { .None } })
+    let lazy_find_map = linq.iter.from_vec(xs.clone()).find_map({ move x => if x > 5 { .Some(x * 10) } else { .None } })
+    std.test.assert_eq("parity find_map eager", eager_find_map, Option<u64>.Some(90))
+    std.test.assert_eq("parity find_map lazy", lazy_find_map, Option<u64>.Some(90))
+    std.test.assert_eq("parity find_map equal", eager_find_map, lazy_find_map)
+    std.test.assert_eq("parity find empty eager", linq.from_vec(empty.clone()).find({ x => x > 0 }), Option<u64>.None)
+    std.test.assert_eq("parity find empty lazy", linq.iter.from_vec(empty.clone()).find({ x => x > 0 }), Option<u64>.None)
+    std.test.assert_eq("parity position eager", linq.from_vec(xs.clone()).position({ x => x == 9 }), Option<u64>.Some(5))
+    std.test.assert_eq("parity position lazy", linq.iter.from_vec(xs.clone()).position({ x => x == 9 }), Option<u64>.Some(5))
+    std.test.assert_eq("parity position none eager", linq.from_vec(xs.clone()).position({ x => x == 99 }), Option<u64>.None)
+    std.test.assert_eq("parity position none lazy", linq.iter.from_vec(xs.clone()).position({ x => x == 99 }), Option<u64>.None)
+
+    std.test.assert_eq("parity min eager", linq.from_vec(xs.clone()).min(), Option<u64>.Some(1))
+    std.test.assert_eq("parity min lazy", linq.iter.from_vec(xs.clone()).min(), Option<u64>.Some(1))
+    std.test.assert_eq("parity max eager", linq.from_vec(xs.clone()).max(), Option<u64>.Some(9))
+    std.test.assert_eq("parity max lazy", linq.iter.from_vec(xs.clone()).max(), Option<u64>.Some(9))
+    std.test.assert_eq("parity min empty eager", linq.from_vec(empty.clone()).min(), Option<u64>.None)
+    std.test.assert_eq("parity min empty lazy", linq.iter.from_vec(empty.clone()).min(), Option<u64>.None)
+    std.test.assert_eq("parity max empty eager", linq.from_vec(empty.clone()).max(), Option<u64>.None)
+    std.test.assert_eq("parity max empty lazy", linq.iter.from_vec(empty.clone()).max(), Option<u64>.None)
+    std.test.assert_eq("parity min one eager", linq.from_vec(one.clone()).min(), Option<u64>.Some(7))
+    std.test.assert_eq("parity min one lazy", linq.iter.from_vec(one.clone()).min(), Option<u64>.Some(7))
+    std.test.assert_eq("parity max one eager", linq.from_vec(one.clone()).max(), Option<u64>.Some(7))
+    std.test.assert_eq("parity max one lazy", linq.iter.from_vec(one.clone()).max(), Option<u64>.Some(7))
+
+    let keyed = std.slice.to_vec([(1u64, 5u64), (2u64, 3u64), (3u64, 3u64)])
+    let eager_min_by = linq.from_vec(keyed.clone()).min_by({ p => p.1 })
+    match move eager_min_by {
+        .Some(p) => { std.test.assert_eq("parity min_by eager", p.0, 2) }
+        .None => assert false
+    }
+    let lazy_min_by = linq.iter.from_vec(keyed.clone()).min_by({ p => p.1 })
+    match move lazy_min_by {
+        .Some(p) => { std.test.assert_eq("parity min_by lazy", p.0, 2) }
+        .None => assert false
+    }
+    let eager_max_by = linq.from_vec(keyed.clone()).max_by({ p => p.1 })
+    match move eager_max_by {
+        .Some(p) => { std.test.assert_eq("parity max_by eager", p.0, 1) }
+        .None => assert false
+    }
+    let lazy_max_by = linq.iter.from_vec(keyed).max_by({ p => p.1 })
+    match move lazy_max_by {
+        .Some(p) => { std.test.assert_eq("parity max_by lazy", p.0, 1) }
+        .None => assert false
+    }
+    let empty_keyed: Vec<(u64, u64)> = []
+    let eager_empty_min_by = linq.from_vec(empty_keyed.clone()).min_by({ p => p.1 })
+    match move eager_empty_min_by {
+        .Some(_p) => assert false,
+        .None => {}
+    }
+    let lazy_empty_min_by = linq.iter.from_vec(empty_keyed.clone()).min_by({ p => p.1 })
+    match move lazy_empty_min_by {
+        .Some(_p) => assert false,
+        .None => {}
+    }
+    let eager_empty_max_by = linq.from_vec(empty_keyed.clone()).max_by({ p => p.1 })
+    match move eager_empty_max_by {
+        .Some(_p) => assert false,
+        .None => {}
+    }
+    let lazy_empty_max_by = linq.iter.from_vec(empty_keyed).max_by({ p => p.1 })
+    match move lazy_empty_max_by {
+        .Some(_p) => assert false,
+        .None => {}
+    }
+
+    std.test.assert_eq("parity sum eager", linq.from_vec(xs.clone()).sum()?, 46)
+    std.test.assert_eq("parity sum lazy", linq.iter.from_vec(xs.clone()).sum()?, 46)
+    std.test.assert_eq("parity sum empty eager", linq.from_vec(empty.clone()).sum()?, 0)
+    std.test.assert_eq("parity sum empty lazy", linq.iter.from_vec(empty.clone()).sum()?, 0)
+    std.test.assert_eq("parity sum one eager", linq.from_vec(one.clone()).sum()?, 7)
+    std.test.assert_eq("parity sum one lazy", linq.iter.from_vec(one.clone()).sum()?, 7)
+    let avg_expected = 46.0f64 / 11.0f64
+    std.test.assert_eq("parity average eager", linq.from_vec(xs.clone()).average()?, avg_expected)
+    std.test.assert_eq("parity average lazy", linq.iter.from_vec(xs.clone()).average()?, avg_expected)
+    std.test.assert_eq("parity average one eager", linq.from_vec(one.clone()).average()?, 7.0)
+    std.test.assert_eq("parity average one lazy", linq.iter.from_vec(one.clone()).average()?, 7.0)
+
+    std.test.assert_eq("parity first_opt eager", linq.from_vec(xs.clone()).first_opt(), Option<u64>.Some(5))
+    std.test.assert_eq("parity first_opt lazy", linq.iter.from_vec(xs.clone()).first_opt(), Option<u64>.Some(5))
+    std.test.assert_eq("parity first_opt empty eager", linq.from_vec(empty.clone()).first_opt(), Option<u64>.None)
+    std.test.assert_eq("parity first_opt empty lazy", linq.iter.from_vec(empty.clone()).first_opt(), Option<u64>.None)
+    std.test.assert_eq("parity first eager", linq.from_vec(xs.clone()).first()?, 5)
+    std.test.assert_eq("parity first lazy", linq.iter.from_vec(xs.clone()).first()?, 5)
+    std.test.assert_eq("parity first one eager", linq.from_vec(one.clone()).first()?, 7)
+    std.test.assert_eq("parity first one lazy", linq.iter.from_vec(one.clone()).first()?, 7)
+    let eager_first_empty = try linq.from_vec(empty.clone()).first()
+    match move eager_first_empty {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+    let lazy_first_empty = try linq.iter.from_vec(empty.clone()).first()
+    match move lazy_first_empty {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+    std.test.assert_eq("parity last_opt eager", linq.from_vec(xs.clone()).last_opt(), Option<u64>.Some(5))
+    std.test.assert_eq("parity last_opt lazy", linq.iter.from_vec(xs.clone()).last_opt(), Option<u64>.Some(5))
+    std.test.assert_eq("parity last_opt empty eager", linq.from_vec(empty.clone()).last_opt(), Option<u64>.None)
+    std.test.assert_eq("parity last_opt empty lazy", linq.iter.from_vec(empty.clone()).last_opt(), Option<u64>.None)
+    std.test.assert_eq("parity last eager", linq.from_vec(xs.clone()).last()?, 5)
+    std.test.assert_eq("parity last lazy", linq.iter.from_vec(xs.clone()).last()?, 5)
+    std.test.assert_eq("parity last one eager", linq.from_vec(one.clone()).last()?, 7)
+    std.test.assert_eq("parity last one lazy", linq.iter.from_vec(one.clone()).last()?, 7)
+    let eager_last_empty = try linq.from_vec(empty.clone()).last()
+    match move eager_last_empty {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+    let lazy_last_empty = try linq.iter.from_vec(empty.clone()).last()
+    match move lazy_last_empty {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+
+    std.test.assert_eq("parity element_at eager", linq.from_vec(xs.clone()).element_at(2)?, 4)
+    std.test.assert_eq("parity element_at lazy", linq.iter.from_vec(xs.clone()).element_at(2)?, 4)
+    std.test.assert_eq("parity element_at_opt eager", linq.from_vec(xs.clone()).element_at_opt(2), Option<u64>.Some(4))
+    std.test.assert_eq("parity element_at_opt lazy", linq.iter.from_vec(xs.clone()).element_at_opt(2), Option<u64>.Some(4))
+    std.test.assert_eq("parity element_at_opt len eager", linq.from_vec(xs.clone()).element_at_opt(11), Option<u64>.None)
+    std.test.assert_eq("parity element_at_opt len lazy", linq.iter.from_vec(xs.clone()).element_at_opt(11), Option<u64>.None)
+    std.test.assert_eq("parity element_at_opt max eager", linq.from_vec(xs.clone()).element_at_opt(std.u64.MAX), Option<u64>.None)
+    std.test.assert_eq("parity element_at_opt max lazy", linq.iter.from_vec(xs.clone()).element_at_opt(std.u64.MAX), Option<u64>.None)
+    let eager_at_len = try linq.from_vec(xs.clone()).element_at(11)
+    match move eager_at_len {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+    let lazy_at_len = try linq.iter.from_vec(xs.clone()).element_at(11)
+    match move lazy_at_len {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+    let eager_at_max = try linq.from_vec(xs.clone()).element_at(std.u64.MAX)
+    match move eager_at_max {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+    let lazy_at_max = try linq.iter.from_vec(xs.clone()).element_at(std.u64.MAX)
+    match move lazy_at_max {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+    let eager_at_empty = try linq.from_vec(empty.clone()).element_at(0)
+    match move eager_at_empty {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+    let lazy_at_empty = try linq.iter.from_vec(empty.clone()).element_at(0)
+    match move lazy_at_empty {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+
+    let map_items = std.slice.to_vec([(1u64, 10u64), (2u64, 20u64)])
+    let eager_map = linq.from_vec(map_items.clone()).to_map({ p => p.0 }, { move p => p.1 })?
+    let lazy_map = linq.iter.from_vec(map_items).to_map({ p => p.0 }, { move p => p.1 })?
+    std.test.assert_eq("parity to_map eager value", eager_map.get(1u64) ?? 0, 10)
+    std.test.assert_eq("parity to_map lazy value", lazy_map.get(2u64) ?? 0, 20)
+    std.test.assert_eq("parity to_map eager len", eager_map.len(), 2)
+    std.test.assert_eq("parity to_map lazy len", lazy_map.len(), 2)
+    let dup_items = std.slice.to_vec([(1u64, 10u64), (2u64, 20u64), (1u64, 30u64)])
+    let eager_dup = try linq.from_vec(dup_items.clone()).to_map({ p => p.0 }, { move p => p.1 })
+    match move eager_dup {
+        .Err(e) => { assert e == Error.DuplicateKey }
+        .Ok(_m) => assert false
+    }
+    let lazy_dup = try linq.iter.from_vec(dup_items).to_map({ p => p.0 }, { move p => p.1 })
+    match move lazy_dup {
+        .Err(e) => { assert e == Error.DuplicateKey }
+        .Ok(_m) => assert false
+    }
+    let empty_pairs: Vec<(u64, u64)> = []
+    let eager_empty_map = linq.from_vec(empty_pairs.clone()).to_map({ p => p.0 }, { move p => p.1 })?
+    let lazy_empty_map = linq.iter.from_vec(empty_pairs).to_map({ p => p.0 }, { move p => p.1 })?
+    std.test.assert_eq("parity to_map empty eager len", eager_empty_map.len(), 0)
+    std.test.assert_eq("parity to_map empty lazy len", lazy_empty_map.len(), 0)
+
+    let eager_set = linq.from_vec(xs.clone()).to_set()
+    let lazy_set = linq.iter.from_vec(xs.clone()).to_set()
+    std.test.assert_eq("parity to_set eager len", eager_set.len(), 7)
+    std.test.assert_eq("parity to_set lazy len", lazy_set.len(), 7)
+    let uniques = std.slice.to_vec([5u64, 1, 4, 9, 2, 6, 3])
+    for v in uniques {
+        assert eager_set.contains(v)
+        assert lazy_set.contains(v)
+    }
+    assert !eager_set.contains(7)
+    assert !lazy_set.contains(7)
+    std.test.assert_eq("parity to_set empty eager len", linq.from_vec(empty.clone()).to_set().len(), 0)
+    std.test.assert_eq("parity to_set empty lazy len", linq.iter.from_vec(empty.clone()).to_set().len(), 0)
+
+    let ok_items: Vec<Result<u64, u64>> = [.Ok(1), .Ok(2)]
+    let err_items: Vec<Result<u64, u64>> = [.Ok(1), .Err(7), .Ok(3)]
+    let empty_results: Vec<Result<u64, u64>> = []
+    let eager_collected = linq.from_vec(ok_items.clone()).collect_result()
+    match move eager_collected {
+        .Ok(v) => { std.test.assert_eq("parity collect_result eager ok", v, std.slice.to_vec([1u64, 2])) }
+        .Err(_e) => assert false
+    }
+    let lazy_collected = linq.iter.from_vec(ok_items).collect_result()
+    match move lazy_collected {
+        .Ok(v) => { std.test.assert_eq("parity collect_result lazy ok", v, std.slice.to_vec([1u64, 2])) }
+        .Err(_e) => assert false
+    }
+    let eager_err_collected = linq.from_vec(err_items.clone()).collect_result()
+    match move eager_err_collected {
+        .Err(e) => { std.test.assert_eq("parity collect_result eager err", e, 7) }
+        .Ok(_v) => assert false
+    }
+    let lazy_err_collected = linq.iter.from_vec(err_items.clone()).collect_result()
+    match move lazy_err_collected {
+        .Err(e) => { std.test.assert_eq("parity collect_result lazy err", e, 7) }
+        .Ok(_v) => assert false
+    }
+    let eager_empty_collected = linq.from_vec(empty_results.clone()).collect_result()
+    match move eager_empty_collected {
+        .Ok(v) => { std.test.assert_eq("parity collect_result empty eager len", v.len(), 0) }
+        .Err(_e) => assert false
+    }
+    let lazy_empty_collected = linq.iter.from_vec(empty_results.clone()).collect_result()
+    match move lazy_empty_collected {
+        .Ok(v) => { std.test.assert_eq("parity collect_result empty lazy len", v.len(), 0) }
+        .Err(_e) => assert false
+    }
+    let eager_ok_values = linq.from_vec(err_items.clone()).filter_map({ move r => r.ok() }).to_vec()
+    let lazy_ok_values = linq.iter.from_vec(err_items.clone()).ok_values().to_vec()
+    std.test.assert_eq("parity ok_values eager", eager_ok_values, std.slice.to_vec([1u64, 3]))
+    std.test.assert_eq("parity ok_values lazy", lazy_ok_values, std.slice.to_vec([1u64, 3]))
+    let eager_err_values = linq.from_vec(err_items.clone()).filter_map({ move r => r.err() }).to_vec()
+    let lazy_err_values = linq.iter.from_vec(err_items).err_values().to_vec()
+    std.test.assert_eq("parity err_values eager", eager_err_values, std.slice.to_vec([7u64]))
+    std.test.assert_eq("parity err_values lazy", lazy_err_values, std.slice.to_vec([7u64]))
+    assert linq.iter.from_vec(empty_results.clone()).ok_values().to_vec().len() == 0
+    assert linq.iter.from_vec(empty_results.clone()).err_values().to_vec().len() == 0
+    assert linq.from_vec(empty_results.clone()).filter_map({ move r => r.ok() }).to_vec().len() == 0
+    let empty_collect = linq.iter.from_vec(empty_results).collect_result()
+    assert empty_collect.is_ok()
+}
+
+test "eager lazy parity combining and partitioning" {
+    let xs = std.slice.to_vec([5u64, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5])
+    let empty: Vec<u64> = []
+
+    let take_expected = std.slice.to_vec([5u64, 1, 4])
+    let eager_take = linq.from_vec(xs.clone()).take(3).to_vec()
+    let lazy_take = linq.iter.from_vec(xs.clone()).take(3).to_vec()
+    std.test.assert_eq("parity take eager", eager_take, take_expected.clone())
+    std.test.assert_eq("parity take lazy", lazy_take, take_expected)
+    std.test.assert_eq("parity take equal", eager_take, lazy_take)
+    std.test.assert_eq("parity take zero eager", linq.from_vec(xs.clone()).take(0).to_vec().len(), 0)
+    std.test.assert_eq("parity take zero lazy", linq.iter.from_vec(xs.clone()).take(0).to_vec().len(), 0)
+    std.test.assert_eq("parity take max eager", linq.from_vec(xs.clone()).take(std.u64.MAX).to_vec(), xs.clone())
+    std.test.assert_eq("parity take max lazy", linq.iter.from_vec(xs.clone()).take(std.u64.MAX).to_vec(), xs.clone())
+    std.test.assert_eq("parity take empty eager", linq.from_vec(empty.clone()).take(3).to_vec().len(), 0)
+    std.test.assert_eq("parity take empty lazy", linq.iter.from_vec(empty.clone()).take(3).to_vec().len(), 0)
+
+    let skip_expected = std.slice.to_vec([1u64, 5, 9, 2, 6, 5, 3, 5])
+    let eager_skip = linq.from_vec(xs.clone()).skip(3).to_vec()
+    let lazy_skip = linq.iter.from_vec(xs.clone()).skip(3).to_vec()
+    std.test.assert_eq("parity skip eager", eager_skip, skip_expected.clone())
+    std.test.assert_eq("parity skip lazy", lazy_skip, skip_expected)
+    std.test.assert_eq("parity skip equal", eager_skip, lazy_skip)
+    std.test.assert_eq("parity skip max eager", linq.from_vec(xs.clone()).skip(std.u64.MAX).to_vec().len(), 0)
+    std.test.assert_eq("parity skip max lazy", linq.iter.from_vec(xs.clone()).skip(std.u64.MAX).to_vec().len(), 0)
+    std.test.assert_eq("parity skip zero eager", linq.from_vec(xs.clone()).skip(0).to_vec(), xs.clone())
+    std.test.assert_eq("parity skip zero lazy", linq.iter.from_vec(xs.clone()).skip(0).to_vec(), xs.clone())
+    std.test.assert_eq("parity skip empty eager", linq.from_vec(empty.clone()).skip(3).to_vec().len(), 0)
+    std.test.assert_eq("parity skip empty lazy", linq.iter.from_vec(empty.clone()).skip(3).to_vec().len(), 0)
+
+    let tw_expected = std.slice.to_vec([5u64])
+    let eager_take_while = linq.from_vec(xs.clone()).take_while({ x => x > 2 }).to_vec()
+    let lazy_take_while = linq.iter.from_vec(xs.clone()).take_while({ x => x > 2 }).to_vec()
+    std.test.assert_eq("parity take_while eager", eager_take_while, tw_expected.clone())
+    std.test.assert_eq("parity take_while lazy", lazy_take_while, tw_expected)
+    std.test.assert_eq("parity take_while equal", eager_take_while, lazy_take_while)
+    let sw_expected = std.slice.to_vec([1u64, 4, 1, 5, 9, 2, 6, 5, 3, 5])
+    let eager_skip_while = linq.from_vec(xs.clone()).skip_while({ x => x > 2 }).to_vec()
+    let lazy_skip_while = linq.iter.from_vec(xs.clone()).skip_while({ x => x > 2 }).to_vec()
+    std.test.assert_eq("parity skip_while eager", eager_skip_while, sw_expected.clone())
+    std.test.assert_eq("parity skip_while lazy", lazy_skip_while, sw_expected)
+    std.test.assert_eq("parity skip_while equal", eager_skip_while, lazy_skip_while)
+    std.test.assert_eq("parity take_while empty eager", linq.from_vec(empty.clone()).take_while({ x => x > 2 }).to_vec().len(), 0)
+    std.test.assert_eq("parity take_while empty lazy", linq.iter.from_vec(empty.clone()).take_while({ x => x > 2 }).to_vec().len(), 0)
+    std.test.assert_eq("parity skip_while empty eager", linq.from_vec(empty.clone()).skip_while({ x => x > 2 }).to_vec().len(), 0)
+    std.test.assert_eq("parity skip_while empty lazy", linq.iter.from_vec(empty.clone()).skip_while({ x => x > 2 }).to_vec().len(), 0)
+
+    let eager_chunks = linq.from_vec(xs.clone()).chunk(2).to_vec()
+    let lazy_chunks = linq.iter.from_vec(xs.clone()).chunk(2).to_vec()
+    std.test.assert_eq("parity chunk eager len", eager_chunks.len(), 6)
+    std.test.assert_eq("parity chunk lazy len", lazy_chunks.len(), 6)
+    std.test.assert_eq("parity chunk equal", eager_chunks, lazy_chunks)
+    std.test.assert_eq("parity chunk first eager", eager_chunks[0], std.slice.to_vec([5u64, 1]))
+    std.test.assert_eq("parity chunk last lazy", lazy_chunks[5], std.slice.to_vec([5u64]))
+    std.test.assert_eq("parity chunk zero eager len", linq.from_vec(xs.clone()).chunk(0).to_vec().len(), 0)
+    std.test.assert_eq("parity chunk zero lazy len", linq.iter.from_vec(xs.clone()).chunk(0).to_vec().len(), 0)
+    std.test.assert_eq("parity chunk empty eager len", linq.from_vec(empty.clone()).chunk(2).to_vec().len(), 0)
+    std.test.assert_eq("parity chunk empty lazy len", linq.iter.from_vec(empty.clone()).chunk(2).to_vec().len(), 0)
+    let eager_big_chunk = linq.from_vec(xs.clone()).chunk(100).to_vec()
+    let lazy_big_chunk = linq.iter.from_vec(xs.clone()).chunk(100).to_vec()
+    std.test.assert_eq("parity chunk big eager len", eager_big_chunk.len(), 1)
+    std.test.assert_eq("parity chunk big lazy len", lazy_big_chunk.len(), 1)
+    std.test.assert_eq("parity chunk big eager content", eager_big_chunk[0], xs.clone())
+    std.test.assert_eq("parity chunk big lazy content", lazy_big_chunk[0], xs.clone())
+
+    let za = std.slice.to_vec([1u64, 2, 3])
+    let zb = std.slice.to_vec([10u64, 20])
+    let zip_expected = std.slice.to_vec([(1u64, 10u64), (2u64, 20u64)])
+    let eager_zip = linq.from_vec(za.clone()).zip(linq.from_vec(zb.clone())).to_vec()
+    let lazy_zip = linq.iter.from_vec(za.clone()).zip(linq.iter.from_vec(zb.clone())).to_vec()
+    std.test.assert_eq("parity zip eager", eager_zip, zip_expected.clone())
+    std.test.assert_eq("parity zip lazy", lazy_zip, zip_expected)
+    std.test.assert_eq("parity zip equal", eager_zip, lazy_zip)
+    assert linq.from_vec(za.clone()).zip(linq.from_vec(empty.clone())).to_vec().len() == 0
+    assert linq.iter.from_vec(za.clone()).zip(linq.iter.from_vec(empty.clone())).to_vec().len() == 0
+    assert linq.from_vec(empty.clone()).zip(linq.from_vec(zb.clone())).to_vec().len() == 0
+    assert linq.iter.from_vec(empty.clone()).zip(linq.iter.from_vec(zb.clone())).to_vec().len() == 0
+
+    let concat_expected = std.slice.to_vec([1u64, 2, 3, 10, 20])
+    let eager_concat = linq.from_vec(za.clone()).concat(linq.from_vec(zb.clone())).to_vec()
+    let lazy_chain = linq.iter.from_vec(za.clone()).chain(linq.iter.from_vec(zb.clone())).to_vec()
+    std.test.assert_eq("parity concat eager", eager_concat, concat_expected.clone())
+    std.test.assert_eq("parity chain lazy", lazy_chain, concat_expected)
+    std.test.assert_eq("parity concat chain equal", eager_concat, lazy_chain)
+    std.test.assert_eq("parity concat empty eager", linq.from_vec(empty.clone()).concat(linq.from_vec(za.clone())).to_vec(), za.clone())
+    std.test.assert_eq("parity chain empty lazy", linq.iter.from_vec(empty.clone()).chain(linq.iter.from_vec(za.clone())).to_vec(), za.clone())
+    std.test.assert_eq("parity concat empty right eager", linq.from_vec(za.clone()).concat(linq.from_vec(empty.clone())).to_vec(), za.clone())
+    std.test.assert_eq("parity chain empty right lazy", linq.iter.from_vec(za.clone()).chain(linq.iter.from_vec(empty.clone())).to_vec(), za.clone())
+
+    let idx_input = std.slice.to_vec([5u64, 1, 4])
+    let idx_expected = std.slice.to_vec([(0u64, 5u64), (1u64, 1u64), (2u64, 4u64)])
+    let eager_index = linq.from_vec(idx_input.clone()).index().to_vec()
+    let lazy_index = linq.iter.from_vec(idx_input).index().to_vec()
+    std.test.assert_eq("parity index eager", eager_index, idx_expected.clone())
+    std.test.assert_eq("parity index lazy", lazy_index, idx_expected)
+    std.test.assert_eq("parity index equal", eager_index, lazy_index)
+    assert linq.from_vec(empty.clone()).index().to_vec().len() == 0
+    assert linq.iter.from_vec(empty.clone()).index().to_vec().len() == 0
+
+    let reverse_expected = std.slice.to_vec([5u64, 3, 5, 6, 2, 9, 5, 1, 4, 1, 5])
+    let eager_reverse = linq.from_vec(xs.clone()).reverse().to_vec()
+    let lazy_reverse = linq.iter.from_vec(xs.clone()).reverse().to_vec()
+    std.test.assert_eq("parity reverse eager", eager_reverse, reverse_expected.clone())
+    std.test.assert_eq("parity reverse lazy", lazy_reverse, reverse_expected)
+    std.test.assert_eq("parity reverse equal", eager_reverse, lazy_reverse)
+    assert linq.from_vec(empty.clone()).reverse().to_vec().len() == 0
+    assert linq.iter.from_vec(empty.clone()).reverse().to_vec().len() == 0
+
+    let ties = std.slice.to_vec([(1u64, 1u64), (1u64, 0u64), (0u64, 9u64), (1u64, 2u64)])
+    let ties_expected = std.slice.to_vec([(0u64, 9u64), (1u64, 1u64), (1u64, 0u64), (1u64, 2u64)])
+    let eager_ties = linq.from_vec(ties.clone()).order_by({ p => p.0 }).to_vec()
+    let lazy_ties = linq.iter.from_vec(ties).order_by({ p => p.0 }).to_vec()
+    std.test.assert_eq("parity order_by ties eager", eager_ties, ties_expected.clone())
+    std.test.assert_eq("parity order_by ties lazy", lazy_ties, ties_expected)
+    std.test.assert_eq("parity order_by ties equal", eager_ties, lazy_ties)
+    let sorted_expected = std.slice.to_vec([1u64, 1, 2, 3, 4, 5, 5, 5, 5, 6, 9])
+    let eager_sorted = linq.from_vec(xs.clone()).order_by({ x => x }).to_vec()
+    let lazy_sorted = linq.iter.from_vec(xs.clone()).order_by({ x => x }).to_vec()
+    std.test.assert_eq("parity order_by eager", eager_sorted, sorted_expected.clone())
+    std.test.assert_eq("parity order_by lazy", lazy_sorted, sorted_expected)
+    std.test.assert_eq("parity order_by equal", eager_sorted, lazy_sorted)
+    assert linq.from_vec(empty.clone()).order_by({ x => x }).to_vec().len() == 0
+    assert linq.iter.from_vec(empty.clone()).order_by({ x => x }).to_vec().len() == 0
+    let one = std.slice.to_vec([7u64])
+    std.test.assert_eq("parity order_by one eager", linq.from_vec(one.clone()).order_by({ x => x }).to_vec(), one.clone())
+    std.test.assert_eq("parity order_by one lazy", linq.iter.from_vec(one.clone()).order_by({ x => x }).to_vec(), one)
+
+    let distinct_expected = std.slice.to_vec([5u64, 1, 4, 9, 2, 6, 3])
+    let eager_distinct = linq.from_vec(xs.clone()).distinct().to_vec()
+    let lazy_distinct = linq.iter.from_vec(xs.clone()).distinct().to_vec()
+    std.test.assert_eq("parity distinct eager", eager_distinct, distinct_expected.clone())
+    std.test.assert_eq("parity distinct lazy", lazy_distinct, distinct_expected)
+    std.test.assert_eq("parity distinct equal", eager_distinct, lazy_distinct)
+    assert linq.from_vec(empty.clone()).distinct().to_vec().len() == 0
+    assert linq.iter.from_vec(empty.clone()).distinct().to_vec().len() == 0
+    let db_expected = std.slice.to_vec([5u64, 4])
+    let eager_distinct_by = linq.from_vec(xs.clone()).distinct_by({ x => x % 2 }).to_vec()
+    let lazy_distinct_by = linq.iter.from_vec(xs.clone()).distinct_by({ x => x % 2 }).to_vec()
+    std.test.assert_eq("parity distinct_by eager", eager_distinct_by, db_expected.clone())
+    std.test.assert_eq("parity distinct_by lazy", lazy_distinct_by, db_expected)
+    std.test.assert_eq("parity distinct_by equal", eager_distinct_by, lazy_distinct_by)
+    assert linq.from_vec(empty.clone()).distinct_by({ x => x % 2 }).to_vec().len() == 0
+    assert linq.iter.from_vec(empty.clone()).distinct_by({ x => x % 2 }).to_vec().len() == 0
+
+    let eager_group_entries = linq.from_vec(xs.clone()).group_by({ x => x % 3 }).into_entries()
+    let lazy_group_entries = linq.iter.from_vec(xs.clone()).group_by({ x => x % 3 }).to_vec()
+    std.test.assert_eq("parity group_by entries", eager_group_entries, lazy_group_entries)
+    std.test.assert_eq("parity group_by len", eager_group_entries.len(), 3)
+    std.test.assert_eq("parity group_by key0", eager_group_entries[0].0, 2)
+    std.test.assert_eq("parity group_by bucket0 len", eager_group_entries[0].1.len(), 5)
+    std.test.assert_eq("parity group_by key1", eager_group_entries[1].0, 1)
+    std.test.assert_eq("parity group_by bucket1 len", eager_group_entries[1].1.len(), 3)
+    std.test.assert_eq("parity group_by key2", eager_group_entries[2].0, 0)
+    std.test.assert_eq("parity group_by bucket2 len", eager_group_entries[2].1.len(), 3)
+    std.test.assert_eq("parity group_by bucket0 content", eager_group_entries[0].1, std.slice.to_vec([5u64, 5, 2, 5, 5]))
+    assert linq.from_vec(empty.clone()).group_by({ x => x % 3 }).len() == 0
+    assert linq.iter.from_vec(empty.clone()).group_by({ x => x % 3 }).to_vec().len() == 0
+
+    let sm_input = std.slice.to_vec([1u64, 2, 3])
+    let sm_expected = std.slice.to_vec([1u64, 10, 2, 20, 3, 30])
+    let eager_sm = linq.from_vec(sm_input.clone())
+        .select_many({ move x => std.slice.to_vec([x, x * 10]) })
+        .to_vec()
+    let lazy_sm = linq.iter.from_vec(sm_input)
+        .select_many({ move x => linq.iter.from_vec(std.slice.to_vec([x, x * 10])) })
+        .to_vec()
+    std.test.assert_eq("parity select_many eager", eager_sm, sm_expected.clone())
+    std.test.assert_eq("parity select_many lazy", lazy_sm, sm_expected)
+    std.test.assert_eq("parity select_many equal", eager_sm, lazy_sm)
+    assert linq.from_vec(empty.clone()).select_many({ move x => std.slice.to_vec([x]) }).to_vec().len() == 0
+    assert linq.iter.from_vec(empty.clone()).select_many({ move x => linq.iter.from_vec(std.slice.to_vec([x])) }).to_vec().len() == 0
+
+    let order_with_expected = std.slice.to_vec([9u64, 6, 3, 1, 4, 1, 5, 5, 2, 5, 5])
+    let eager_order_with = linq.from_vec(xs.clone()).order_by({ x => x % 3 }).to_vec()
+    let lazy_order_with = linq.iter.from_vec(xs.clone()).order_by_with(ParModKey { m: 3 }).to_vec()
+    std.test.assert_eq("parity order_by_with eager", eager_order_with, order_with_expected.clone())
+    std.test.assert_eq("parity order_by_with lazy", lazy_order_with, order_with_expected)
+    std.test.assert_eq("parity order_by_with equal", eager_order_with, lazy_order_with)
+
+    let db_with_expected = std.slice.to_vec([5u64, 1, 9])
+    let eager_distinct_by_with = linq.from_vec(xs.clone()).distinct_by({ x => x % 3 }).to_vec()
+    let lazy_distinct_by_with = linq.iter.from_vec(xs.clone()).distinct_by_with(ParModKey { m: 3 }).to_vec()
+    std.test.assert_eq("parity distinct_by_with eager", eager_distinct_by_with, db_with_expected.clone())
+    std.test.assert_eq("parity distinct_by_with lazy", lazy_distinct_by_with, db_with_expected)
+    std.test.assert_eq("parity distinct_by_with equal", eager_distinct_by_with, lazy_distinct_by_with)
+
+    let eager_group_by_with = linq.from_vec(xs.clone()).group_by({ x => x % 3 }).into_entries()
+    let lazy_group_by_with = linq.iter.from_vec(xs.clone()).group_by_with(ParModKey { m: 3 }).to_vec()
+    std.test.assert_eq("parity group_by_with eager", eager_group_by_with, lazy_group_by_with)
+    std.test.assert_eq("parity group_by_with len", lazy_group_by_with.len(), 3)
+    std.test.assert_eq("parity group_by_with key0", lazy_group_by_with[0].0, 2)
+}
+
+test "eager lazy parity edges empty one ties nan overflow" {
+    let empty: Vec<u64> = []
+    let one = std.slice.to_vec([7u64])
+    let many = std.slice.to_vec([5u64, 1, 4, 1, 5])
+
+    std.test.assert_eq("edge empty to_vec eager", linq.from_vec(empty.clone()).to_vec().len(), 0)
+    std.test.assert_eq("edge empty to_vec lazy", linq.iter.from_vec(empty.clone()).to_vec().len(), 0)
+    std.test.assert_eq("edge empty count eager", linq.from_vec(empty.clone()).count(), 0)
+    std.test.assert_eq("edge empty count lazy", linq.iter.from_vec(empty.clone()).count(), 0)
+    std.test.assert_eq("edge empty sum eager", linq.from_vec(empty.clone()).sum()?, 0)
+    std.test.assert_eq("edge empty sum lazy", linq.iter.from_vec(empty.clone()).sum()?, 0)
+    std.test.assert_eq("edge empty min eager", linq.from_vec(empty.clone()).min(), Option<u64>.None)
+    std.test.assert_eq("edge empty min lazy", linq.iter.from_vec(empty.clone()).min(), Option<u64>.None)
+    std.test.assert_eq("edge empty max eager", linq.from_vec(empty.clone()).max(), Option<u64>.None)
+    std.test.assert_eq("edge empty max lazy", linq.iter.from_vec(empty.clone()).max(), Option<u64>.None)
+    std.test.assert_eq("edge empty first_opt eager", linq.from_vec(empty.clone()).first_opt(), Option<u64>.None)
+    std.test.assert_eq("edge empty first_opt lazy", linq.iter.from_vec(empty.clone()).first_opt(), Option<u64>.None)
+    std.test.assert_eq("edge empty last_opt eager", linq.from_vec(empty.clone()).last_opt(), Option<u64>.None)
+    std.test.assert_eq("edge empty last_opt lazy", linq.iter.from_vec(empty.clone()).last_opt(), Option<u64>.None)
+    assert !linq.from_vec(empty.clone()).any()
+    assert !linq.iter.from_vec(empty.clone()).any()
+    assert linq.from_vec(empty.clone()).all_where({ x => x > 0 })
+    assert linq.iter.from_vec(empty.clone()).all_where({ x => x > 0 })
+
+    std.test.assert_eq("edge one to_vec eager", linq.from_vec(one.clone()).to_vec(), one.clone())
+    std.test.assert_eq("edge one to_vec lazy", linq.iter.from_vec(one.clone()).to_vec(), one.clone())
+    std.test.assert_eq("edge one count eager", linq.from_vec(one.clone()).count(), 1)
+    std.test.assert_eq("edge one count lazy", linq.iter.from_vec(one.clone()).count(), 1)
+    std.test.assert_eq("edge one sum eager", linq.from_vec(one.clone()).sum()?, 7)
+    std.test.assert_eq("edge one sum lazy", linq.iter.from_vec(one.clone()).sum()?, 7)
+    std.test.assert_eq("edge one min eager", linq.from_vec(one.clone()).min(), Option<u64>.Some(7))
+    std.test.assert_eq("edge one min lazy", linq.iter.from_vec(one.clone()).min(), Option<u64>.Some(7))
+    std.test.assert_eq("edge one max eager", linq.from_vec(one.clone()).max(), Option<u64>.Some(7))
+    std.test.assert_eq("edge one max lazy", linq.iter.from_vec(one.clone()).max(), Option<u64>.Some(7))
+    std.test.assert_eq("edge one first_opt eager", linq.from_vec(one.clone()).first_opt(), Option<u64>.Some(7))
+    std.test.assert_eq("edge one first_opt lazy", linq.iter.from_vec(one.clone()).first_opt(), Option<u64>.Some(7))
+    std.test.assert_eq("edge one last_opt eager", linq.from_vec(one.clone()).last_opt(), Option<u64>.Some(7))
+    std.test.assert_eq("edge one last_opt lazy", linq.iter.from_vec(one.clone()).last_opt(), Option<u64>.Some(7))
+    assert linq.from_vec(one.clone()).any()
+    assert linq.iter.from_vec(one.clone()).any()
+    assert linq.from_vec(one.clone()).all_where({ x => x == 7 })
+    assert linq.iter.from_vec(one.clone()).all_where({ x => x == 7 })
+
+    std.test.assert_eq("edge many to_vec eager", linq.from_vec(many.clone()).to_vec(), many.clone())
+    std.test.assert_eq("edge many to_vec lazy", linq.iter.from_vec(many.clone()).to_vec(), many.clone())
+    std.test.assert_eq("edge many count eager", linq.from_vec(many.clone()).count(), 5)
+    std.test.assert_eq("edge many count lazy", linq.iter.from_vec(many.clone()).count(), 5)
+    std.test.assert_eq("edge many sum eager", linq.from_vec(many.clone()).sum()?, 16)
+    std.test.assert_eq("edge many sum lazy", linq.iter.from_vec(many.clone()).sum()?, 16)
+    std.test.assert_eq("edge many min eager", linq.from_vec(many.clone()).min(), Option<u64>.Some(1))
+    std.test.assert_eq("edge many min lazy", linq.iter.from_vec(many.clone()).min(), Option<u64>.Some(1))
+    std.test.assert_eq("edge many max eager", linq.from_vec(many.clone()).max(), Option<u64>.Some(5))
+    std.test.assert_eq("edge many max lazy", linq.iter.from_vec(many.clone()).max(), Option<u64>.Some(5))
+    std.test.assert_eq("edge many first_opt eager", linq.from_vec(many.clone()).first_opt(), Option<u64>.Some(5))
+    std.test.assert_eq("edge many first_opt lazy", linq.iter.from_vec(many.clone()).first_opt(), Option<u64>.Some(5))
+    std.test.assert_eq("edge many last_opt eager", linq.from_vec(many.clone()).last_opt(), Option<u64>.Some(5))
+    std.test.assert_eq("edge many last_opt lazy", linq.iter.from_vec(many.clone()).last_opt(), Option<u64>.Some(5))
+    assert linq.from_vec(many.clone()).any()
+    assert linq.iter.from_vec(many.clone()).any()
+    assert linq.from_vec(many.clone()).all_where({ x => x < 6 })
+    assert linq.iter.from_vec(many.clone()).all_where({ x => x < 6 })
+
+    let ties = std.slice.to_vec([(1u64, 1u64), (1u64, 0u64), (0u64, 9u64), (1u64, 2u64)])
+    let ties_expected = std.slice.to_vec([(0u64, 9u64), (1u64, 1u64), (1u64, 0u64), (1u64, 2u64)])
+    let eager_ties = linq.from_vec(ties.clone()).order_by({ p => p.0 }).to_vec()
+    let lazy_ties = linq.iter.from_vec(ties.clone()).order_by({ p => p.0 }).to_vec()
+    let query_ties = linq.query.from_vec(ties).order_by({ p => p.0 }).to_vec()
+    std.test.assert_eq("edge ties eager", eager_ties, ties_expected.clone())
+    std.test.assert_eq("edge ties lazy", lazy_ties, ties_expected.clone())
+    std.test.assert_eq("edge ties query", query_ties, ties_expected)
+    std.test.assert_eq("edge ties eager lazy equal", eager_ties, lazy_ties)
+    std.test.assert_eq("edge ties eager query equal", eager_ties, query_ties)
+
+    let nan_input = std.slice.to_vec([1.0f64, std.f64.NAN, 0.5f64])
+    let eager_nan_asc = linq.from_vec(nan_input.clone()).order_by({ x => x }).to_vec()
+    let lazy_nan_asc = linq.iter.from_vec(nan_input.clone()).order_by({ x => x }).to_vec()
+    let query_nan_asc = linq.query.from_vec(nan_input.clone()).order_by({ x => x }).to_vec()
+    std.test.assert_eq("edge nan asc eager len", eager_nan_asc.len(), 3)
+    std.test.assert_eq("edge nan asc lazy len", lazy_nan_asc.len(), 3)
+    std.test.assert_eq("edge nan asc query len", query_nan_asc.len(), 3)
+    std.test.assert_eq("edge nan asc eager first", eager_nan_asc[0], 0.5)
+    std.test.assert_eq("edge nan asc eager second", eager_nan_asc[1], 1.0)
+    assert std.f64.is_nan(eager_nan_asc[2])
+    std.test.assert_eq("edge nan asc lazy first", lazy_nan_asc[0], 0.5)
+    std.test.assert_eq("edge nan asc lazy second", lazy_nan_asc[1], 1.0)
+    assert std.f64.is_nan(lazy_nan_asc[2])
+    std.test.assert_eq("edge nan asc query first", query_nan_asc[0], 0.5)
+    std.test.assert_eq("edge nan asc query second", query_nan_asc[1], 1.0)
+    assert std.f64.is_nan(query_nan_asc[2])
+
+    let eager_nan_desc = linq.from_vec(nan_input.clone()).order_by_descending({ x => x }).to_vec()
+    let query_nan_desc = linq.query.from_vec(nan_input.clone()).order_by_descending({ x => x }).to_vec()
+    std.test.assert_eq("edge nan desc eager len", eager_nan_desc.len(), 3)
+    std.test.assert_eq("edge nan desc query len", query_nan_desc.len(), 3)
+    assert std.f64.is_nan(eager_nan_desc[0])
+    assert std.f64.is_nan(query_nan_desc[0])
+    std.test.assert_eq("edge nan desc eager second", eager_nan_desc[1], 1.0)
+    std.test.assert_eq("edge nan desc query second", query_nan_desc[1], 1.0)
+    std.test.assert_eq("edge nan desc eager third", eager_nan_desc[2], 0.5)
+    std.test.assert_eq("edge nan desc query third", query_nan_desc[2], 0.5)
+    // Form L exposes ascending order_by only (no order_by_descending per docs/contract.md).
+
+    let eager_nan_min = linq.from_vec(nan_input.clone()).min()
+    let lazy_nan_min = linq.iter.from_vec(nan_input.clone()).min()
+    match move eager_nan_min {
+        .Some(v) => { std.test.assert_eq("edge nan min eager", v, 0.5) }
+        .None => assert false
+    }
+    match move lazy_nan_min {
+        .Some(v) => { std.test.assert_eq("edge nan min lazy", v, 0.5) }
+        .None => assert false
+    }
+    let eager_nan_max = linq.from_vec(nan_input.clone()).max()
+    let lazy_nan_max = linq.iter.from_vec(nan_input).max()
+    match move eager_nan_max {
+        .Some(v) => { std.test.assert_eq("edge nan max eager", v, 1.0) }
+        .None => assert false
+    }
+    match move lazy_nan_max {
+        .Some(v) => { std.test.assert_eq("edge nan max lazy", v, 1.0) }
+        .None => assert false
+    }
+
+    let fkeys = std.slice.to_vec([
+        ParFKey { id: 1, key: std.f64.NAN },
+        ParFKey { id: 2, key: 2.0 },
+        ParFKey { id: 3, key: 1.0 }
+    ])
+    let eager_min_by_nan = linq.from_vec(fkeys.clone()).min_by({ k => k.key })
+    match move eager_min_by_nan {
+        .Some(v) => { std.test.assert_eq("edge nan min_by eager", v.id, 3) }
+        .None => assert false
+    }
+    let lazy_min_by_nan = linq.iter.from_vec(fkeys.clone()).min_by({ k => k.key })
+    match move lazy_min_by_nan {
+        .Some(v) => { std.test.assert_eq("edge nan min_by lazy", v.id, 3) }
+        .None => assert false
+    }
+    let eager_max_by_nan = linq.from_vec(fkeys.clone()).max_by({ k => k.key })
+    match move eager_max_by_nan {
+        .Some(v) => { std.test.assert_eq("edge nan max_by eager", v.id, 2) }
+        .None => assert false
+    }
+    let lazy_max_by_nan = linq.iter.from_vec(fkeys.clone()).max_by({ k => k.key })
+    match move lazy_max_by_nan {
+        .Some(v) => { std.test.assert_eq("edge nan max_by lazy", v.id, 2) }
+        .None => assert false
+    }
+    let all_nan_keys = std.slice.to_vec([
+        ParFKey { id: 1, key: std.f64.NAN },
+        ParFKey { id: 2, key: std.f64.NAN }
+    ])
+    let eager_min_by_all_nan = linq.from_vec(all_nan_keys.clone()).min_by({ k => k.key })
+    match move eager_min_by_all_nan {
+        .Some(v) => { std.test.assert_eq("edge all nan min_by eager", v.id, 1) }
+        .None => assert false
+    }
+    let lazy_min_by_all_nan = linq.iter.from_vec(all_nan_keys.clone()).min_by({ k => k.key })
+    match move lazy_min_by_all_nan {
+        .Some(v) => { std.test.assert_eq("edge all nan min_by lazy", v.id, 1) }
+        .None => assert false
+    }
+    let eager_max_by_all_nan = linq.from_vec(all_nan_keys.clone()).max_by({ k => k.key })
+    match move eager_max_by_all_nan {
+        .Some(v) => { std.test.assert_eq("edge all nan max_by eager", v.id, 1) }
+        .None => assert false
+    }
+    let lazy_max_by_all_nan = linq.iter.from_vec(all_nan_keys).max_by({ k => k.key })
+    match move lazy_max_by_all_nan {
+        .Some(v) => { std.test.assert_eq("edge all nan max_by lazy", v.id, 1) }
+        .None => assert false
+    }
+    let all_nan_vals = std.slice.to_vec([std.f64.NAN, std.f64.NAN])
+    let eager_all_nan_min = linq.from_vec(all_nan_vals.clone()).min()
+    match move eager_all_nan_min {
+        .Some(v) => assert std.f64.is_nan(v),
+        .None => assert false
+    }
+    let lazy_all_nan_min = linq.iter.from_vec(all_nan_vals.clone()).min()
+    match move lazy_all_nan_min {
+        .Some(v) => assert std.f64.is_nan(v),
+        .None => assert false
+    }
+    let eager_all_nan_max = linq.from_vec(all_nan_vals.clone()).max()
+    match move eager_all_nan_max {
+        .Some(v) => assert std.f64.is_nan(v),
+        .None => assert false
+    }
+    let lazy_all_nan_max = linq.iter.from_vec(all_nan_vals).max()
+    match move lazy_all_nan_max {
+        .Some(v) => assert std.f64.is_nan(v),
+        .None => assert false
+    }
+
+    let rows = std.slice.to_vec([(1u64, 2u64), (1u64, 1u64), (2u64, 0u64)])
+    let rows_expected = std.slice.to_vec([(1u64, 1u64), (1u64, 2u64), (2u64, 0u64)])
+    let eager_rows = linq.from_vec(rows.clone()).order_by({ p => p.0 }).then_by({ p => p.1 }).to_vec()
+    let query_rows = linq.query.from_vec(rows.clone()).order_by({ p => p.0 }).then_by({ p => p.1 }).to_vec()
+    let lazy_rows = linq.iter.from_vec(rows).order_by({ p => (p.0, p.1) }).to_vec()
+    std.test.assert_eq("edge ordering dsl eager", eager_rows, rows_expected.clone())
+    std.test.assert_eq("edge ordering dsl query", query_rows, rows_expected.clone())
+    std.test.assert_eq("edge ordering dsl lazy tuple", lazy_rows, rows_expected)
+    std.test.assert_eq("edge ordering dsl eager query equal", eager_rows, query_rows)
+    std.test.assert_eq("edge ordering dsl eager lazy equal", eager_rows, lazy_rows)
+
+    let overflow_vals = std.slice.to_vec([std.u64.MAX, 1u64])
+    let eager_overflow = try linq.from_vec(overflow_vals.clone()).sum()
+    match move eager_overflow {
+        .Err(e) => { assert e == std.Overflow {} }
+        .Ok(_v) => assert false
+    }
+    let lazy_overflow = try linq.iter.from_vec(overflow_vals).sum()
+    match move lazy_overflow {
+        .Err(e) => { assert e == std.Overflow {} }
+        .Ok(_v) => assert false
+    }
+    std.test.assert_eq("edge sum normal eager", linq.from_vec(many.clone()).sum()?, 16)
+    std.test.assert_eq("edge sum normal lazy", linq.iter.from_vec(many.clone()).sum()?, 16)
+    let eager_avg_empty = try linq.from_vec(empty.clone()).average()
+    match move eager_avg_empty {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_v) => assert false
+    }
+    let lazy_avg_empty = try linq.iter.from_vec(empty).average()
+    match move lazy_avg_empty {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_v) => assert false
+    }
+}
+
+test "eager lazy parity query dsl triple" {
+    let xs = std.slice.to_vec([5u64, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5])
+    let empty: Vec<u64> = []
+
+    let where_expected = std.slice.to_vec([4u64, 2, 6])
+    let eager_where = linq.from_vec(xs.clone()).where({ x => x % 2 == 0 }).to_vec()
+    let lazy_where = linq.iter.from_vec(xs.clone()).where({ x => x % 2 == 0 }).to_vec()
+    let query_where = linq.query.from_vec(xs.clone()).where({ x => x % 2 == 0 }).to_vec()
+    std.test.assert_eq("triple where eager", eager_where, where_expected.clone())
+    std.test.assert_eq("triple where lazy", lazy_where, where_expected.clone())
+    std.test.assert_eq("triple where query", query_where, where_expected)
+    std.test.assert_eq("triple where eager lazy", eager_where, lazy_where)
+    std.test.assert_eq("triple where eager query", eager_where, query_where)
+
+    let select_expected = std.slice.to_vec([10u64, 2, 8, 2, 10, 18, 4, 12, 10, 6, 10])
+    let eager_select = linq.from_vec(xs.clone()).select({ move x => x * 2 }).to_vec()
+    let lazy_select = linq.iter.from_vec(xs.clone()).select({ move x => x * 2 }).to_vec()
+    let query_select = linq.query.from_vec(xs.clone()).select({ move x => x * 2 }).to_vec()
+    std.test.assert_eq("triple select eager", eager_select, select_expected.clone())
+    std.test.assert_eq("triple select lazy", lazy_select, select_expected.clone())
+    std.test.assert_eq("triple select query", query_select, select_expected)
+    std.test.assert_eq("triple select eager lazy", eager_select, lazy_select)
+    std.test.assert_eq("triple select eager query", eager_select, query_select)
+
+    let sm_input = std.slice.to_vec([1u64, 2, 3])
+    let sm_expected = std.slice.to_vec([1u64, 10, 2, 20, 3, 30])
+    let eager_sm = linq.from_vec(sm_input.clone()).select_many({ move x => std.slice.to_vec([x, x * 10]) }).to_vec()
+    let lazy_sm = linq.iter.from_vec(sm_input.clone()).select_many({ move x => linq.iter.from_vec(std.slice.to_vec([x, x * 10])) }).to_vec()
+    let query_sm = linq.query.from_vec(sm_input).select_many({ move x => std.slice.to_vec([x, x * 10]) }).to_vec()
+    std.test.assert_eq("triple select_many eager", eager_sm, sm_expected.clone())
+    std.test.assert_eq("triple select_many lazy", lazy_sm, sm_expected.clone())
+    std.test.assert_eq("triple select_many query", query_sm, sm_expected)
+    std.test.assert_eq("triple select_many eager lazy", eager_sm, lazy_sm)
+    std.test.assert_eq("triple select_many eager query", eager_sm, query_sm)
+
+    let outer = std.slice.to_vec([1u64, 2, 3, 4])
+    let inner = std.slice.to_vec([2u64, 4, 2])
+    let join_expected = std.slice.to_vec([(2u64, 2u64), (2u64, 2u64), (4u64, 4u64)])
+    let eager_join = linq.from_vec(outer.clone())
+        .join(
+            linq.from_vec(inner.clone()),
+            { x => x },
+            { y => y },
+            { move o, move i => (o, i) },
+        )
+        .to_vec()
+    let query_join = linq.query.from_vec(outer.clone())
+        .join(
+            linq.query.from_vec(inner.clone()),
+            { x => x },
+            { y => y },
+            { move o, move i => (o, i) },
+        )
+        .to_vec()
+    std.test.assert_eq("triple join eager", eager_join, join_expected.clone())
+    std.test.assert_eq("triple join query", query_join, join_expected)
+    std.test.assert_eq("triple join eager query", eager_join, query_join)
+
+    let gj_expected = std.slice.to_vec([(1u64, 0u64), (2u64, 2u64), (3u64, 0u64), (4u64, 1u64)])
+    let eager_gj = linq.from_vec(outer.clone())
+        .group_join(
+            linq.from_vec(inner.clone()),
+            { x => x },
+            { y => y },
+            { move o, move b => (o, b.len()) },
+        )
+        .to_vec()
+    let query_gj = linq.query.from_vec(outer)
+        .group_join(
+            linq.query.from_vec(inner),
+            { x => x },
+            { y => y },
+            { move o, move b => (o, b.len()) },
+        )
+        .to_vec()
+    std.test.assert_eq("triple group_join eager", eager_gj, gj_expected.clone())
+    std.test.assert_eq("triple group_join query", query_gj, gj_expected)
+    std.test.assert_eq("triple group_join eager query", eager_gj, query_gj)
+
+    let eager_groups = linq.from_vec(xs.clone()).group_by({ x => x % 3 }).into_entries()
+    let lazy_groups = linq.iter.from_vec(xs.clone()).group_by({ x => x % 3 }).to_vec()
+    let query_groups = linq.query.from_vec(xs.clone()).group_by({ x => x % 3 }).into_entries()
+    std.test.assert_eq("triple group_by eager lazy", eager_groups, lazy_groups)
+    std.test.assert_eq("triple group_by eager query", eager_groups, query_groups)
+    std.test.assert_eq("triple group_by len", query_groups.len(), 3)
+    std.test.assert_eq("triple group_by key0", query_groups[0].0, 2)
+    std.test.assert_eq("triple group_by bucket0 len", query_groups[0].1.len(), 5)
+
+    let eager_entries = linq.from_vec(xs.clone()).group_by({ x => x % 3 }).into_entries()
+    let eager_counts: Vec<(u64, u64)> = []
+    for entry in move eager_entries {
+        let (k, b) = entry
+        eager_counts.push((k, b.len()))
+    }
+    let query_into_group = linq.query.from_vec(xs.clone())
+        .group_by_into({ x => x % 3 }, { move g => g.select({ move e => (e.0, e.1.len()) }) })
+        .to_vec()
+    let into_group_expected = std.slice.to_vec([(2u64, 5u64), (1u64, 3u64), (0u64, 3u64)])
+    std.test.assert_eq("triple group_by_into eager", eager_counts, into_group_expected.clone())
+    std.test.assert_eq("triple group_by_into query", query_into_group, into_group_expected)
+    std.test.assert_eq("triple group_by_into equal", eager_counts, query_into_group)
+
+    let let_expected = std.slice.to_vec([
+        (5u64, 10u64), (1u64, 2u64), (4u64, 8u64), (1u64, 2u64), (5u64, 10u64), (9u64, 18u64),
+        (2u64, 4u64), (6u64, 12u64), (5u64, 10u64), (3u64, 6u64), (5u64, 10u64)
+    ])
+    let eager_let = linq.from_vec(xs.clone()).select({ move x => (x, x * 2) }).to_vec()
+    let query_let = linq.query.from_vec(xs.clone()).let_({ x => x * 2 }).to_vec()
+    std.test.assert_eq("triple let_ eager", eager_let, let_expected.clone())
+    std.test.assert_eq("triple let_ query", query_let, let_expected)
+    std.test.assert_eq("triple let_ equal", eager_let, query_let)
+
+    let rows = std.slice.to_vec([(1u64, 2u64), (1u64, 1u64), (2u64, 0u64)])
+    let rows_expected = std.slice.to_vec([(1u64, 1u64), (1u64, 2u64), (2u64, 0u64)])
+    let eager_order = linq.from_vec(rows.clone()).order_by({ p => p.0 }).then_by({ p => p.1 }).to_vec()
+    let query_order = linq.query.from_vec(rows.clone()).order_by({ p => p.0 }).then_by({ p => p.1 }).to_vec()
+    let lazy_order = linq.iter.from_vec(rows).order_by({ p => (p.0, p.1) }).to_vec()
+    std.test.assert_eq("triple order eager", eager_order, rows_expected.clone())
+    std.test.assert_eq("triple order query", query_order, rows_expected.clone())
+    std.test.assert_eq("triple order lazy", lazy_order, rows_expected)
+    std.test.assert_eq("triple order eager query", eager_order, query_order)
+    std.test.assert_eq("triple order eager lazy", eager_order, lazy_order)
+    let eager_desc = linq.from_vec(xs.clone()).order_by_descending({ x => x }).to_vec()
+    let query_desc = linq.query.from_vec(xs.clone()).order_by_descending({ x => x }).to_vec()
+    std.test.assert_eq("triple order desc eager query", eager_desc, query_desc)
+
+    let distinct_expected = std.slice.to_vec([5u64, 1, 4, 9, 2, 6, 3])
+    let eager_distinct = linq.from_vec(xs.clone()).distinct().to_vec()
+    let lazy_distinct = linq.iter.from_vec(xs.clone()).distinct().to_vec()
+    let query_distinct = linq.query.from_vec(xs.clone()).distinct().to_vec()
+    std.test.assert_eq("triple distinct eager", eager_distinct, distinct_expected.clone())
+    std.test.assert_eq("triple distinct lazy", lazy_distinct, distinct_expected.clone())
+    std.test.assert_eq("triple distinct query", query_distinct, distinct_expected)
+    std.test.assert_eq("triple distinct eager lazy", eager_distinct, lazy_distinct)
+    std.test.assert_eq("triple distinct eager query", eager_distinct, query_distinct)
+
+    let distinct_by_expected = std.slice.to_vec([5u64, 4])
+    let eager_distinct_by = linq.from_vec(xs.clone()).distinct_by({ x => x % 2 }).to_vec()
+    let lazy_distinct_by = linq.iter.from_vec(xs.clone()).distinct_by({ x => x % 2 }).to_vec()
+    let query_distinct_by = linq.query.from_vec(xs.clone()).distinct_by({ x => x % 2 }).to_vec()
+    std.test.assert_eq("triple distinct_by eager", eager_distinct_by, distinct_by_expected.clone())
+    std.test.assert_eq("triple distinct_by lazy", lazy_distinct_by, distinct_by_expected.clone())
+    std.test.assert_eq("triple distinct_by query", query_distinct_by, distinct_by_expected)
+    std.test.assert_eq("triple distinct_by eager lazy", eager_distinct_by, lazy_distinct_by)
+    std.test.assert_eq("triple distinct_by eager query", eager_distinct_by, query_distinct_by)
+
+    let into_expected = std.slice.to_vec([10u64, 8, 10, 18, 12, 10, 6, 10])
+    let eager_into_equiv = linq.from_vec(xs.clone())
+        .where({ x => x > 2 })
+        .select({ move x => x * 2 })
+        .to_vec()
+    let query_into_chain = linq.query.from_vec(xs.clone())
+        .into({ move q => q.where({ x => x > 2 }).select({ move x => x * 2 }) })
+        .to_vec()
+    std.test.assert_eq("triple into eager", eager_into_equiv, into_expected.clone())
+    std.test.assert_eq("triple into query", query_into_chain, into_expected)
+    std.test.assert_eq("triple into equal", eager_into_equiv, query_into_chain)
+
+    let full_expected = std.slice.to_vec([5u64, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5])
+    let eager_to_vec = linq.from_vec(xs.clone()).to_vec()
+    let lazy_to_vec = linq.iter.from_vec(xs.clone()).to_vec()
+    let query_to_vec = linq.query.from_vec(xs.clone()).to_vec()
+    std.test.assert_eq("triple to_vec eager", eager_to_vec, full_expected.clone())
+    std.test.assert_eq("triple to_vec lazy", lazy_to_vec, full_expected.clone())
+    std.test.assert_eq("triple to_vec query", query_to_vec, full_expected)
+    std.test.assert_eq("triple to_vec eager lazy", eager_to_vec, lazy_to_vec)
+    std.test.assert_eq("triple to_vec eager query", eager_to_vec, query_to_vec)
+
+    std.test.assert_eq("triple count eager", linq.from_vec(xs.clone()).count(), 11)
+    std.test.assert_eq("triple count lazy", linq.iter.from_vec(xs.clone()).count(), 11)
+    std.test.assert_eq("triple count query", linq.query.from_vec(xs.clone()).count(), 11)
+    std.test.assert_eq("triple count_where eager", linq.from_vec(xs.clone()).count_where({ x => x % 2 == 0 }), 3)
+    std.test.assert_eq("triple count_where lazy", linq.iter.from_vec(xs.clone()).count_where({ x => x % 2 == 0 }), 3)
+    std.test.assert_eq("triple count_where query", linq.query.from_vec(xs.clone()).count_where({ x => x % 2 == 0 }), 3)
+    assert linq.from_vec(xs.clone()).any()
+    assert linq.iter.from_vec(xs.clone()).any()
+    assert linq.query.from_vec(xs.clone()).any()
+    assert !linq.from_vec(empty.clone()).any()
+    assert !linq.iter.from_vec(empty.clone()).any()
+    assert !linq.query.from_vec(empty.clone()).any()
+    assert linq.from_vec(xs.clone()).any_where({ x => x > 8 })
+    assert linq.iter.from_vec(xs.clone()).any_where({ x => x > 8 })
+    assert linq.query.from_vec(xs.clone()).any_where({ x => x > 8 })
+    assert linq.from_vec(xs.clone()).all_where({ x => x > 0 })
+    assert linq.iter.from_vec(xs.clone()).all_where({ x => x > 0 })
+    assert linq.query.from_vec(xs.clone()).all_where({ x => x > 0 })
+    assert linq.from_vec(empty.clone()).all_where({ x => x > 0 })
+    assert linq.iter.from_vec(empty.clone()).all_where({ x => x > 0 })
+    assert linq.query.from_vec(empty.clone()).all_where({ x => x > 0 })
+
+    std.test.assert_eq("triple first eager", linq.from_vec(xs.clone()).first()?, 5)
+    std.test.assert_eq("triple first lazy", linq.iter.from_vec(xs.clone()).first()?, 5)
+    std.test.assert_eq("triple first query", linq.query.from_vec(xs.clone()).first()?, 5)
+    std.test.assert_eq("triple first_opt eager", linq.from_vec(xs.clone()).first_opt(), Option<u64>.Some(5))
+    std.test.assert_eq("triple first_opt lazy", linq.iter.from_vec(xs.clone()).first_opt(), Option<u64>.Some(5))
+    std.test.assert_eq("triple first_opt query", linq.query.from_vec(xs.clone()).first_opt(), Option<u64>.Some(5))
+    std.test.assert_eq("triple first_opt empty eager", linq.from_vec(empty.clone()).first_opt(), Option<u64>.None)
+    std.test.assert_eq("triple first_opt empty lazy", linq.iter.from_vec(empty.clone()).first_opt(), Option<u64>.None)
+    std.test.assert_eq("triple first_opt empty query", linq.query.from_vec(empty.clone()).first_opt(), Option<u64>.None)
+
+    let eager_first_empty = try linq.from_vec(empty.clone()).first()
+    match move eager_first_empty {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+    let lazy_first_empty = try linq.iter.from_vec(empty.clone()).first()
+    match move lazy_first_empty {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+    let query_first_empty = try linq.query.from_vec(empty.clone()).first()
+    match move query_first_empty {
+        .Err(e) => { assert e == std.NotFound {} }
+        .Ok(_) => assert false
+    }
+
+    let eager_each: Vec<u64> = []
+    linq.from_vec(xs.clone()).each({ move x => eager_each.push(x) })
+    let lazy_each: Vec<u64> = []
+    linq.iter.from_vec(xs.clone()).each({ move x => lazy_each.push(x) })
+    let query_each: Vec<u64> = []
+    linq.query.from_vec(xs.clone()).each({ move x => query_each.push(x) })
+    std.test.assert_eq("triple each eager", eager_each, full_expected.clone())
+    std.test.assert_eq("triple each lazy", lazy_each, full_expected.clone())
+    std.test.assert_eq("triple each query", query_each, full_expected)
+    std.test.assert_eq("triple aggregate eager", linq.from_vec(xs.clone()).aggregate(0u64, { move acc, move x => acc + x }), 46)
+    std.test.assert_eq("triple aggregate lazy", linq.iter.from_vec(xs.clone()).aggregate(0u64, { move acc, move x => acc + x }), 46)
+    std.test.assert_eq("triple aggregate query", linq.query.from_vec(xs.clone()).aggregate(0u64, { move acc, move x => acc + x }), 46)
+    let empty_each: Vec<u64> = []
+    linq.from_vec(empty.clone()).each({ move x => empty_each.push(x) })
+    linq.iter.from_vec(empty.clone()).each({ move x => empty_each.push(x) })
+    linq.query.from_vec(empty).each({ move x => empty_each.push(x) })
+    std.test.assert_eq("triple each empty zero calls", empty_each.len(), 0)
+}
