@@ -66,8 +66,142 @@ test "sql write delete golden" {
     std.test.assert_eq(
         "delete where returning star sqlite sql",
         s5,
-        "DELETE FROM \"wusers\" WHERE \"id\" = ? RETURNING *"
+        "DELETE FROM \"wusers\" WHERE \"id\" = ?\nRETURNING *"
     )
+}
+
+test "sql write delete comment returning separator" {
+    let q_single = linq.sql.delete<DUser>()
+        .where(sql.frag("age > 10 -- note"))
+        .returning_star()
+    let (s_single_sq, p_single_sq) = q_single.build(.Sqlite)?
+    std.test.assert_eq(
+        "delete comment single sqlite sql",
+        s_single_sq,
+        "DELETE FROM \"wusers\" WHERE age > 10 -- note\nRETURNING *"
+    )
+    std.test.assert_eq("delete comment single sqlite params len", p_single_sq.len(), 0u64)
+    let (s_single_pg, p_single_pg) = q_single.build(.Postgres)?
+    std.test.assert_eq(
+        "delete comment single pg sql",
+        s_single_pg,
+        "DELETE FROM \"wusers\" WHERE age > 10 -- note\nRETURNING *"
+    )
+    std.test.assert_eq("delete comment single pg params len", p_single_pg.len(), 0u64)
+
+    let q_multi = linq.sql.delete<DUser>()
+        .where(sql.frag("age > 10 -- note"))
+        .where_eq(DUser.c().id, 1i64)
+        .returning_star()
+    let (s_multi_sq, p_multi_sq) = q_multi.build(.Sqlite)?
+    std.test.assert_eq(
+        "delete comment multi sqlite sql",
+        s_multi_sq,
+        "DELETE FROM \"wusers\" WHERE (age > 10 -- note\n) AND (\"id\" = ?)\nRETURNING *"
+    )
+    std.test.assert_eq(
+        "delete comment multi sqlite params",
+        p_multi_sq,
+        std.slice.to_vec([sql.Val.Int(1i64)])
+    )
+    let (s_multi_pg, p_multi_pg) = q_multi.build(.Postgres)?
+    std.test.assert_eq(
+        "delete comment multi pg sql",
+        s_multi_pg,
+        "DELETE FROM \"wusers\" WHERE (age > 10 -- note\n) AND (\"id\" = $1)\nRETURNING *"
+    )
+    std.test.assert_eq(
+        "delete comment multi pg params",
+        p_multi_pg,
+        std.slice.to_vec([sql.Val.Int(1i64)])
+    )
+}
+
+test "sql write delete comment returning recorder postgres" {
+    provide { sql.Recorder(.Postgres) } {
+        sql.RecorderCtrl.reset()
+        sql.RecorderCtrl.push_rows(sql.Rows {
+            columns: ["id", "email", "bio", "age"],
+            items: [sql.Record { vals: [sql.int(7i64), sql.text("c@example.com"), sql.Val.Null, sql.int(70i64)] }]
+        })
+        let got: DUser = linq.sql.delete<DUser>()
+            .where(sql.frag("age > 10 -- note"))
+            .returning_one()?
+        std.test.assert_eq("delete comment recorder returned id", got.id, 7i64)
+        let calls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+        std.test.assert_eq("delete comment recorder calls len", calls.len(), 3u64)
+        match calls[2] {
+            sql.RecordedCall.Returning { sql: s, params: _ } => {
+                std.test.assert_eq(
+                    "delete comment recorder sql",
+                    s,
+                    "DELETE FROM \"wusers\" WHERE age > 10 -- note\nRETURNING \"id\", \"email\", \"bio\", \"age\""
+                )
+            },
+            _ => assert false
+        }
+    }
+}
+
+test "sql write delete comment returning sqlite" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(DUser.create_table_sql(.Sqlite))?
+        let _ = linq.sql.insert<DUser>()
+            .set(DUser.c().id, 1i64)
+            .set(DUser.c().email, "a@example.com")
+            .set(DUser.c().bio, Option<str>.Some("a"))
+            .set(DUser.c().age, 30i64)
+            .exec()?
+        let _ = linq.sql.insert<DUser>()
+            .set(DUser.c().id, 2i64)
+            .set(DUser.c().email, "b@example.com")
+            .set(DUser.c().bio, Option<str>.None)
+            .set(DUser.c().age, 20i64)
+            .exec()?
+        let _ = linq.sql.insert<DUser>()
+            .set(DUser.c().id, 3i64)
+            .set(DUser.c().email, "c@example.com")
+            .set(DUser.c().bio, Option<str>.None)
+            .set(DUser.c().age, 5i64)
+            .exec()?
+
+        let single: Vec<DUser> = linq.sql.delete<DUser>()
+            .where(sql.frag("age > 10 -- note"))
+            .returning_all()?
+        std.test.assert_eq("delete comment sqlite single len", single.len(), 2u64)
+        let remaining: i64 = sql.scalar<i64>("SELECT COUNT(*) FROM \"wusers\"", [])?
+        std.test.assert_eq("delete comment sqlite single remaining", remaining, 1i64)
+
+        let _ = linq.sql.insert<DUser>()
+            .set(DUser.c().id, 4i64)
+            .set(DUser.c().email, "d@example.com")
+            .set(DUser.c().bio, Option<str>.None)
+            .set(DUser.c().age, 40i64)
+            .exec()?
+        let multi: Vec<DUser> = linq.sql.delete<DUser>()
+            .where(sql.frag("age > 10 -- note"))
+            .where(linq.sql.gt(DUser.c().age, 25i64))
+            .returning_star()
+            .returning_all()?
+        std.test.assert_eq("delete comment sqlite multi len", multi.len(), 1u64)
+        std.test.assert_eq("delete comment sqlite multi id", multi[0].id, 4i64)
+
+        let _ = linq.sql.insert<DUser>()
+            .set(DUser.c().id, 5i64)
+            .set(DUser.c().email, "e@example.com")
+            .set(DUser.c().bio, Option<str>.None)
+            .set(DUser.c().age, 60i64)
+            .exec()?
+        let one: DUser = linq.sql.delete<DUser>()
+            .where(sql.frag("age > 55 -- one"))
+            .returning_one()?
+        std.test.assert_eq("delete comment sqlite returning one id", one.id, 5i64)
+
+        let none: Option<DUser> = linq.sql.delete<DUser>()
+            .where(sql.frag("age > 999 -- none"))
+            .returning_opt()?
+        assert none is Option.None
+    }
 }
 
 test "sql write delete guards and errors" {

@@ -142,7 +142,7 @@ test "sql recorder write exec and returning" {
                 std.test.assert_eq(
                     "rec delete returning sql",
                     s,
-                    "DELETE FROM \"wusers\" WHERE \"id\" = $1 RETURNING \"id\", \"email\", \"bio\", \"age\""
+                    "DELETE FROM \"wusers\" WHERE \"id\" = $1\nRETURNING \"id\", \"email\", \"bio\", \"age\""
                 )
             },
             _ => assert false

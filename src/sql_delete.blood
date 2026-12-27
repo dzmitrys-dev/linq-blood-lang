@@ -128,6 +128,7 @@ priv fn render_delete<T>(q: DeleteQ<T>, default_cols: Option<Vec<str>>) -> sql.Q
     let b = sql.begin(8u64, 64u64)
     b.lit("DELETE FROM ")
     b.push_query(q.table)
+    let has_where: bool = false
     if q.wheres.len() > 0u64 {
         let w: sql.Query = sql.where_all(q.wheres)
         if w.is_empty() {
@@ -138,13 +139,17 @@ priv fn render_delete<T>(q: DeleteQ<T>, default_cols: Option<Vec<str>>) -> sql.Q
         } else {
             b.lit(" ")
             b.push_query(w)
+            has_where = true
         }
     } else if !q.unbounded {
         b.record_error(sql.Error.Usage)
         return b.finish().with_prepare(q.prepare_mode)
     }
+    // Separate appended RETURNING clauses from a WHERE fragment with a newline so a trailing
+    // SQL line comment (`-- ...`) in the final predicate cannot swallow RETURNING (single-part
+    // `where_all` emits no delimiter guard); newline terminates line comments on every dialect.
     if q.returning {
-        b.lit(" RETURNING *")
+        if has_where { b.lit("\nRETURNING *") } else { b.lit(" RETURNING *") }
     } else {
         match default_cols {
             Option.Some { value: cols } => {
@@ -152,7 +157,7 @@ priv fn render_delete<T>(q: DeleteQ<T>, default_cols: Option<Vec<str>>) -> sql.Q
                     b.record_error(sql.Error.Usage)
                     return b.finish().with_prepare(q.prepare_mode)
                 }
-                b.lit(" RETURNING ")
+                if has_where { b.lit("\nRETURNING ") } else { b.lit(" RETURNING ") }
                 for i in 0u64..cols.len() {
                     if i > 0u64 { b.lit(", ") }
                     b.push_ident(cols[i])
