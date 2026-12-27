@@ -1,0 +1,60 @@
+namespace linq.sql
+
+/// Execute a typed SELECT against the active `sql.Db` dialect and decode every row as
+/// `R: sql.Row` (`needs { sql.Db } fails { sql.Error }`; propagates `?`; C# `ToList`/`ToArray`
+/// execution analogue). Renders through `to_query_for(sql.Db.dialect())` so dialect gates,
+/// dialect-native offset and the bind-limit check apply before `sql.Query.query_as` runs;
+/// deferred builder errors fail before any SQL executes. Call with a binding annotation
+/// (`let rows: Vec<T> = q.query_as()?`) because Blood 0.0.24 requires all type arguments on
+/// generic-receiver methods. `sql.Row` decode follows pkg/sql rules: missing or duplicate
+/// requested columns fail `sql.Error.Decode`, extra columns are ignored, and `Option<T>` maps
+/// SQL `NULL`.
+pub fn SelectQ.query_as<T, R: sql.Row>(q: SelectQ<T>) -> Vec<R> needs { sql.Db } fails { sql.Error } {
+    let query: sql.Query = q.to_query_for(sql.Db.dialect())
+    query.query_as<R>()?
+}
+
+/// Execute a typed SELECT against the active `sql.Db` dialect and decode exactly one row as
+/// `R: sql.Row` (`needs { sql.Db } fails { sql.Error }`; propagates `?`; C# `Single`/`First`
+/// execution analogue): zero rows fail `sql.Error.NotFound`, more than one row fails
+/// `sql.Error.Decode`. Renders through `to_query_for(sql.Db.dialect())` and fails deferred
+/// builder errors before any SQL executes. Call with a binding annotation
+/// (`let one: T = q.query_one()?`).
+pub fn SelectQ.query_one<T, R: sql.Row>(q: SelectQ<T>) -> R needs { sql.Db } fails { sql.Error } {
+    let query: sql.Query = q.to_query_for(sql.Db.dialect())
+    query.query_one<R>()?
+}
+
+/// Execute a typed SELECT against the active `sql.Db` dialect and decode zero or one row as
+/// `Option<R: sql.Row>` (`needs { sql.Db } fails { sql.Error }`; propagates `?`; C#
+/// `SingleOrDefault`/`FirstOrDefault` execution analogue): zero rows yield `Option.None` and more
+/// than one row fails `sql.Error.Decode`. Renders through `to_query_for(sql.Db.dialect())` and
+/// fails deferred builder errors before any SQL executes. Call with a binding annotation
+/// (`let one: Option<T> = q.query_opt()?`).
+pub fn SelectQ.query_opt<T, R: sql.Row>(q: SelectQ<T>) -> Option<R> needs { sql.Db } fails { sql.Error } {
+    let query: sql.Query = q.to_query_for(sql.Db.dialect())
+    query.query_opt<R>()?
+}
+
+/// Execute a typed SELECT against the active `sql.Db` dialect and decode one row with one column
+/// as `U: sql.FromVal` (`needs { sql.Db } fails { sql.Error }`; propagates `?`; C# aggregate /
+/// `Sum`/`Count` scalar execution analogue). Zero rows fail `sql.Error.NotFound`; more than one
+/// row or a result shape other than one column fails `sql.Error.Decode`. Renders through
+/// `to_query_for(sql.Db.dialect())` and fails deferred builder errors before any SQL executes.
+/// Call with a binding annotation (`let n: i64 = q.scalar()?`).
+pub fn SelectQ.scalar<T, U: sql.FromVal>(q: SelectQ<T>) -> U needs { sql.Db } fails { sql.Error } {
+    let query: sql.Query = q.to_query_for(sql.Db.dialect())
+    query.scalar<U>()?
+}
+
+/// Execute a typed SELECT against the active `sql.Db` dialect and decode zero or one
+/// single-column row as `Option<U: sql.FromVal>` (`needs { sql.Db } fails { sql.Error }`; propagates
+/// `?`; C# nullable aggregate / `DefaultIfEmpty`-free `*OrDefault` scalar analogue). Zero rows or
+/// a SQL `NULL` cell yield `Option.None`; more than one row, a result shape other than one column
+/// or a decode error fails `sql.Error.Decode`. Renders through `to_query_for(sql.Db.dialect())`
+/// and fails deferred builder errors before any SQL executes. Call with a binding annotation
+/// (`let n: Option<i64> = q.scalar_opt()?`).
+pub fn SelectQ.scalar_opt<T, U: sql.FromVal>(q: SelectQ<T>) -> Option<U> needs { sql.Db } fails { sql.Error } {
+    let query: sql.Query = q.to_query_for(sql.Db.dialect())
+    query.scalar_opt<U>()?
+}
