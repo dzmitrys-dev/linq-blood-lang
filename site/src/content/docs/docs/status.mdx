@@ -1,30 +1,31 @@
 ---
 title: "What works and what does not"
-description: "Current state of linq 0.2.0 for Blood 0.0.24: working parts, limits and plans."
+description: "Current state of linq 0.3.0 for Blood 0.0.24: working parts, limits and plans."
 sidebar:
   label: "What works"
 ---
 import Planned from '../../../components/Planned.astro';
 import Works from '../../../components/Works.astro';
 
-Version 0.2.0 is pre-alpha. The interface can change before 1.0.
+Version 0.3.0 is pre-alpha. The interface can change before 1.0.
 
 ## Works today
 
 <Works />
 
-## Known defects in 0.2.0
+## Known defects in 0.3.0
 
 None. The four SQL defects of 0.1.0 are fixed: `count()` counts the rows the query returns, `desc()`
 uses a PostgreSQL index, integer `sum`/`avg` decode as numbers, and typed columns from another table
-are rejected before the query runs. See the [changelog](/linq-blood-lang/docs/changelog/) and the
+are rejected before the query runs. 0.3.0 adds rows/relations, keyset paging, versioned updates and
+chunked writes. See the [changelog](/linq-blood-lang/docs/changelog/) and the
 [0.2 upgrade guide](/linq-blood-lang/docs/upgrade/0-2/).
 
 ## Tested with
 
 - Blood 0.0.24 on Linux. macOS and Windows are not tested yet.
 - SQLite in memory: queries run in the tests.
-- PostgreSQL: golden SQL and `sql.Recorder` tests run everywhere, and CI runs the shared query suite on a live PostgreSQL 18. Set `LINQ_PG_URL` to run the live tests locally.
+- PostgreSQL: golden SQL and `sql.Recorder` tests run everywhere, and CI runs the shared query suite on live PostgreSQL 14 and 18 plus PgBouncer transaction mode. Set `LINQ_PG_URL` to run the live tests locally.
 
 ## Planned
 

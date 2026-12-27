@@ -30,12 +30,12 @@
 
 ### 📋 v0.3.0 Rows, relations and paging (Planned)
 
-- [ ] **Phase 11: Rows and Relations** - Load a struct, a joined pair or a relation in one call, without N+1
-- [ ] **Phase 12: Paging and Safe Writes** - Cover list pages, large imports and concurrent edits
+- [x] **Phase 11: Rows and Relations** - Load a struct, a joined pair or a relation in one call, without N+1
+- [x] **Phase 12: Paging and Safe Writes** - Cover list pages, large imports and concurrent edits
 
 ### 📋 v0.4.0 Production proof (Planned)
 
-- [ ] **Phase 13: Production Proof** - Prove the checklist with tests and numbers, then freeze the API for Kardio
+- [ ] **Phase 13: Production Proof** (in progress) - Prove the checklist with tests and numbers, then freeze the API for Kardio
 
 ## Phase Details
 
@@ -160,6 +160,6 @@
 | 8. SQL Correctness and Gaps | 1/1 | Complete | 2026-12-27 |
 | 9. Site, Logo and Docs Discipline | - | Built, waits for the owner | - |
 | 10. Release and Promotion | 0/0 | Not started | - |
-| 11. Rows and Relations | 0/0 | Not started | - |
-| 12. Paging and Safe Writes | 0/0 | Not started | - |
-| 13. Production Proof | 0/0 | Not started | - |
+| 11. Rows and Relations | 1/1 | Complete | 2026-12-27 |
+| 12. Paging and Safe Writes | 1/1 | Complete | 2026-12-27 |
+| 13. Production Proof | 0/1 | In progress | - |

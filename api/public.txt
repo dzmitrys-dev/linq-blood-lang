@@ -1,9 +1,10 @@
-0.2.0
+0.3.0
 enum linq.Error	@derive(Copy, Eq, Show) pub enum Error { DuplicateKey, MultipleMatches }
 enum linq.sql.CompareOp	@derive(Copy, Eq, Show) pub enum CompareOp { Eq, Ne, Lt, Le, Gt, Ge }
 enum linq.sql.ConflictMode	@derive(Copy, Eq, Show) pub enum ConflictMode { None, DoNothing, DoUpdate }
 enum linq.sql.LockMode	@derive(Copy, Eq, Show) pub enum LockMode { ForUpdate, SkipLocked, NoWait }
 enum linq.sql.SetOp	@derive(Copy, Eq, Show) pub enum SetOp { Union, UnionAll, Intersect, IntersectAll, Except, ExceptAll }
+enum linq.sql.UpdateOutcome	@derive(Copy, Eq, Show) pub enum UpdateOutcome { Updated { rows: i64 }, Stale, NotFound }
 fn linq.Ordered.aggregate	pub fn Ordered.aggregate<T, A>(move o: Ordered<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E
 fn linq.Ordered.all_where	pub fn Ordered.all_where<T>(move o: Ordered<T>, keep: T -> bool) -> bool
 fn linq.Ordered.any	pub fn Ordered.any<T>(move o: Ordered<T>) -> bool
@@ -283,6 +284,7 @@ fn linq.sql.DeleteQ.to_sql	pub fn DeleteQ.to_sql<T>(q: DeleteQ<T>, dialect: sql.
 fn linq.sql.DeleteQ.where	pub fn DeleteQ.where<T>(move q: DeleteQ<T>, move pred: sql.Query) -> DeleteQ<T>
 fn linq.sql.DeleteQ.where_eq	pub fn DeleteQ.where_eq<T: sql.Table, U, C: ColumnRef<U>, X: Operand<U>>( move q: DeleteQ<T>, col: C, value: X ) -> DeleteQ<T>
 fn linq.sql.DeleteQ.where_if	pub fn DeleteQ.where_if<T>(move q: DeleteQ<T>, cond: bool, move pred: sql.Query) -> DeleteQ<T>
+fn linq.sql.DeleteQ.where_required	pub fn DeleteQ.where_required<T>(move q: DeleteQ<T>, move pred: sql.Query) -> DeleteQ<T>
 fn linq.sql.DeleteQ.with_prepare	pub fn DeleteQ.with_prepare<T>(move q: DeleteQ<T>, mode: sql.PrepareMode) -> DeleteQ<T>
 fn linq.sql.Expr.build	pub fn Expr.build<T>(e: Expr<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error }
 fn linq.sql.Expr.to_query	pub fn Expr.to_query<T>(move e: Expr<T>) -> sql.Query
@@ -293,6 +295,8 @@ fn linq.sql.InsertQ.do_nothing	pub fn InsertQ.do_nothing<T>(move q: InsertQ<T>) 
 fn linq.sql.InsertQ.do_update	pub fn InsertQ.do_update<T: sql.Table, U, X: Operand<U>>(move q: InsertQ<T>, col: sql.Col<U>, value: X) -> InsertQ<T>
 fn linq.sql.InsertQ.do_update_excluded	pub fn InsertQ.do_update_excluded<T: sql.Table, U>(move q: InsertQ<T>, col: sql.Col<U>) -> InsertQ<T>
 fn linq.sql.InsertQ.exec	pub fn InsertQ.exec<T>(q: InsertQ<T>) -> i64 needs { sql.Db } fails { sql.Error }
+fn linq.sql.InsertQ.exec_chunked	pub fn InsertQ.exec_chunked<T>(q: InsertQ<T>) -> i64 needs { sql.Db } fails { sql.Error }
+fn linq.sql.InsertQ.exec_chunked_with	pub fn InsertQ.exec_chunked_with<T>(q: InsertQ<T>, max_params: u64) -> i64 needs { sql.Db } fails { sql.Error }
 fn linq.sql.InsertQ.on_conflict	pub fn InsertQ.on_conflict<T: sql.Table, U>(move q: InsertQ<T>, col: sql.Col<U>) -> InsertQ<T>
 fn linq.sql.InsertQ.returning_all	pub fn InsertQ.returning_all<T, R: sql.Row>(q: InsertQ<T>) -> Vec<R> needs { sql.Db } fails { sql.Error }
 fn linq.sql.InsertQ.returning_one	pub fn InsertQ.returning_one<T, R: sql.Row>(q: InsertQ<T>) -> R needs { sql.Db } fails { sql.Error }
@@ -304,6 +308,18 @@ fn linq.sql.InsertQ.to_query	pub fn InsertQ.to_query<T>(q: InsertQ<T>) -> sql.Qu
 fn linq.sql.InsertQ.to_query_for	pub fn InsertQ.to_query_for<T>(q: InsertQ<T>, dialect: sql.Dialect) -> sql.Query
 fn linq.sql.InsertQ.to_sql	pub fn InsertQ.to_sql<T>(q: InsertQ<T>, dialect: sql.Dialect) -> str fails { sql.Error }
 fn linq.sql.InsertQ.with_prepare	pub fn InsertQ.with_prepare<T>(move q: InsertQ<T>, mode: sql.PrepareMode) -> InsertQ<T>
+fn linq.sql.KeysetQ.after	pub fn KeysetQ.after<T>(move q: KeysetQ<T>, cursor: [sql.Val]) -> KeysetQ<T>
+fn linq.sql.KeysetQ.before	pub fn KeysetQ.before<T>(move q: KeysetQ<T>, cursor: [sql.Val]) -> KeysetQ<T>
+fn linq.sql.KeysetQ.build	pub fn KeysetQ.build<T>(q: KeysetQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error }
+fn linq.sql.KeysetQ.each_batch	pub fn KeysetQ.each_batch<T, R: sql.Row, E>( q: KeysetQ<T>, batch_size: u64, f: (move Vec<R>) -> () fails E ) -> u64 needs { sql.Db } fails { sql.Error, E }
+fn linq.sql.KeysetQ.key_asc	pub fn KeysetQ.key_asc<T: sql.Table, U>(move q: KeysetQ<T>, col: sql.Col<U>) -> KeysetQ<T>
+fn linq.sql.KeysetQ.key_desc	pub fn KeysetQ.key_desc<T: sql.Table, U>(move q: KeysetQ<T>, col: sql.Col<U>) -> KeysetQ<T>
+fn linq.sql.KeysetQ.limit	pub fn KeysetQ.limit<T>(move q: KeysetQ<T>, n: u64) -> KeysetQ<T>
+fn linq.sql.KeysetQ.query_as	pub fn KeysetQ.query_as<T, R: sql.Row>(q: KeysetQ<T>) -> Vec<R> needs { sql.Db } fails { sql.Error }
+fn linq.sql.KeysetQ.to_query	pub fn KeysetQ.to_query<T>(q: KeysetQ<T>) -> sql.Query
+fn linq.sql.KeysetQ.to_query_for	pub fn KeysetQ.to_query_for<T>(q: KeysetQ<T>, dialect: sql.Dialect) -> sql.Query
+fn linq.sql.KeysetQ.to_sql	pub fn KeysetQ.to_sql<T>(q: KeysetQ<T>, dialect: sql.Dialect) -> str fails { sql.Error }
+fn linq.sql.KeysetQ.where	pub fn KeysetQ.where<T>(move q: KeysetQ<T>, move pred: sql.Query) -> KeysetQ<T>
 fn linq.sql.SearchedCase.else_	pub fn SearchedCase.else_<T, R: Operand<T>>(move c: SearchedCase<T>, result: R) -> Expr<T>
 fn linq.sql.SearchedCase.end	pub fn SearchedCase.end<T>(move c: SearchedCase<T>) -> Expr<Option<T>>
 fn linq.sql.SearchedCase.when	pub fn SearchedCase.when<T, R: Operand<T>>(move c: SearchedCase<T>, move cond: sql.Query, result: R) -> SearchedCase<T>
@@ -318,9 +334,13 @@ fn linq.sql.SelectQ.group_by	pub fn SelectQ.group_by<T, U, C: ColumnRef<U>>(move
 fn linq.sql.SelectQ.having	pub fn SelectQ.having<T>(move q: SelectQ<T>, move pred: sql.Query) -> SelectQ<T>
 fn linq.sql.SelectQ.intersect	pub fn SelectQ.intersect<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T>
 fn linq.sql.SelectQ.intersect_all	pub fn SelectQ.intersect_all<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T>
+fn linq.sql.SelectQ.into	pub fn SelectQ.into<T: sql.Table, R: sql.Row>(move q: SelectQ<T>) -> SelectQ<T>
 fn linq.sql.SelectQ.join	pub fn SelectQ.join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on: sql.Query) -> SelectQ<T>
+fn linq.sql.SelectQ.keyset	pub fn SelectQ.keyset<T>(move q: SelectQ<T>) -> KeysetQ<T>
 fn linq.sql.SelectQ.left_join	pub fn SelectQ.left_join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on: sql.Query) -> SelectQ<T>
 fn linq.sql.SelectQ.limit	pub fn SelectQ.limit<T>(move q: SelectQ<T>, n: u64) -> SelectQ<T>
+fn linq.sql.SelectQ.load_by	pub fn SelectQ.load_by<T, K: sql.ToVal + std.Eq + std.Hash + std.Clone, R: sql.Row, C: ColumnRef<K>>( move q: SelectQ<T>, key_col: C, keys: [K], key_fn: R -> K ) -> Map<K, Vec<R>> needs { sql.Db } fails { sql.Error }
+fn linq.sql.SelectQ.load_by_opt	pub fn SelectQ.load_by_opt<T, K: sql.ToVal + std.Eq + std.Hash + std.Clone, R: sql.Row, C: ColumnRef<Option<K>>>( move q: SelectQ<T>, key_col: C, keys: [K], key_fn: R -> Option<K> ) -> Map<K, Vec<R>> needs { sql.Db } fails { sql.Error }
 fn linq.sql.SelectQ.offset	pub fn SelectQ.offset<T>(move q: SelectQ<T>, n: u64) -> SelectQ<T>
 fn linq.sql.SelectQ.order_by	pub fn SelectQ.order_by<T>(move q: SelectQ<T>, move ord: sql.Query) -> SelectQ<T>
 fn linq.sql.SelectQ.query_as	pub fn SelectQ.query_as<T, R: sql.Row>(q: SelectQ<T>) -> Vec<R> needs { sql.Db } fails { sql.Error }
@@ -330,6 +350,7 @@ fn linq.sql.SelectQ.scalar	pub fn SelectQ.scalar<T, U: sql.FromVal>(q: SelectQ<T
 fn linq.sql.SelectQ.scalar_opt	pub fn SelectQ.scalar_opt<T, U: sql.FromVal>(q: SelectQ<T>) -> Option<U> needs { sql.Db } fails { sql.Error }
 fn linq.sql.SelectQ.select	pub fn SelectQ.select<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> SelectQ<T>
 fn linq.sql.SelectQ.select_as	pub fn SelectQ.select_as<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C, alias: str) -> SelectQ<T>
+fn linq.sql.SelectQ.select_joined	pub fn SelectQ.select_joined<T, A: sql.Row, B: sql.Row>( move q: SelectQ<T>, a_alias: str, b_alias: str ) -> SelectQ<T>
 fn linq.sql.SelectQ.select_query	pub fn SelectQ.select_query<T>(move q: SelectQ<T>, move proj: sql.Query) -> SelectQ<T>
 fn linq.sql.SelectQ.to_query	pub fn SelectQ.to_query<T>(q: SelectQ<T>) -> sql.Query
 fn linq.sql.SelectQ.to_query_for	pub fn SelectQ.to_query_for<T>(q: SelectQ<T>, dialect: sql.Dialect) -> sql.Query
@@ -338,6 +359,7 @@ fn linq.sql.SelectQ.union	pub fn SelectQ.union<T>(move q: SelectQ<T>, other: Sel
 fn linq.sql.SelectQ.union_all	pub fn SelectQ.union_all<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T>
 fn linq.sql.SelectQ.where	pub fn SelectQ.where<T>(move q: SelectQ<T>, move pred: sql.Query) -> SelectQ<T>
 fn linq.sql.SelectQ.where_if	pub fn SelectQ.where_if<T>(move q: SelectQ<T>, cond: bool, move pred: sql.Query) -> SelectQ<T>
+fn linq.sql.SelectQ.where_required	pub fn SelectQ.where_required<T>(move q: SelectQ<T>, move pred: sql.Query) -> SelectQ<T>
 fn linq.sql.SelectQ.with	pub fn SelectQ.with<T>(move q: SelectQ<T>, move cte_def: Cte) -> SelectQ<T>
 fn linq.sql.SelectQ.with_prepare	pub fn SelectQ.with_prepare<T>(move q: SelectQ<T>, mode: sql.PrepareMode) -> SelectQ<T>
 fn linq.sql.SimpleCase.when	pub fn SimpleCase.when<T, U, V: Operand<T>, R: Operand<U>>(move c: SimpleCase<T>, v: V, r: R) -> SimpleCaseR<T, U>
@@ -361,9 +383,16 @@ fn linq.sql.UpdateQ.set_patch	pub fn UpdateQ.set_patch<T: sql.Table, U: sql.ToVa
 fn linq.sql.UpdateQ.to_query	pub fn UpdateQ.to_query<T>(q: UpdateQ<T>) -> sql.Query
 fn linq.sql.UpdateQ.to_query_for	pub fn UpdateQ.to_query_for<T>(q: UpdateQ<T>, dialect: sql.Dialect) -> sql.Query
 fn linq.sql.UpdateQ.to_sql	pub fn UpdateQ.to_sql<T>(q: UpdateQ<T>, dialect: sql.Dialect) -> str fails { sql.Error }
+fn linq.sql.UpdateQ.versioned	pub fn UpdateQ.versioned<T: sql.Table, U, X: Operand<U>>( move q: UpdateQ<T>, col: sql.Col<U>, seen: X ) -> VersionedUpdateQ<T>
 fn linq.sql.UpdateQ.where	pub fn UpdateQ.where<T>(move q: UpdateQ<T>, pred: sql.Query) -> UpdateQ<T>
 fn linq.sql.UpdateQ.where_eq	pub fn UpdateQ.where_eq<T: sql.Table, U, C: ColumnRef<U>, X: Operand<U>>( move q: UpdateQ<T>, col: C, value: X ) -> UpdateQ<T>
 fn linq.sql.UpdateQ.where_if	pub fn UpdateQ.where_if<T>(move q: UpdateQ<T>, cond: bool, pred: sql.Query) -> UpdateQ<T>
+fn linq.sql.UpdateQ.where_required	pub fn UpdateQ.where_required<T>(move q: UpdateQ<T>, pred: sql.Query) -> UpdateQ<T>
+fn linq.sql.VersionedUpdateQ.build	pub fn VersionedUpdateQ.build<T>(q: VersionedUpdateQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error }
+fn linq.sql.VersionedUpdateQ.exec_versioned	pub fn VersionedUpdateQ.exec_versioned<T>(q: VersionedUpdateQ<T>) -> UpdateOutcome needs { sql.Db } fails { sql.Error }
+fn linq.sql.VersionedUpdateQ.to_query	pub fn VersionedUpdateQ.to_query<T>(q: VersionedUpdateQ<T>) -> sql.Query
+fn linq.sql.VersionedUpdateQ.to_query_for	pub fn VersionedUpdateQ.to_query_for<T>(q: VersionedUpdateQ<T>, dialect: sql.Dialect) -> sql.Query
+fn linq.sql.VersionedUpdateQ.to_sql	pub fn VersionedUpdateQ.to_sql<T>(q: VersionedUpdateQ<T>, dialect: sql.Dialect) -> str fails { sql.Error }
 fn linq.sql.add	pub fn add<T, A: Operand<T>, B: Operand<T>>(a: A, b: B) -> Expr<T>
 fn linq.sql.and	pub fn and(move a: sql.Query, move b: sql.Query) -> sql.Query
 fn linq.sql.asc	pub fn asc<T, C: ColumnRef<T>>(col: C) -> sql.Query
@@ -374,12 +403,14 @@ fn linq.sql.case_when	pub fn case_when<T, R: Operand<T>>(move cond: sql.Query, r
 fn linq.sql.coalesce	pub fn coalesce<T, A: Operand<T>, B: Operand<T>>(a: A, b: B) -> Expr<T>
 fn linq.sql.col	pub fn col<T>(c: sql.Col<T>) -> Expr<T>
 fn linq.sql.col_as	pub fn col_as<T>(c: sql.Col<T>, alias: str) -> Expr<T>
+fn linq.sql.contains	pub fn contains<T: TextKind, C: ColumnRef<T>>(col: C, needle: str) -> sql.Query
 fn linq.sql.count	pub fn count<T, C: ColumnRef<T>>(c: C) -> Expr<u64>
 fn linq.sql.count_all	pub fn count_all() -> Expr<u64>
 fn linq.sql.cte	pub fn cte<U>(name: str, sub: SelectQ<U>) -> Cte
 fn linq.sql.delete	pub fn delete<T: sql.Table>() -> DeleteQ<T>
 fn linq.sql.desc	pub fn desc<T, C: ColumnRef<T>>(col: C) -> sql.Query
 fn linq.sql.div	pub fn div<T, A: Operand<T>, B: Operand<T>>(a: A, b: B) -> Expr<T>
+fn linq.sql.ends_with	pub fn ends_with<T: TextKind, C: ColumnRef<T>>(col: C, suffix: str) -> sql.Query
 fn linq.sql.eq	pub fn eq<T, C: ColumnRef<T>, X: Operand<T>>(col: C, x: X) -> sql.Query
 fn linq.sql.eq_opt	pub fn eq_opt<T, C: ColumnRef<Option<T>>, X: Operand<T>>(col: C, x: X) -> sql.Query
 fn linq.sql.excluded	pub fn excluded<T, C: ColumnRef<T>>(col: C) -> Expr<T>
@@ -415,8 +446,10 @@ fn linq.sql.not_like	pub fn not_like<T: TextKind, C: ColumnRef<T>>(col: C, pat: 
 fn linq.sql.opt	pub fn opt<T>(v: Option<T>, f: T -> sql.Query from { f }) -> sql.Query
 fn linq.sql.or	pub fn or(move a: sql.Query, move b: sql.Query) -> sql.Query
 fn linq.sql.order	pub fn order<T, C: ColumnRef<T>>(col: C, dir: sql.Dir, nulls: sql.Nulls) -> sql.Query
+fn linq.sql.starts_with	pub fn starts_with<T: TextKind, C: ColumnRef<T>>(col: C, prefix: str) -> sql.Query
 fn linq.sql.sub	pub fn sub<T, A: Operand<T>, B: Operand<T>>(a: A, b: B) -> Expr<T>
 fn linq.sql.sum	pub fn sum<T: sql.ToVal + NumericCast, C: ColumnRef<T>>(c: C) -> Expr<T>
+fn linq.sql.tag_query	pub fn tag_query(move q: sql.Query, tag: str) -> sql.Query
 fn linq.sql.update	pub fn update<T: sql.Table>() -> UpdateQ<T>
 fn linq.sql.upper	pub fn upper<T: TextKind, C: ColumnRef<T>>(c: C) -> Expr<T>
 fn linq.sql.val	pub fn val<T: sql.ToVal>(x: T) -> Expr<T>
@@ -466,8 +499,10 @@ impl linq.sql.ColumnRef_for_Expr	impl<T> ColumnRef<T> for linq.sql.Expr<T>
 impl linq.sql.ColumnRef_for_sql_Col	impl<T> ColumnRef<T> for sql.Col<T>
 impl linq.sql.Eq_for_CompareOp	impl Eq for linq.sql.CompareOp
 impl linq.sql.Eq_for_ConflictMode	impl Eq for linq.sql.ConflictMode
+impl linq.sql.Eq_for_Joined	impl<A, B> Eq for linq.sql.Joined<A, B>
 impl linq.sql.Eq_for_LockMode	impl Eq for linq.sql.LockMode
 impl linq.sql.Eq_for_SetOp	impl Eq for linq.sql.SetOp
+impl linq.sql.Eq_for_UpdateOutcome	impl Eq for linq.sql.UpdateOutcome
 impl linq.sql.NumericCast_for_Option	impl<T: NumericCast> NumericCast for std.Option<T>
 impl linq.sql.NumericCast_for_f32	impl NumericCast for f32
 impl linq.sql.NumericCast_for_f64	impl NumericCast for f64
@@ -498,10 +533,13 @@ impl linq.sql.Operand_u64_for_u64	impl Operand<u64> for u64
 impl linq.sql.Operand_u8_for_u8	impl Operand<u8> for u8
 impl linq.sql.Show_for_CompareOp	impl Show for linq.sql.CompareOp
 impl linq.sql.Show_for_ConflictMode	impl Show for linq.sql.ConflictMode
+impl linq.sql.Show_for_Joined	impl<A, B> Show for linq.sql.Joined<A, B>
 impl linq.sql.Show_for_LockMode	impl Show for linq.sql.LockMode
 impl linq.sql.Show_for_SetOp	impl Show for linq.sql.SetOp
+impl linq.sql.Show_for_UpdateOutcome	impl Show for linq.sql.UpdateOutcome
 impl linq.sql.TextKind_for_Option_str	impl TextKind for std.Option<str>
 impl linq.sql.TextKind_for_str	impl TextKind for str
+impl linq.sql.sql_Row_for_Joined	impl<A: sql.Row, B: sql.Row> sql.Row for linq.sql.Joined<A, B>
 struct linq.Ordered	pub struct Ordered<T> { priv .. }
 struct linq.Seq	pub struct Seq<T> { priv .. }
 struct linq.iter.ChainIt	pub struct ChainIt<I, J, T> { priv .. }
@@ -535,11 +573,14 @@ struct linq.sql.Cte	pub struct Cte { priv .. }
 struct linq.sql.DeleteQ	pub struct DeleteQ<T> { priv .. }
 struct linq.sql.Expr	pub struct Expr<T> { priv .. }
 struct linq.sql.InsertQ	pub struct InsertQ<T> { priv .. }
+struct linq.sql.Joined	@derive(Copy, Eq, Show) pub struct Joined<A, B> { pub left: A, pub right: Option<B> }
+struct linq.sql.KeysetQ	pub struct KeysetQ<T> { priv .. }
 struct linq.sql.SearchedCase	pub struct SearchedCase<T> { priv .. }
 struct linq.sql.SelectQ	pub struct SelectQ<T> { priv .. }
 struct linq.sql.SimpleCase	pub struct SimpleCase<T> { priv .. }
 struct linq.sql.SimpleCaseR	pub struct SimpleCaseR<T, U> { priv .. }
 struct linq.sql.UpdateQ	pub struct UpdateQ<T> { priv .. }
+struct linq.sql.VersionedUpdateQ	pub struct VersionedUpdateQ<T> { priv .. }
 trait linq.CountExt	pub trait CountExt<T> { fn count_where(s: Self, keep: T -> bool) -> u64 from {} fn any_where(s: Self, keep: T -> bool) -> bool from {} fn all_where(s: Self, keep: T -> bool) -> bool from {} fn position(s: Self, keep: T -> bool) -> Option<u64> from {} }
 trait linq.FilterMapper	pub trait FilterMapper<T, U> { fn apply(m: Self, x: T) -> Option<U> from {} }
 trait linq.MapFn	pub trait MapFn<T, U> { fn apply(m: Self, x: T) -> U from {} }

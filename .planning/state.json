@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.2.0",
+  "milestone": "v0.3.0",
   "phases": [
     {
       "number": "8",
@@ -17,12 +17,27 @@
       "number": "10",
       "name": "Release and Promotion",
       "status": "pending"
+    },
+    {
+      "number": "11",
+      "name": "Rows and Relations",
+      "status": "complete"
+    },
+    {
+      "number": "12",
+      "name": "Paging and Safe Writes",
+      "status": "complete"
+    },
+    {
+      "number": "13",
+      "name": "Production Proof",
+      "status": "pending"
     }
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Continue with Phase 9/10",
-    "reason": "Phase 8 complete; v0.2.0 release prepared"
+    "label": "Finish Phase 13 production proof and release 0.4.0",
+    "reason": "Phases 11-12 complete; v0.3.0 release prepared"
   },
   "updated_at": "2026-12-27T05:31:05.000Z"
 }

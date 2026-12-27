@@ -67,11 +67,19 @@ To read the rows, write a struct with the same column names:
 - `Joined<A, B>` decodes two joined tables that both have `id` (`left` and `right: Option<B>`).
   Use `select_joined<T, A, B>("a", "b")` with matching table aliases; a left join gives
   `Option<B>`.
-- `load_by(key_col, keys, key_fn)` and `load_by_opt` for nullable foreign keys load related rows
-  in one `IN` statement per chunk, remove duplicate keys, skip empty key lists and keep the query's
-  filters and order. They return `Map<K, Vec<R>>`.
+- `load_by(key_col, keys, key_fn)` loads related rows in one `IN` statement per chunk.
+  Duplicate keys are removed, an empty key list runs nothing, and filters/order stay.
+  It returns `Map<K, Vec<R>>`; `load_by_opt` does the same for nullable foreign keys.
 - `linq.sql.tag_query(q, "posts.list")` adds a fixed SQL comment tag to a rendered query. It appears
   in `sql.SlowLog` output and keeps prepared statements enabled; never use request IDs as tags.
+- `SelectQ.keyset()` with `key_asc`/`key_desc`, `after`/`before`, `limit` and `query_as` pages by
+  keys; the last key must be unique and non-null in a known table. `each_batch` walks all pages
+  with bounded memory.
+- `UpdateQ.versioned(col, seen)` and `exec_versioned()` report `Updated`, `Stale` or `NotFound`;
+  two writers with the same version get exactly one success. `InsertQ.exec_chunked()` splits large
+  inserts/upserts into an all-or-nothing transaction.
+- `where_required(pred)` fails closed on an empty predicate; `contains`/`starts_with`/`ends_with`
+  bind text and escape `%`, `_` and `\`.
 
 ## Values stay values
 

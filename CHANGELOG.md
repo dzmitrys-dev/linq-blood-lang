@@ -3,10 +3,16 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0, a minor
 version can change the interface. [STABILITY.md](STABILITY.md) says what you can rely on.
 
-## Unreleased
+## 0.3.0 - 2026-12-27
 
 ### Added
 
+- Phase 12 paging and safe writes: `SelectQ.keyset()` and `KeysetQ` (`key_asc`, `key_desc`,
+  `after`, `before`, `where`, `limit`, `query_as`, `each_batch`).
+- Optimistic updates: `UpdateQ.versioned` and `VersionedUpdateQ.exec_versioned()` return
+  `UpdateOutcome` (`Updated`, `Stale`, `NotFound`).
+- `InsertQ.exec_chunked` and `exec_chunked_with` split large writes; `where_required` fails closed
+  on `SelectQ`/`UpdateQ`/`DeleteQ`; `contains`/`starts_with`/`ends_with` escape `%`, `_` and `\\`.
 - Phase 11 rows/relations: `SelectQ.into<T, R>()` projects only `R.columns()` and rejects unknown
   columns before the database. `Joined<A, B>` and `SelectQ.select_joined` decode joined pairs with
   colliding `id`; a left join gives `Option<B>`. `SelectQ.load_by` / `load_by_opt` deduplicate and

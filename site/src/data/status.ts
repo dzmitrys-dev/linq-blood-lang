@@ -8,13 +8,14 @@ export const works = [
   'Correct `count()` rows, index-friendly `desc()`, typed integer `sum` and `avg`, update expressions and `excluded` upserts',
   'Optional-key joins with `eq_opt`; `for_update` with `SKIP LOCKED` and `NOWAIT` on PostgreSQL',
   'Typed foreign-table columns are rejected before the database is reached',
+  'Row/relation helpers: `into<R>` projections, `Joined<A, B>` pairs and batched `load_by` without N+1',
+  'Keyset paging, optimistic versioned updates, chunked all-or-nothing inserts/upserts and `each_batch`',
+  'Escaped `contains`/`starts_with` search, fail-closed `where_required` and query tags in `sql.SlowLog`',
   'Every value is a bound parameter; `UPDATE` and `DELETE` without a filter are refused',
 ];
 
 export const defects = [];
 
 export const planned = [
-  { name: 'Rows and relations', what: 'Joined pairs without a struct of your own, and related rows in one call without N+1.' },
-  { name: 'Paging and safe writes', what: 'Keyset paging, version checks, large imports in chunks.' },
   { name: 'Production proof', what: 'Load tests, fuzzing and upgrade tests, with published numbers.' },
 ];

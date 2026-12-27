@@ -988,6 +988,34 @@ Form S has **no 1:1 equivalence** with the in-memory forms for `group_by`,
   appears in `sql.SlowLog` `sql` output and keeps static/dynamic shape and `PrepareMode`, so
   prepared statements stay enabled. Invalid tags record deferred `sql.Error.Usage`.
 
+### Paging, safe writes and search (Phase 12)
+
+- **Keyset paging (ORM-05):** `SelectQ.keyset() -> KeysetQ<T>`, `key_asc`/`key_desc` mix asc/desc
+  key columns, `after`/`before` take `[sql.Val]` cursor values, `where`/`limit` add filters/limit,
+  `query_as<R>()` executes a page (backward pages are reversed to canonical order), and
+  `each_batch<R, E>(batch_size, f)` iterates keyset pages until empty. The last key must be
+  non-nullable and unique in a known main table (validated via `T.column_defs()` before the DB);
+  column metadata validation is skipped for joined/opaque sources. Values bind as parameters;
+  keyset pages visit every row once even with duplicate sort values. Cursor predicates use
+  prefix-safe lexicographic OR/AND comparisons; index order is tested with live PostgreSQL
+  `EXPLAIN`.
+- **Versioned update (ORM-06):** `UpdateQ.versioned(col, seen) -> VersionedUpdateQ<T>` adds
+  `WHERE ... AND col = seen` atomically and returns `UpdateOutcome.Updated { rows }`, `Stale` (row
+  exists under the base predicate, version differed) or `NotFound` (no base row). Concurrent
+  same-version writers produce exactly one `Updated` and one `Stale`.
+- **Chunked writes and reads (ORM-07):** `InsertQ.exec_chunked()` / `exec_chunked_with(max_params)`
+  split rows by bind limit and column count, run one transaction (savepoint under `sql.InTx`),
+  roll back all chunks on any failure, return total affected rows, reject duplicate conflict-target
+  keys within one `DO UPDATE` chunk with `sql.Error.Constraint`, and do not support `RETURNING`.
+  `KeysetQ.each_batch<R, E>(batch_size, f)` bounds memory per page; live PostgreSQL 1,000,000-row
+  measurement and SQLite `@budget` probe are recorded in `docs/production-proof.md`.
+- **Fail-closed filter (ORM-08):** `where_required(pred)` on `SelectQ`/`UpdateQ`/`DeleteQ` records
+  `sql.Error.Usage` on an empty or blank predicate (and preserves an errored predicate's error)
+  instead of omitting it; existing `where` semantics are unchanged.
+- **Escaped text search (ORM-09):** `contains(col, needle)`, `starts_with(col, prefix)` and
+  `ends_with(col, suffix)` bind text and escape `%`, `_` and `\`, rendering `LIKE ? ESCAPE '\'`;
+  hostile text stays a parameter and cannot widen the match.
+
 ## Typed SQL writes, execution and transactions (Form S)
 
 `linq.sql` completes the Form S lifecycle on Blood 0.0.24 with typed write

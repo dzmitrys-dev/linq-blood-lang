@@ -441,6 +441,40 @@ preparation.
   stay enabled. Never use request IDs or user input as tags (changing tags change the cache key).
   Invalid tags record deferred `sql.Error.Usage`.
 
+## Paging, safe writes and search
+
+- **Keyset paging:** `SelectQ.keyset()` returns `KeysetQ<T>`. Add key columns in priority order
+  with `key_asc(col)` / `key_desc(col)` (mixed directions allowed), then page with
+  `after([sql.Val])` or `before([sql.Val])`; `where(pred)` and `limit(n)` add filters/limit.
+  `query_as<R>()` executes a page (backward pages are returned in canonical order), and
+  `each_batch<R, E>(batch_size, f)` walks all pages using keyset cursors so memory stays bounded.
+  The last key must be non-nullable and unique (primary key or `unique`) in a known main table;
+  otherwise deferred `sql.Error.Usage` is recorded before any database call. Cursor values bind as
+  parameters and predicates use prefix-safe lexicographic comparisons; the ORDER BY matches the
+  index directions. Joined/opaque sources skip metadata validation (documented limit); `each_batch`
+  needs the key columns projected and explicit type arguments in Blood 0.0.24.
+- **Versioned update:** `UpdateQ.versioned(col, seen)` returns `VersionedUpdateQ<T>` and adds the
+  optimistic-concurrency predicate atomically to the UPDATE. `exec_versioned()` returns
+  `UpdateOutcome.Updated { rows }`, `UpdateOutcome.Stale` (the row exists but the version differs)
+  or `UpdateOutcome.NotFound` (no row matches the base predicate). Of two concurrent writers with
+  the same expected version, exactly one gets `Updated` and the other `Stale`. Use a pattern such as
+  `.set_expr(version_col, linq.sql.add(version_col, 1i64))`; query/build/sql helpers are also
+  provided on `VersionedUpdateQ`.
+- **Chunked insert/upsert:** `InsertQ.exec_chunked()` splits rows so each statement fits the
+  dialect bind limit and column count (`exec_chunked_with(max_params)` overrides the per-statement
+  limit). Multiple chunks run in one transaction (nested savepoint under `sql.InTx`) and roll back
+  all earlier chunks on any error; the return value is the total affected row count. Duplicate
+  conflict-target keys inside one `DO UPDATE` chunk fail `sql.Error.Constraint` before execution.
+  Chunked execution does not support `RETURNING`.
+- **Fail-closed filter guard:** `where_required(pred)` on `SelectQ`, `UpdateQ` and `DeleteQ` records
+  deferred `sql.Error.Usage` when `pred` is empty or blank (and preserves an errored predicate's
+  own error), unlike `where`, which omits an empty predicate. A broken access rule therefore never
+  returns or changes every row.
+- **Escaped text search:** `contains(col, needle)`, `starts_with(col, prefix)` and
+  `ends_with(col, suffix)` bind text as a parameter and escape `%`, `_` and the backslash escape
+  character, rendering `LIKE ? ESCAPE '\'`. Case sensitivity follows the database (`LIKE` is ASCII
+  case-insensitive on SQLite and case-sensitive on PostgreSQL).
+
 ## Write builders
 
 The write builders live in `namespace linq.sql` alongside `SelectQ<T>` and
