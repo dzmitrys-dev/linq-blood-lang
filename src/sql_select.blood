@@ -20,6 +20,7 @@ pub enum SetOp {
 }
 
 /// Common table expression definition (`WITH <name> AS (<body>)`).
+/// (C# CTE/derived-table definition analogue).
 pub struct Cte {
     priv name: str,
     priv body: sql.Query
@@ -70,6 +71,7 @@ priv fn base_select<T>(move from: sql.Query, move default_projs: sql.Query) -> S
 
 /// Start a typed SELECT from the derived table `T` using `T.table()` and the default `T.cols()`
 /// projection (C# `From`/`IQueryable` source over `@derive(sql.Table)` metadata).
+/// Example: `linq.sql.from<User>().select(User.c().id).to_sql(.Sqlite)`.
 pub fn from<T: sql.Table>() -> SelectQ<T> {
     base_select<T>(T.table(), T.cols())
 }
@@ -78,6 +80,7 @@ pub fn from<T: sql.Table>() -> SelectQ<T> {
 /// query source): renders `FROM "table" AS "alias"` with alias-qualified default projections
 /// `T.cols_as(alias)`. The alias passes through `push_ident`, so pkg/sql validates it and quotes
 /// it at build time with invalid aliases surfacing a deferred `sql.Error.Usage`.
+/// Example: `linq.sql.from_as<User>("u").select(linq.sql.col_as(User.c().id, "u")).to_sql(.Sqlite)`.
 pub fn from_as<T: sql.Table>(alias: str) -> SelectQ<T> {
     let fb = sql.begin(2u64, 16u64)
     fb.push_query(T.table())
@@ -109,6 +112,7 @@ priv fn reject_if_compound<T>(move q: SelectQ<T>) -> SelectQ<T> {
 /// replaces `*`. The source must be trusted builder output (`T.table()`, `sql.ident(...)`,
 /// `sql.frag(...)` with fixed SQL, or another built `sql.Query`), never raw user text. An empty
 /// source records deferred `sql.Error.Usage` without losing an existing source error.
+/// Example: `linq.sql.from_query<User>(User.table()).select(User.c().id).to_sql(.Sqlite)`.
 pub fn from_query<T>(move source: sql.Query) -> SelectQ<T> {
     let out: SelectQ<T> = base_select<T>(source, sql.frag("*"))
     if out.from.is_empty() {
@@ -122,6 +126,7 @@ pub fn from_query<T>(move source: sql.Query) -> SelectQ<T> {
 /// reference): renders `FROM "name"` with the default `*` projection. The name passes through
 /// `push_ident`, so pkg/sql validates and quotes it at build time with invalid names surfacing a
 /// deferred `sql.Error.Usage`.
+/// Example: `linq.sql.from_cte<User>("active").select(User.c().id).to_sql(.Sqlite)`.
 pub fn from_cte<T>(name: str) -> SelectQ<T> {
     let fb = sql.begin(1u64, 0u64)
     fb.push_ident(name)
@@ -132,6 +137,7 @@ pub fn from_cte<T>(name: str) -> SelectQ<T> {
 /// `FROM (<sub>) AS "alias"` with the default `*` projection. The subquery is spliced through
 /// `push_query` from trusted builder output (`sub.to_query()`), so holes rebase; `alias` passes
 /// through `push_ident` and invalid aliases surface deferred `sql.Error.Usage` at build.
+/// Example: `linq.sql.from_subquery<User, User>(linq.sql.from<User>().select(User.c().id), "u").select(linq.sql.col_as(User.c().id, "u")).to_sql(.Sqlite)`.
 pub fn from_subquery<T, U>(sub: SelectQ<U>, alias: str) -> SelectQ<T> {
     let fb = sql.begin(4u64, 16u64)
     fb.lit("(")
@@ -146,12 +152,14 @@ pub fn from_subquery<T, U>(sub: SelectQ<U>, alias: str) -> SelectQ<T> {
 /// `WITH` list order). The name is stored and validated/quoted by `push_ident` at build time
 /// (invalid names surface deferred `sql.Error.Usage`); no recursive CTE or column-list form is
 /// emitted. The body is the dialect-neutral `sub.to_query()` from trusted builder output.
+/// Example: `linq.sql.cte("active", linq.sql.from<User>().where(linq.sql.gt(User.c().age, 18i64)))` returns a `Cte`.
 pub fn cte<U>(name: str, sub: SelectQ<U>) -> Cte {
     Cte { name: name.clone(), body: sub.to_query() }
 }
 
 /// Project a typed column or expression (C# `Select`); the first explicit call replaces the
 /// default `T.cols()` projection and later calls append to it.
+/// Example: `linq.sql.from<User>().select(User.c().id).to_sql(.Sqlite)`.
 pub fn SelectQ.select<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> SelectQ<T> {
     let out: SelectQ<T> = reject_if_compound(move q)
     if out.first_arm is Option.Some { .. } {
@@ -165,6 +173,7 @@ pub fn SelectQ.select<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> Sele
 /// SQL `expr AS alias`); the first explicit projection replaces the default `T.cols()` and later
 /// calls append. The alias passes through `push_ident`, so pkg/sql validates it and quotes it at
 /// build with invalid aliases surfacing a deferred `sql.Error.Usage`.
+/// Example: `linq.sql.from<User>().select_as(User.c().id, "uid").to_sql(.Sqlite)`.
 pub fn SelectQ.select_as<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C, alias: str) -> SelectQ<T> {
     let out: SelectQ<T> = reject_if_compound(move q)
     if out.first_arm is Option.Some { .. } {
@@ -183,6 +192,8 @@ pub fn SelectQ.select_as<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C, alia
 /// calls append. Callers pass trusted SQL such as `T.cols_as(alias)` or validated `sql.ident`
 /// because the query text is spliced verbatim into the SELECT list. An empty projection records
 /// deferred `sql.Error.Usage` and is not added.
+/// (C# raw projection fragment builder analogue; trusted SQL only).
+/// Example: `linq.sql.from_as<User>("u").select_query(User.cols_as("u")).to_sql(.Sqlite)`.
 pub fn SelectQ.select_query<T>(move q: SelectQ<T>, move proj: sql.Query) -> SelectQ<T> {
     let out: SelectQ<T> = reject_if_compound(move q)
     if out.first_arm is Option.Some { .. } {
@@ -197,6 +208,7 @@ pub fn SelectQ.select_query<T>(move q: SelectQ<T>, move proj: sql.Query) -> Sele
 
 /// Emit `SELECT DISTINCT` for the query's projections (C# `Distinct`); the flag persists across
 /// later clause calls until cleared by `count()`.
+/// Example: `linq.sql.from<User>().select(User.c().email).distinct().to_sql(.Sqlite)`.
 pub fn SelectQ.distinct<T>(move q: SelectQ<T>) -> SelectQ<T> {
     let out: SelectQ<T> = reject_if_compound(move q)
     if out.first_arm is Option.Some { .. } {
@@ -208,6 +220,7 @@ pub fn SelectQ.distinct<T>(move q: SelectQ<T>) -> SelectQ<T> {
 
 /// Add a WHERE predicate (C# `Where`); an empty query is ignored while an errored query is kept
 /// so its deferred `sql.Error` surfaces at `build`/`to_sql`.
+/// Example: `linq.sql.from<User>().where(linq.sql.eq(User.c().id, 1i64)).to_sql(.Sqlite)`.
 pub fn SelectQ.where<T>(move q: SelectQ<T>, move pred: sql.Query) -> SelectQ<T> {
     let out: SelectQ<T> = reject_if_compound(move q)
     if out.first_arm is Option.Some { .. } {
@@ -222,6 +235,7 @@ pub fn SelectQ.where<T>(move q: SelectQ<T>, move pred: sql.Query) -> SelectQ<T> 
 /// Conditionally add a WHERE predicate (C# `if (cond) query = query.Where(pred)`): when `cond` is
 /// true a non-empty predicate is appended; when false an ok predicate is omitted, while an
 /// errored predicate is preserved so its deferred `sql.Error` is never silently dropped.
+/// Example: `linq.sql.from<User>().where_if(true, linq.sql.eq(User.c().id, 1i64)).to_sql(.Sqlite)`.
 pub fn SelectQ.where_if<T>(move q: SelectQ<T>, cond: bool, move pred: sql.Query) -> SelectQ<T> {
     let out: SelectQ<T> = reject_if_compound(move q)
     if out.first_arm is Option.Some { .. } {
@@ -273,6 +287,7 @@ priv fn join_query(keyword: str, table: sql.Query, alias: str, on: sql.Query) ->
 /// `sql.Query` (use `col_as` alias-qualified columns) whose operands bind as parameters. Joins
 /// render in call order; an empty `table`, empty ON, or errored query records/preserves deferred
 /// `sql.Error.Usage`.
+/// Example: `linq.sql.from_as<User>("u").join(Order.table(), "o", linq.sql.eq(linq.sql.col_as(Order.c().user_id, "o"), linq.sql.col_as(User.c().id, "u"))).to_sql(.Sqlite)`.
 pub fn SelectQ.join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on: sql.Query) -> SelectQ<T> {
     let out: SelectQ<T> = reject_if_compound(move q)
     if out.first_arm is Option.Some { .. } {
@@ -288,6 +303,7 @@ pub fn SelectQ.join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on: sql
 /// typed `sql.Query` (use `col_as` alias-qualified columns) whose operands bind as parameters.
 /// Joins render in call order; an empty `table`, empty ON, or errored query records/preserves
 /// deferred `sql.Error.Usage`.
+/// Example: `linq.sql.from_as<User>("u").left_join(Order.table(), "o", linq.sql.eq(linq.sql.col_as(Order.c().user_id, "o"), linq.sql.col_as(User.c().id, "u"))).to_sql(.Sqlite)`.
 pub fn SelectQ.left_join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on: sql.Query) -> SelectQ<T> {
     let out: SelectQ<T> = reject_if_compound(move q)
     if out.first_arm is Option.Some { .. } {
@@ -302,6 +318,7 @@ pub fn SelectQ.left_join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on
 /// definition order). Definitions render before both single and compound queries and combine with
 /// the outer tail; no recursive CTE or column-list form is emitted. Invalid CTE names surface a
 /// deferred `sql.Error.Usage` at build through `push_ident`.
+/// Example: `linq.sql.from<User>().with(linq.sql.cte("active", linq.sql.from<User>().select(User.c().id))).to_sql(.Sqlite)`.
 pub fn SelectQ.with<T>(move q: SelectQ<T>, move cte_def: Cte) -> SelectQ<T> {
     let out: SelectQ<T> = move q
     out.ctes.push(cte_def)
@@ -312,6 +329,7 @@ pub fn SelectQ.with<T>(move q: SelectQ<T>, move cte_def: Cte) -> SelectQ<T> {
 /// SELECT subquery; the subquery is spliced through `push_query` from trusted builder output
 /// (`sub.to_query()`, dialect-neutral), so holes rebase and deferred errors propagate. Correlated
 /// references use `col_as(col, "outer_alias")` on the outer table alias.
+/// Example: `linq.sql.exists(linq.sql.from<User>().select(User.c().id))`.
 pub fn exists<U>(sub: SelectQ<U>) -> sql.Query {
     let b = sql.begin(4u64, 16u64)
     b.lit("EXISTS (")
@@ -324,6 +342,7 @@ pub fn exists<U>(sub: SelectQ<U>) -> sql.Query {
 /// reference and a built SELECT subquery. `col` renders through `ColumnRef` and the subquery is
 /// spliced through `push_query` from trusted builder output (`sub.to_query()`, dialect-neutral),
 /// so holes rebase. Correlated references use `col_as(col, "outer_alias")` by the caller.
+/// Example: `linq.sql.in_subquery(User.c().id, linq.sql.from<User>().select(User.c().id))`.
 pub fn in_subquery<T, C: ColumnRef<T>, U>(col: C, sub: SelectQ<U>) -> sql.Query {
     let b = sql.begin(4u64, 24u64)
     col.write_column(mut b)
@@ -337,6 +356,7 @@ pub fn in_subquery<T, C: ColumnRef<T>, U>(col: C, sub: SelectQ<U>) -> sql.Query 
 /// in call order, and `render_body` joins them with `", "` via `sql.join_queries`. The column
 /// renders through `ColumnRef` (typed `sql.Col<T>`, alias-qualified `col_as`, or expression), with
 /// no raw identifier text; invalid nested references surface deferred `sql.Error.Usage`.
+/// Example: `linq.sql.from<User>().select(User.c().age).group_by(User.c().age).to_sql(.Sqlite)`.
 pub fn SelectQ.group_by<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> SelectQ<T> {
     let out: SelectQ<T> = reject_if_compound(move q)
     if out.first_arm is Option.Some { .. } {
@@ -350,6 +370,7 @@ pub fn SelectQ.group_by<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> Se
 /// via `sql.and_all` (a single predicate renders unwrapped; two or more are parenthesized). An
 /// empty ok predicate is ignored, while an errored predicate is preserved so its deferred
 /// `sql.Error` surfaces at `build`/`to_sql`. Operand values bind as parameters.
+/// Example: `linq.sql.from<User>().select(User.c().age).group_by(User.c().age).having(linq.sql.gt(linq.sql.count_all(), 1u64)).to_sql(.Sqlite)`.
 pub fn SelectQ.having<T>(move q: SelectQ<T>, move pred: sql.Query) -> SelectQ<T> {
     let out: SelectQ<T> = reject_if_compound(move q)
     if out.first_arm is Option.Some { .. } {
@@ -363,6 +384,7 @@ pub fn SelectQ.having<T>(move q: SelectQ<T>, move pred: sql.Query) -> SelectQ<T>
 
 /// Append an ordering item (C# `OrderBy`/`ThenBy` item): ordering items join with `", "` in call
 /// order and an empty item is ignored at render time.
+/// Example: `linq.sql.from<User>().order_by(linq.sql.desc(User.c().age)).to_sql(.Sqlite)`.
 pub fn SelectQ.order_by<T>(move q: SelectQ<T>, move ord: sql.Query) -> SelectQ<T> {
     let out: SelectQ<T> = move q
     out.orders.push(ord)
@@ -371,6 +393,7 @@ pub fn SelectQ.order_by<T>(move q: SelectQ<T>, move ord: sql.Query) -> SelectQ<T
 
 /// Limit the result to at most `n` rows (C# `Take`); `n` is bound as a `u64` parameter (values
 /// above `i64::MAX` surface a deferred `sql.Error.Usage` at build).
+/// Example: `linq.sql.from<User>().limit(10u64).to_sql(.Sqlite)`.
 pub fn SelectQ.limit<T>(move q: SelectQ<T>, n: u64) -> SelectQ<T> {
     let out: SelectQ<T> = move q
     out.limit_n = Option.Some { value: n }
@@ -380,6 +403,7 @@ pub fn SelectQ.limit<T>(move q: SelectQ<T>, n: u64) -> SelectQ<T> {
 /// Skip the first `n` rows (C# `Skip`); `n` is bound as a `u64` parameter. Offset without a limit
 /// renders dialect-native forms (`LIMIT -1 OFFSET ?` on SQLite, bare `OFFSET $1` on PostgreSQL,
 /// and the portable sentinel form through `to_query`).
+/// Example: `linq.sql.from<User>().offset(5u64).to_sql(.Sqlite)`.
 pub fn SelectQ.offset<T>(move q: SelectQ<T>, n: u64) -> SelectQ<T> {
     let out: SelectQ<T> = move q
     out.offset_n = Option.Some { value: n }
@@ -387,6 +411,7 @@ pub fn SelectQ.offset<T>(move q: SelectQ<T>, n: u64) -> SelectQ<T> {
 }
 
 /// Keep only the first row (C# `First`); sets/overrides `LIMIT 1` as a bound parameter.
+/// Example: `linq.sql.from<User>().first().to_sql(.Sqlite)`.
 pub fn SelectQ.first<T>(move q: SelectQ<T>) -> SelectQ<T> {
     let out: SelectQ<T> = move q
     out.limit_n = Option.Some { value: 1u64 }
@@ -442,6 +467,7 @@ priv fn discarded_query_error(
 /// deferred `sql.Error.Usage`; deferred errors from the discarded `default_projs`, `projs` and
 /// `orders` fragments are also preserved (first error wins). The quoted alias is emitted through
 /// `push_ident` (dynamic-shape).
+/// Example: `linq.sql.from<User>().where(linq.sql.eq(User.c().age, 30i64)).count().to_sql(.Sqlite)`.
 pub fn SelectQ.count<T>(move q: SelectQ<T>) -> SelectQ<u64> {
     let SelectQ {
         default_projs,
@@ -594,6 +620,7 @@ priv fn add_set_op<T>(move q: SelectQ<T>, other: SelectQ<T>, op: SetOp) -> Selec
 /// the whole compound. A tail on either single-select arm, a CTE/compound/errored `other`, or a
 /// prior error records deferred `sql.Error.Usage` instead of emitting invalid SQL; body mutators
 /// after a set operation also record `sql.Error.Usage`.
+/// Example: `linq.sql.from<User>().select(User.c().id).union(linq.sql.from<User>().select(User.c().id)).to_sql(.Sqlite)`.
 pub fn SelectQ.union<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T> {
     add_set_op(move q, other, .Union)
 }
@@ -601,12 +628,16 @@ pub fn SelectQ.union<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T> {
 /// Combine this SELECT with `other` using `UNION ALL` (duplicates preserved); same compound
 /// rules and deferred `sql.Error.Usage` guards as `union`. Supported by both SQLite and
 /// PostgreSQL.
+/// (C# `Union` with duplicates preserved analogue; SQL `UNION ALL`).
+/// Example: `linq.sql.from<User>().select(User.c().id).union_all(linq.sql.from<User>().select(User.c().id)).to_sql(.Sqlite)`.
 pub fn SelectQ.union_all<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T> {
     add_set_op(move q, other, .UnionAll)
 }
 
 /// Combine this SELECT with `other` using `INTERSECT`; same compound rules and deferred
 /// `sql.Error.Usage` guards as `union`.
+/// (C# `Intersect` analogue; SQL `INTERSECT`).
+/// Example: `linq.sql.from<User>().select(User.c().id).intersect(linq.sql.from<User>().select(User.c().id)).to_sql(.Sqlite)`.
 pub fn SelectQ.intersect<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T> {
     add_set_op(move q, other, .Intersect)
 }
@@ -616,12 +647,16 @@ pub fn SelectQ.intersect<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T>
 /// with `sql.Error.Usage` and `to_query_for(.Sqlite)` returns an errored `sql.Query` (the
 /// explicit dialect gate documented because `sql.DialectCaps` has no set-op ALL flag);
 /// PostgreSQL renders it.
+/// (C# `Intersect` with duplicates preserved analogue; SQL `INTERSECT ALL`).
+/// Example: `linq.sql.from<User>().select(User.c().id).intersect_all(linq.sql.from<User>().select(User.c().id)).to_sql(.Postgres)`.
 pub fn SelectQ.intersect_all<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T> {
     add_set_op(move q, other, .IntersectAll)
 }
 
 /// Combine this SELECT with `other` using `EXCEPT`; same compound rules and deferred
 /// `sql.Error.Usage` guards as `union`.
+/// (C# `Except` analogue; SQL `EXCEPT`).
+/// Example: `linq.sql.from<User>().select(User.c().id).except(linq.sql.from<User>().select(User.c().id)).to_sql(.Sqlite)`.
 pub fn SelectQ.except<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T> {
     add_set_op(move q, other, .Except)
 }
@@ -630,6 +665,8 @@ pub fn SelectQ.except<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T> {
 /// `sql.Error.Usage` guards as `union`. SQLite has no `EXCEPT ALL`, so `build(.Sqlite)` fails
 /// with `sql.Error.Usage` and `to_query_for(.Sqlite)` returns an errored `sql.Query` (explicit
 /// dialect gate); PostgreSQL renders it.
+/// (C# `Except` with duplicates preserved analogue; SQL `EXCEPT ALL`).
+/// Example: `linq.sql.from<User>().select(User.c().id).except_all(linq.sql.from<User>().select(User.c().id)).to_sql(.Postgres)`.
 pub fn SelectQ.except_all<T>(move q: SelectQ<T>, other: SelectQ<T>) -> SelectQ<T> {
     add_set_op(move q, other, .ExceptAll)
 }
@@ -771,6 +808,7 @@ priv fn render_full<T>(q: SelectQ<T>, dialect: Option<sql.Dialect>) -> sql.Query
 /// dialect gates or bind-limit check runs here (documented preview/composition form). Phase 6
 /// execution must use `to_query_for(Db.dialect())` or `build` so dialect gates and bind limits
 /// apply.
+/// Example: `linq.sql.from<User>().to_query()`.
 pub fn SelectQ.to_query<T>(q: SelectQ<T>) -> sql.Query {
     render_full(q, Option<sql.Dialect>.None)
 }
@@ -780,6 +818,8 @@ pub fn SelectQ.to_query<T>(q: SelectQ<T>) -> sql.Query {
 /// read-borrows `q`. Applies the same dialect gates and bind-limit check as `build`: a gate
 /// failure or `param_count()` above `dialect.caps().max_bind_params` returns an errored
 /// `sql.Query` (preserving `PrepareMode`) so Phase 6 execution cannot bypass the limits.
+/// (C# dialect-specific query build analogue).
+/// Example: `linq.sql.from<User>().to_query_for(.Postgres)`.
 pub fn SelectQ.to_query_for<T>(q: SelectQ<T>, dialect: sql.Dialect) -> sql.Query {
     match gate_error(q, dialect) {
         Option.Some { value } => {
@@ -812,6 +852,7 @@ pub fn SelectQ.to_query_for<T>(q: SelectQ<T>, dialect: sql.Dialect) -> sql.Query
 /// Attach a prepared-statement strategy to the rendered query (C# command-preparation analogue;
 /// `sql.PrepareMode.Always` caches aliased/dynamic-shape queries); propagates through `to_query`,
 /// `to_query_for` and `build`.
+/// Example: `linq.sql.from<User>().with_prepare(sql.PrepareMode.Always).to_sql(.Sqlite)`.
 pub fn SelectQ.with_prepare<T>(move q: SelectQ<T>, mode: sql.PrepareMode) -> SelectQ<T> {
     let out: SelectQ<T> = move q
     out.prepare_mode = mode
@@ -824,6 +865,7 @@ pub fn SelectQ.with_prepare<T>(move q: SelectQ<T>, mode: sql.PrepareMode) -> Sel
 /// and deferred builder errors with `sql.Error.Usage`) and enforces the dialect bind-parameter
 /// limit (`dialect.caps().max_bind_params`: SQLite 32,766 / PostgreSQL 32,767) with
 /// `sql.Error.Usage`.
+/// Example: `linq.sql.from<User>().select(User.c().id).build(.Sqlite)`.
 pub fn SelectQ.build<T>(q: SelectQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error } {
     match gate_error(q, dialect) {
         Option.Some { value } => { fail value },
@@ -848,6 +890,8 @@ pub fn SelectQ.build<T>(q: SelectQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Va
 
 /// Render the SELECT builder for `dialect` as SQL text only (C# preview/`ToSql` analogue);
 /// read-borrows `q` and applies the same dialect gates and bind-limit check as `build`.
+/// fails `sql.Error` (same gates and bind-limit check as `SelectQ.build`, including dialect gates and deferred builder errors).
+/// Example: `linq.sql.from<User>().select(User.c().id).to_sql(.Sqlite)`.
 pub fn SelectQ.to_sql<T>(q: SelectQ<T>, dialect: sql.Dialect) -> str fails { sql.Error } {
     let (s, _params) = q.build(dialect)?
     s
@@ -855,18 +899,21 @@ pub fn SelectQ.to_sql<T>(q: SelectQ<T>, dialect: sql.Dialect) -> str fails { sql
 
 /// Ascending ordering item defaulting to explicit `NULLS LAST` (C# `OrderBy`; pkg/sql
 /// `sql.asc`): `col ASC NULLS LAST`, with the column rendered through `ColumnRef`.
+/// Example: `linq.sql.from<User>().order_by(linq.sql.asc(User.c().age)).to_sql(.Sqlite)`.
 pub fn asc<T, C: ColumnRef<T>>(col: C) -> sql.Query {
     sql.asc(column_query(col))
 }
 
 /// Descending ordering item defaulting to explicit `NULLS LAST` (C# `OrderByDescending`;
 /// pkg/sql `sql.desc`): `col DESC NULLS LAST`.
+/// Example: `linq.sql.from<User>().order_by(linq.sql.desc(User.c().age)).to_sql(.Sqlite)`.
 pub fn desc<T, C: ColumnRef<T>>(col: C) -> sql.Query {
     sql.desc(column_query(col))
 }
 
 /// Ordering item with explicit direction and null placement (C# ordered query with nulls policy):
 /// delegates to `sql.order` so `NULLS FIRST`/`NULLS LAST` is emitted explicitly for both dialects.
+/// Example: `linq.sql.from<User>().order_by(linq.sql.order(User.c().age, sql.Dir.Desc, sql.Nulls.First)).to_sql(.Sqlite)`.
 pub fn order<T, C: ColumnRef<T>>(col: C, dir: sql.Dir, nulls: sql.Nulls) -> sql.Query {
     sql.order(column_query(col), dir, nulls)
 }
