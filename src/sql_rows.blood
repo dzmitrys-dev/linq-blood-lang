@@ -1,0 +1,421 @@
+/// Row projections, joined rows and batched relation loading for the typed SQL builder
+/// (namespace `linq.sql`).
+namespace linq.sql
+
+/// Reserved SQLite lexer token budget used when sizing `IN (...)` chunks (below
+/// `bsqlite`'s 32,768-token limit).
+priv const ROWS_SQLITE_MAX_TOKENS: u64 = 32_000u64
+
+/// Upper bound on SQLite `IN (...)` keys per chunk, keeping headroom below the token limit.
+priv const ROWS_SQLITE_MAX_IDS: u64 = 14_000u64
+
+/// Return a validated static-shape `sql.Col` handle for `name` or `Result.Err` with the
+/// `sql.Error.Usage` raised by `sql.Col.new`.
+priv fn static_col(name: str) -> Result<sql.Col<sql.Val>, sql.Error> {
+    try {
+        Result.Ok { value: sql.Col.new<sql.Val>("t", name)? }
+    } catch { e => Result.Err { error: e } }
+}
+
+/// Write a validated static-shape SQL identifier into `b` without marking the query dynamic.
+/// Invalid identifiers record deferred `sql.Error.Usage` (first error wins).
+priv fn push_static_ident(mut b: sql.QueryBuilder, name: str) {
+    match static_col(name) {
+        Result.Ok { value: col } => { b.col(col) },
+        Result.Err { error: _ } => { b.record_error(sql.Error.Usage) }
+    }
+}
+
+/// Build one bare static-shape column projection query for `table.name`, failing with the
+/// `sql.Error` from `sql.Col.new` when either identifier is invalid.
+priv fn bare_col_query(table: str, name: str) -> Result<sql.Query, sql.Error> {
+    try {
+        let col: sql.Col<sql.Val> = sql.Col.new<sql.Val>(table, name)?
+        let b = sql.begin(1u64, 4u64)
+        b.col(col)
+        Result.Ok { value: b.finish() }
+    } catch { e => Result.Err { error: e } }
+}
+
+/// Build one alias-qualified static-shape projection `"alias"."name" AS "<prefix><name>"`
+/// (invalid identifiers/yield deferred `sql.Error.Usage` on the returned query; never binds
+/// values).
+priv fn joined_col_query(prefix: str, alias: str, name: str) -> sql.Query {
+    let src_col: sql.Col<sql.Val> = match static_col(name) {
+        Result.Ok { value } => value,
+        Result.Err { error: _ } => {
+            let b = sql.begin(0u64, 0u64)
+            b.record_error(sql.Error.Usage)
+            return b.finish()
+        }
+    }
+    let out_name: str = prefix.concat(name)
+    let out_col: sql.Col<sql.Val> = match static_col(out_name) {
+        Result.Ok { value } => value,
+        Result.Err { error: _ } => {
+            let b = sql.begin(0u64, 0u64)
+            b.record_error(sql.Error.Usage)
+            return b.finish()
+        }
+    }
+    let b = sql.begin(4u64, 32u64)
+    b.push_query(src_col.of(alias))
+    b.lit(" AS ")
+    b.col(out_col)
+    b.finish()
+}
+
+/// Two-row join pair returned by a joined SELECT: `left` is an `A` row and `right` is the
+/// matching `B` row (`Option.None` when a `LEFT JOIN` finds no match, detected by all mapped
+/// `B` cells being SQL `NULL`).
+/// (C# join result pair / `(A, B?)` tuple analogue; implements `sql.Row` with `a_`/`b_` column
+/// prefixes so colliding column names such as `id` decode without ambiguity).
+@derive(Copy, Eq, Show)
+pub struct Joined<A, B> {
+    /// Left-side row decoded from the `A` columns (`a_<column>` projections).
+    pub left: A,
+    /// Right-side row decoded from the `B` columns (`b_<column>` projections), or `Option.None`
+    /// when every mapped `B` cell is SQL `NULL` (no `LEFT JOIN` match).
+    pub right: Option<B>
+}
+
+/// Manual `sql.Row` decoder for `Joined<A, B>`: requests `a_<col>` for every `A.columns()` entry
+/// followed by `b_<col>` for every `B.columns()` entry, splits the resolved index map and decodes
+/// each side with its own `from_indexed`. All mapped `B` cells SQL `NULL` decode `right` as
+/// `Option.None`; otherwise `B.from_indexed` errors propagate. A record with a non-NULL cell in
+/// a mapped `B` slot decodes `Option.Some` even if `B` has nullable fields; a matched `B` row
+/// whose every selected column is `NULL` is indistinguishable from no match.
+impl<A: sql.Row, B: sql.Row> sql.Row for Joined<A, B> {
+    fn columns() -> Vec<str> {
+        let out: Vec<str> = Vec.new<str>()
+        let ac: Vec<str> = A.columns()
+        for i in 0u64..ac.len() {
+            out.push("a_".concat(ac[i].clone()))
+        }
+        let bc: Vec<str> = B.columns()
+        for i in 0u64..bc.len() {
+            out.push("b_".concat(bc[i].clone()))
+        }
+        out
+    }
+
+    fn from_indexed(r: sql.Record, map: [u32]) -> Joined<A, B> fails { sql.Error } {
+        let ac: Vec<str> = A.columns()
+        let bc: Vec<str> = B.columns()
+        let na: u64 = ac.len()
+        let nb: u64 = bc.len()
+        if map.len() != na + nb { fail sql.Error.Decode }
+        let map_a: Vec<u32> = Vec.with_capacity<u32>(na)
+        for i in 0u64..na {
+            map_a.push(map[i])
+        }
+        let map_b: Vec<u32> = Vec.with_capacity<u32>(nb)
+        for j in 0u64..nb {
+            map_b.push(map[na + j])
+        }
+        let b_all_null: bool = true
+        for j in 0u64..nb {
+            let cell: u64 = map_b[j].to_u64()
+            if cell >= r.vals.len() {
+                fail sql.Error.Decode
+            }
+            if !r.vals[cell].is_null() {
+                b_all_null = false
+            }
+        }
+        if b_all_null {
+            let left: A = A.from_indexed(r, map_a.view_of())?
+            Joined { left, right: Option<B>.None }
+        } else {
+            let r_for_b: sql.Record = r.clone()
+            let left: A = A.from_indexed(r, map_a.view_of())?
+            let right: B = B.from_indexed(r_for_b, map_b.view_of())?
+            Joined { left, right: Option<B>.Some { value: right } }
+        }
+    }
+}
+
+/// Project only the columns of row type `R` (C# partial/`Select` into a DTO analog): replaces
+/// the query projections with one static-shape `sql.Col` per `R.columns()` entry (in order).
+/// Validates every requested column against `T.column_defs()` with deferred `sql.Error.Usage`
+/// when the query has a known single unaliased/aliased main table (`T: sql.Table`, no joins and
+/// not an opaque `from_query`/from_cte`/`from_subquery` source); empty `R.columns()` records
+/// `sql.Error.Usage`. Joined or opaque sources skip column membership validation and render bare
+/// identifiers (duplicate names across joined tables are ambiguous; prefer `select_joined` /
+/// explicit aliases there). First deferred error wins; compound queries are rejected with
+/// `sql.Error.Usage`. Call with all type arguments because Blood 0.0.24 requires them on
+/// generic-receiver methods: `into<SourceTable, RowType>()`.
+/// Example: `linq.sql.from<User>().into<User, UserCard>().query_as()?;`.
+pub fn SelectQ.into<T: sql.Table, R: sql.Row>(move q: SelectQ<T>) -> SelectQ<T> {
+    let out: SelectQ<T> = reject_if_compound(move q)
+    if out.err is Option.Some { .. } {
+        return out
+    }
+    if out.first_arm is Option.Some { .. } {
+        return out
+    }
+    let rcols: Vec<str> = R.columns()
+    if rcols.len() == 0u64 {
+        return note_err(out, sql.Error.Usage)
+    }
+    let check_known: bool = out.joins.len() == 0u64 && !out.unknown_source
+    if check_known {
+        let defs: Vec<sql.ColumnDef> = T.column_defs()
+        for i in 0u64..rcols.len() {
+            let found: bool = false
+            for j in 0u64..defs.len() {
+                if defs[j].name == rcols[i] {
+                    found = true
+                }
+            }
+            if !found {
+                return note_err(out, sql.Error.Usage)
+            }
+        }
+    }
+    let new_projs: Vec<sql.Query> = Vec.with_capacity<sql.Query>(rcols.len())
+    let new_tables: Vec<Option<str>> = Vec.with_capacity<Option<str>>(rcols.len())
+    let table_name: str = T.table_name()
+    for i in 0u64..rcols.len() {
+        match (bare_col_query(table_name, rcols[i])) {
+            Result.Ok { value: pq } => {
+                new_projs.push(pq)
+                new_tables.push(Option<str>.None)
+            },
+            Result.Err { error: _ } => {
+                return note_err(out, sql.Error.Usage)
+            }
+        }
+    }
+    let out: SelectQ<T> = move out
+    out.projs = new_projs
+    out.proj_tables = new_tables
+    out
+}
+
+/// Replace the query projections with alias-qualified columns for a joined pair: every
+/// `A.columns()` entry renders `"a_alias"."col" AS "a_col"` and every `B.columns()` entry renders
+/// `"b_alias"."col" AS "b_col"` (matching `Joined<A, B>`), in `A` then `B` order, binding no
+/// values (C# join/DTO pair projection analogue). Identifiers use static-shape handles (no
+/// `push_ident`), so the prepared-statement shape is preserved for callers passing fixed alias
+/// literals; invalid aliases or columns record deferred `sql.Error.Usage`. Existing projections
+/// are replaced; compound queries record `sql.Error.Usage`; first deferred error wins. Call with
+/// all type arguments: `select_joined<SourceTable, A, B>("a", "b")`.
+/// Example: `linq.sql.from_as<User>("a").left_join(Order.table(), "b", on).select_joined<User, User, Order>("a", "b").query_as()?;`.
+pub fn SelectQ.select_joined<T, A: sql.Row, B: sql.Row>(
+    move q: SelectQ<T>,
+    a_alias: str,
+    b_alias: str
+) -> SelectQ<T> {
+    let out: SelectQ<T> = reject_if_compound(move q)
+    if out.err is Option.Some { .. } {
+        return out
+    }
+    if out.first_arm is Option.Some { .. } {
+        return out
+    }
+    if !(sql.ident(a_alias).is_ok() && sql.ident(b_alias).is_ok()) {
+        return note_err(out, sql.Error.Usage)
+    }
+    let ac: Vec<str> = A.columns()
+    let bc: Vec<str> = B.columns()
+    let total: u64 = ac.len() + bc.len()
+    if total == 0u64 {
+        return note_err(out, sql.Error.Usage)
+    }
+    let new_projs: Vec<sql.Query> = Vec.with_capacity<sql.Query>(total)
+    let new_tables: Vec<Option<str>> = Vec.with_capacity<Option<str>>(total)
+    for i in 0u64..ac.len() {
+        let pq: sql.Query = joined_col_query("a_", a_alias, ac[i].clone())
+        if !pq.is_ok() {
+            return note_err(out, sql.Error.Usage)
+        }
+        new_projs.push(pq)
+        new_tables.push(Option<str>.None)
+    }
+    for i in 0u64..bc.len() {
+        let pq: sql.Query = joined_col_query("b_", b_alias, bc[i].clone())
+        if !pq.is_ok() {
+            return note_err(out, sql.Error.Usage)
+        }
+        new_projs.push(pq)
+        new_tables.push(Option<str>.None)
+    }
+    let out: SelectQ<T> = move out
+    out.projs = new_projs
+    out.proj_tables = new_tables
+    out
+}
+
+/// Deduplicate input keys in first-seen order and encode them as bound `sql.Val` parameters
+/// (Blood `Eq`/`Hash`, not SQL collation); encoding errors fail before any statement runs.
+priv fn rows_dedup_keys<K: sql.ToVal + std.Eq + std.Hash + std.Clone>(keys: [K]) -> Vec<sql.Val> fails { sql.Error } {
+    let n: u64 = keys.len()
+    let seen: Set<K> = Set.with_capacity<K>(n)
+    let out: Vec<sql.Val> = Vec.with_capacity<sql.Val>(n)
+    for i in 0u64..n {
+        if !seen.contains(keys[i]) {
+            let v: sql.Val = sql.ToVal.to_val(keys[i])?
+            let _ = seen.insert(keys[i].clone())
+            out.push(move v)
+        }
+    }
+    out
+}
+
+/// Safe key count for one `IN (...)` chunk: `max_bind_params` minus parameters already bound by
+/// the caller's filters/limit/offset, additionally bounded on SQLite by the 14,000-ID cap and a
+/// conservative 32,000-token budget (`base_sql_len` byte length is an upper bound on tokens).
+/// Fails `sql.Error.Usage` when no key fits.
+priv fn rows_chunk_limit(dialect: sql.Dialect, existing: u64, base_sql_len: u64) -> u64 fails { sql.Error } {
+    let max_binds: u64 = dialect.caps().max_bind_params
+    if existing >= max_binds {
+        fail sql.Error.Usage
+    }
+    let bind_cap: u64 = max_binds - existing
+    match dialect {
+        .Sqlite => {
+            let budget: u64 = ROWS_SQLITE_MAX_TOKENS
+            let overhead: u64 = if base_sql_len > budget - 128u64 {
+                budget
+            } else {
+                base_sql_len + 128u64
+            }
+            let room: u64 = budget - overhead
+            let token_cap: u64 = room / 2u64
+            let cap1: u64 = if bind_cap < ROWS_SQLITE_MAX_IDS { bind_cap } else { ROWS_SQLITE_MAX_IDS }
+            let cap: u64 = if cap1 < token_cap { cap1 } else { token_cap }
+            if cap == 0u64 {
+                fail sql.Error.Usage
+            }
+            cap
+        },
+        _ => bind_cap
+    }
+}
+
+/// Build a static-shape `col IN (?, ..., ?)` predicate binding pre-encoded `sql.Val` values with
+/// `push_val` (no `in_list` dynamic-shape marker, no raw SQL text); used for each key chunk.
+priv fn rows_in_predicate<U, C: ColumnRef<U>>(col: C, vals: [sql.Val]) -> sql.Query {
+    let b = sql.begin(vals.len() + 2u64, 32u64)
+    col.write_column(mut b)
+    b.lit(" IN (")
+    for i in 0u64..vals.len() {
+        if i > 0u64 {
+            b.lit(", ")
+        }
+        b.push_val(vals[i].clone())
+    }
+    b.lit(")")
+    b.finish()
+}
+
+/// Batched relation loader (C# `Include`/grouped lookup without N+1 analog): runs one
+/// `SELECT ... WHERE key_col IN (...)` statement per chunk of unique input keys, preserving the
+/// query's existing filters and ordering, and returns rows grouped into `Map<K, Vec<R>>` keyed by
+/// `key_fn(row)` in first-appearance key order with encounter-order buckets (missing keys are
+/// omitted). Input keys are deduplicated in first-seen order; an empty key list returns an empty
+/// `Map` and runs no statement. Chunks are sized so existing query parameters plus each key chunk
+/// fit `dialect.caps().max_bind_params` (SQLite additionally honors its 14,000-ID and 32,000-token
+/// safe `IN` limits); one statement per chunk is executed via `query_as`. The `IN` predicate is
+/// rendered with static-shape identifiers and bound `sql.Val` parameters, so repeated calls with
+/// the same chunk length share the prepared-statement cache under `PrepareMode.Auto` whenever
+/// the base query itself is static-shape (a caller filter using generic `in_list` stays dynamic
+/// unless `with_prepare(PrepareMode.Always)` is set); each distinct concatenation shape still
+/// gets its own cache entry. Compound queries fail
+/// `sql.Error.Usage`; deferred query errors fail before any database call; failure word:
+/// fails `sql.Error` on query/decode/encode/chunk-limit errors.
+/// Example: `let posts: Map<i64, Vec<Post>> = linq.sql.from<Post>().where(linq.sql.eq(Post.c().published, true)).load_by(Post.c().user_id, user_ids, { p: Post => p.user_id })?;`.
+pub fn SelectQ.load_by<T, K: sql.ToVal + std.Eq + std.Hash + std.Clone, R: sql.Row, C: ColumnRef<K>>(
+    move q: SelectQ<T>,
+    key_col: C,
+    keys: [K],
+    key_fn: R -> K
+) -> Map<K, Vec<R>> needs { sql.Db } fails { sql.Error } {
+    if q.first_arm is Option.Some { .. } {
+        fail sql.Error.Usage
+    }
+    let dialect: sql.Dialect = sql.Db.dialect()
+    let base_q: sql.Query = q.to_query_for(dialect)
+    let (base_sql, base_params): (str, Vec<sql.Val>) = base_q.build(dialect)?
+    let existing: u64 = base_params.len()
+    let key_probe: sql.Query = column_query(key_col)
+    let _ = key_probe.build(dialect)?
+    let out: Map<K, Vec<R>> = Map.new<K, Vec<R>>()
+    if keys.len() == 0u64 {
+        return out
+    }
+    let unique_vals: Vec<sql.Val> = rows_dedup_keys<K>(keys)?
+    let limit: u64 = rows_chunk_limit(dialect, existing, base_sql.len())?
+    let total: u64 = unique_vals.len()
+    let vals_view: [sql.Val] = unique_vals.view_of()
+    let out: Map<K, Vec<R>> = Map.with_capacity<K, Vec<R>>(total)
+    let start: u64 = 0u64
+    while start < total {
+        let rem: u64 = total - start
+        let count: u64 = if rem < limit { rem } else { limit }
+        let pred: sql.Query = rows_in_predicate<K, C>(key_col, vals_view[start..start + count])
+        let chunk_q: SelectQ<T> = q.clone().where(pred)
+        let rows: Vec<R> = chunk_q.query_as()?
+        for row in move rows {
+            let row_key: K = key_fn(row)
+            out.push_entry<K, R>(move row_key, move row)
+        }
+        start += count
+    }
+    out
+}
+
+/// Batched relation loader for nullable foreign keys (C# nullable `Include` analog): accepts a
+/// `ColumnRef<Option<K>>` key column, plain `[K]` input keys, and an `R -> Option<K>` row key
+/// selector. Each chunk filters `col IN (k1, k2, ...)` with bound parameters (rows whose key is
+/// SQL `NULL` never match `IN`, and rows whose selector returns `Option.None` are dropped), then
+/// groups only `Option.Some(k)` rows into `Map<K, Vec<R>>` in first-appearance key order with
+/// encounter-order buckets. Deduplication, empty-key zero-statement shortcut, filters/order
+/// preservation, chunk sizing (`max_bind_params` minus existing parameters plus SQLite safe
+/// limits), static-shape cached `IN` predicates and deferred-error behavior match `load_by`.
+/// Compound queries fail `sql.Error.Usage`; failure word: fails `sql.Error` on
+/// query/decode/encode/chunk-limit errors.
+/// Example: `let notes: Map<i64, Vec<Note>> = linq.sql.from<Note>().load_by_opt(Note.c().user_id, user_ids, { n: Note => n.user_id })?;`.
+pub fn SelectQ.load_by_opt<T, K: sql.ToVal + std.Eq + std.Hash + std.Clone, R: sql.Row, C: ColumnRef<Option<K>>>(
+    move q: SelectQ<T>,
+    key_col: C,
+    keys: [K],
+    key_fn: R -> Option<K>
+) -> Map<K, Vec<R>> needs { sql.Db } fails { sql.Error } {
+    if q.first_arm is Option.Some { .. } {
+        fail sql.Error.Usage
+    }
+    let dialect: sql.Dialect = sql.Db.dialect()
+    let base_q: sql.Query = q.to_query_for(dialect)
+    let (base_sql, base_params): (str, Vec<sql.Val>) = base_q.build(dialect)?
+    let existing: u64 = base_params.len()
+    let key_probe: sql.Query = column_query(key_col)
+    let _ = key_probe.build(dialect)?
+    let out: Map<K, Vec<R>> = Map.new<K, Vec<R>>()
+    if keys.len() == 0u64 {
+        return out
+    }
+    let unique_vals: Vec<sql.Val> = rows_dedup_keys<K>(keys)?
+    let limit: u64 = rows_chunk_limit(dialect, existing, base_sql.len())?
+    let total: u64 = unique_vals.len()
+    let vals_view: [sql.Val] = unique_vals.view_of()
+    let out: Map<K, Vec<R>> = Map.with_capacity<K, Vec<R>>(total)
+    let start: u64 = 0u64
+    while start < total {
+        let rem: u64 = total - start
+        let count: u64 = if rem < limit { rem } else { limit }
+        let pred: sql.Query = rows_in_predicate<Option<K>, C>(key_col, vals_view[start..start + count])
+        let chunk_q: SelectQ<T> = q.clone().where(pred)
+        let rows: Vec<R> = chunk_q.query_as()?
+        for row in move rows {
+            let maybe_key: Option<K> = key_fn(row)
+            match maybe_key {
+                Option.Some { value: row_key } => out.push_entry<K, R>(move row_key, move row),
+                Option.None => ()
+            }
+        }
+        start += count
+    }
+    out
+}

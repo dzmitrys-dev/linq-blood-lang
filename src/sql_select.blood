@@ -160,14 +160,15 @@ pub fn from<T: sql.Table>() -> SelectQ<T> {
 
 /// Start a typed SELECT from the derived table `T` aliased as `alias` (C# `from t as alias`
 /// query source): renders `FROM "table" AS "alias"` with alias-qualified default projections
-/// `T.cols_as(alias)`. The alias passes through `push_ident`, so pkg/sql validates it and quotes
-/// it at build time with invalid aliases surfacing a deferred `sql.Error.Usage`.
+/// `T.cols_as(alias)`. The alias passes through a validated static-shape identifier, so pkg/sql
+/// validates it and quotes it at build time with invalid aliases surfacing a deferred
+/// `sql.Error.Usage` while keeping automatic prepared-statement caching.
 /// Example: `linq.sql.from_as<User>("u").select(linq.sql.col_as(User.c().id, "u")).to_sql(.Sqlite)`.
 pub fn from_as<T: sql.Table>(alias: str) -> SelectQ<T> {
     let fb = sql.begin(2u64, 16u64)
     fb.push_query(T.table())
     fb.lit(" AS ")
-    fb.push_ident(alias)
+    push_static_ident(mut fb, alias)
     let out: SelectQ<T> = base_select<T>(fb.finish(), T.cols_as(alias))
     out.source_tables.push(T.table_name().clone())
     out
@@ -209,12 +210,12 @@ pub fn from_query<T>(move source: sql.Query) -> SelectQ<T> {
 
 /// Start a typed SELECT from a common table expression named `name` (C# CTE/derived-table
 /// reference): renders `FROM "name"` with the default `*` projection. The name passes through
-/// `push_ident`, so pkg/sql validates and quotes it at build time with invalid names surfacing a
-/// deferred `sql.Error.Usage`.
+/// a validated static-shape identifier, so pkg/sql validates and quotes it at build time with
+/// invalid names surfacing a deferred `sql.Error.Usage`.
 /// Example: `linq.sql.from_cte<User>("active").select(User.c().id).to_sql(.Sqlite)`.
 pub fn from_cte<T>(name: str) -> SelectQ<T> {
     let fb = sql.begin(1u64, 0u64)
-    fb.push_ident(name)
+    push_static_ident(mut fb, name)
     let out: SelectQ<T> = base_select<T>(fb.finish(), sql.frag("*"))
     out.unknown_source = true
     out
@@ -223,14 +224,15 @@ pub fn from_cte<T>(name: str) -> SelectQ<T> {
 /// Start a typed SELECT from a derived-table subquery (C# subquery source): renders
 /// `FROM (<sub>) AS "alias"` with the default `*` projection. The subquery is spliced through
 /// `push_query` from trusted builder output (`sub.to_query()`), so holes rebase; `alias` passes
-/// through `push_ident` and invalid aliases surface deferred `sql.Error.Usage` at build.
+/// through a validated static-shape identifier and invalid aliases surface deferred
+/// `sql.Error.Usage` at build.
 /// Example: `linq.sql.from_subquery<User, User>(linq.sql.from<User>().select(User.c().id), "u").select(linq.sql.col_as(User.c().id, "u")).to_sql(.Sqlite)`.
 pub fn from_subquery<T, U>(sub: SelectQ<U>, alias: str) -> SelectQ<T> {
     let fb = sql.begin(4u64, 16u64)
     fb.lit("(")
     fb.push_query(sub.to_query())
     fb.lit(") AS ")
-    fb.push_ident(alias)
+    push_static_ident(mut fb, alias)
     let out: SelectQ<T> = base_select<T>(fb.finish(), sql.frag("*"))
     out.unknown_source = true
     out
@@ -238,8 +240,9 @@ pub fn from_subquery<T, U>(sub: SelectQ<U>, alias: str) -> SelectQ<T> {
 
 /// Define a common table expression `WITH <name> AS (<body>)` from a built SELECT subquery
 /// (C# query continuation/CTE analogue); attach it with `SelectQ.with` (call order defines the
-/// `WITH` list order). The name is stored and validated/quoted by `push_ident` at build time
-/// (invalid names surface deferred `sql.Error.Usage`); no recursive CTE or column-list form is
+/// `WITH` list order). The name is stored and validated/quoted by a static-shape identifier at
+/// build time (invalid names surface deferred `sql.Error.Usage`); no recursive CTE or
+/// column-list form is
 /// emitted. The body is the dialect-neutral `sub.to_query()` from trusted builder output.
 /// Example: `linq.sql.cte("active", linq.sql.from<User>().where(linq.sql.gt(User.c().age, 18i64)))` returns a `Cte`.
 pub fn cte<U>(name: str, sub: SelectQ<U>) -> Cte {
@@ -261,8 +264,9 @@ pub fn SelectQ.select<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> Sele
 
 /// Project a typed column or expression with an output alias (C# `Select(x => x as alias)` /
 /// SQL `expr AS alias`); the first explicit projection replaces the default `T.cols()` and later
-/// calls append. The alias passes through `push_ident`, so pkg/sql validates it and quotes it at
-/// build with invalid aliases surfacing a deferred `sql.Error.Usage`.
+/// calls append. The alias passes through a validated static-shape identifier, so pkg/sql
+/// validates it and quotes it at build with invalid aliases surfacing a deferred
+/// `sql.Error.Usage` while keeping automatic prepared-statement caching.
 /// Example: `linq.sql.from<User>().select_as(User.c().id, "uid").to_sql(.Sqlite)`.
 pub fn SelectQ.select_as<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C, alias: str) -> SelectQ<T> {
     let out: SelectQ<T> = reject_if_compound(move q)
@@ -273,7 +277,7 @@ pub fn SelectQ.select_as<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C, alia
     let eb = sql.begin(4u64, 16u64)
     col.write_column(mut eb)
     eb.lit(" AS ")
-    eb.push_ident(alias)
+    push_static_ident(mut eb, alias)
     out.projs.push(eb.finish())
     out.proj_tables.push(tbl)
     out
@@ -346,8 +350,9 @@ pub fn SelectQ.where_if<T>(move q: SelectQ<T>, cond: bool, move pred: sql.Query)
 
 /// Build one rendered join clause (`<keyword><table> AS <alias> ON <predicate>`): the join
 /// keyword (`"INNER JOIN "` / `"LEFT JOIN "`) is a fixed literal, `table` is a trusted/validated
-/// `sql.Query`, `alias` passes through `push_ident` (validated and quoted at build), and `on` is
-/// pushed as a Query predicate. An empty `table` records deferred `sql.Error.Usage` without
+/// `sql.Query`, `alias` passes through a validated static-shape identifier (validated and
+/// quoted at build while preserving automatic prepared-statement caching), and `on` is pushed as
+/// a Query predicate. An empty `table` records deferred `sql.Error.Usage` without
 /// emitting `AS`/`ON`; an empty or errored `on` records deferred `sql.Error.Usage` (errored
 /// `table`/`on` queries still propagate their existing first error through `push_query`).
 priv fn join_query(keyword: str, table: sql.Query, alias: str, on: sql.Query) -> sql.Query {
@@ -363,7 +368,7 @@ priv fn join_query(keyword: str, table: sql.Query, alias: str, on: sql.Query) ->
     b.lit(keyword)
     b.push_query(table)
     b.lit(" AS ")
-    b.push_ident(alias)
+    push_static_ident(mut b, alias)
     b.lit(" ON ")
     if !on.is_empty() {
         b.push_query(on)
@@ -375,8 +380,8 @@ priv fn join_query(keyword: str, table: sql.Query, alias: str, on: sql.Query) ->
 
 /// Add an inner join (`INNER JOIN <table> AS <alias> ON <on>`; C# `Join` analogue). `join` is the
 /// single canonical inner-join method — there is no second inner-join alias. Table handles come
-/// from `T.table()` or validated `sql.ident`; `alias` passes through `push_ident` (validated and
-/// quoted with deferred `sql.Error.Usage` on invalid names); the ON predicate is a typed
+/// from `T.table()` or validated `sql.ident`; `alias` passes through a validated static-shape
+/// identifier (quoted at build with deferred `sql.Error.Usage` on invalid names); the ON predicate is a typed
 /// `sql.Query` (use `col_as` alias-qualified columns) whose operands bind as parameters. Joins
 /// render in call order; an empty `table`, empty ON, or errored query records/preserves deferred
 /// `sql.Error.Usage`.
@@ -396,8 +401,8 @@ pub fn SelectQ.join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on: sql
 }
 
 /// Add a left outer join (`LEFT JOIN <table> AS <alias> ON <on>`; C# left-join analogue). Table
-/// handles come from `T.table()` or validated `sql.ident`; `alias` passes through `push_ident`
-/// (validated and quoted with deferred `sql.Error.Usage` on invalid names); the ON predicate is a
+/// handles come from `T.table()` or validated `sql.ident`; `alias` passes through a validated
+/// static-shape identifier (quoted at build with deferred `sql.Error.Usage` on invalid names); the ON predicate is a
 /// typed `sql.Query` (use `col_as` alias-qualified columns) whose operands bind as parameters.
 /// Joins render in call order; an empty `table`, empty ON, or errored query records/preserves
 /// deferred `sql.Error.Usage`.
@@ -420,7 +425,7 @@ pub fn SelectQ.left_join<T>(move q: SelectQ<T>, table: sql.Query, alias: str, on
 /// `WITH <name> AS (<body>)` before the SELECT body in call order (chained `with` calls keep the
 /// definition order). Definitions render before both single and compound queries and combine with
 /// the outer tail; no recursive CTE or column-list form is emitted. Invalid CTE names surface a
-/// deferred `sql.Error.Usage` at build through `push_ident`.
+/// deferred `sql.Error.Usage` at build through a validated static-shape identifier.
 /// Example: `linq.sql.from<User>().with(linq.sql.cte("active", linq.sql.from<User>().select(User.c().id))).to_sql(.Sqlite)`.
 pub fn SelectQ.with<T>(move q: SelectQ<T>, move cte_def: Cte) -> SelectQ<T> {
     let out: SelectQ<T> = move q
@@ -571,7 +576,8 @@ priv fn discarded_query_error(
 /// query as `SELECT COUNT(*) AS "count" FROM (<query>) AS "q"` so the count matches the rows the
 /// query itself returns. Deferred errors from the discarded projections/orders (plain path) or
 /// inside the wrapped query are preserved (first error wins); locking clauses are cleared.
-/// The quoted alias is emitted through `push_ident` (dynamic-shape).
+/// The quoted aliases are emitted through validated static-shape identifiers so the wrapped
+/// query keeps automatic prepared-statement caching.
 /// Example: `linq.sql.from<User>().where(linq.sql.eq(User.c().age, 30i64)).count().to_sql(.Sqlite)`.
 pub fn SelectQ.count<T>(move q: SelectQ<T>) -> SelectQ<u64> {
     let src_err: Option<sql.Error> = source_table_error(q)
@@ -607,11 +613,11 @@ pub fn SelectQ.count<T>(move q: SelectQ<T>) -> SelectQ<u64> {
         fb.lit("(")
         fb.push_query(inner)
         fb.lit(") AS ")
-        fb.push_ident("q")
+        push_static_ident(mut fb, "q")
         let wrapper_from: sql.Query = fb.finish()
         let pb = sql.begin(0u64, 8u64)
         pb.lit("COUNT(*) AS ")
-        pb.push_ident("count")
+        push_static_ident(mut pb, "count")
         let count_proj: sql.Query = pb.finish()
         let projs: Vec<sql.Query> = [count_proj]
         return SelectQ {
@@ -676,7 +682,7 @@ pub fn SelectQ.count<T>(move q: SelectQ<T>) -> SelectQ<u64> {
     let out_err: Option<sql.Error> = discarded_query_error(out_err, default_projs, projs, orders)
     let pb = sql.begin(0u64, 8u64)
     pb.lit("COUNT(*) AS ")
-    pb.push_ident("count")
+    push_static_ident(mut pb, "count")
     let count_proj: sql.Query = pb.finish()
     let projs: Vec<sql.Query> = [count_proj]
     SelectQ {
@@ -977,7 +983,7 @@ priv fn render_full<T>(q: SelectQ<T>, dialect: Option<sql.Dialect>) -> sql.Query
         b.lit("WITH ")
         for i in 0u64..q.ctes.len() {
             if i > 0u64 { b.lit(", ") }
-            b.push_ident(q.ctes[i].name)
+            push_static_ident(mut b, q.ctes[i].name)
             b.lit(" AS (")
             b.push_query(q.ctes[i].body)
             b.lit(")")
@@ -1078,7 +1084,8 @@ pub fn SelectQ.for_update<T>(move q: SelectQ<T>, mode: LockMode = LockMode.ForUp
 }
 
 /// Attach a prepared-statement strategy to the rendered query (C# command-preparation analogue;
-/// `sql.PrepareMode.Always` caches aliased/dynamic-shape queries); propagates through `to_query`,
+/// `sql.PrepareMode.Always` caches dynamic-shape queries such as generic `in_list`; propagates
+/// through `to_query`,
 /// `to_query_for` and `build`.
 /// Example: `linq.sql.from<User>().with_prepare(sql.PrepareMode.Always).to_sql(.Sqlite)`.
 pub fn SelectQ.with_prepare<T>(move q: SelectQ<T>, mode: sql.PrepareMode) -> SelectQ<T> {
