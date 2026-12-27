@@ -98,7 +98,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **QUAL-03**: Четыре запускаемых примера (E/L/Q/S), компилируются и проходят; живут вне библиотечного пакета (tests/workspace)
 - [x] **QUAL-04**: Тесты: `blood test` проходит по всем формам, parity-тесты (eager vs lazy/DSL), edge-cases (empty/one/many/ties/NaN/overflow/ordering), `blood lint` чистый
 - [x] **QUAL-05**: Бенчмарки с замерами аллокаций: eager vs lazy vs прямые циклы; streaming-операции подтверждены `@budget`, буферизующие измеряются отдельно; воспроизводимо через `blood bench`/`profile`
-- [ ] **QUAL-06**: Готовность к публикации: README (установка, manifest `Dep`/`Grant`, оба диалекта, ограничения), `blood-resource.json`, MIT `LICENSE`, версионный тег, обновление HOL/awesome-blood, smoke-тест `blood pkg add` у свежего потребителя
+- [x] **QUAL-06**: Готовность к публикации: README (установка, manifest `Dep`/`Grant`, оба диалекта, ограничения), `blood-resource.json`, MIT `LICENSE`, версионный тег, обновление HOL/awesome-blood, smoke-тест `blood pkg add` у свежего потребителя
 
 ## v2 Requirements
 
@@ -235,7 +235,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | QUAL-03 | Phase 7 | Complete |
 | QUAL-04 | Phase 7 | Complete |
 | QUAL-05 | Phase 7 | Complete |
-| QUAL-06 | Phase 7 | Pending |
+| QUAL-06 | Phase 7 | Complete |
 
 **Coverage:**
 - v1 requirements: 75 total

@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v0.1.0
 current_phase: 07
 current_phase_name: Quality Gates, Docs & Publish Readiness
-status: executing
-stopped_at: Completed 07-05-PLAN.md
-last_updated: "2026-12-27T02:58:59.615Z"
+status: verifying
+stopped_at: Completed 07-06-PLAN.md
+last_updated: "2026-12-27T03:03:44.338Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 06 complete, transitioned to Phase 7
-state_head: 0ddf7c37584bd3548a02b1bedc97a4cd40f9af52
+state_head: b61620cb9456dae58b327a706a25195b0f7d2fab
 progress:
   total_phases: 7
   completed_phases: 6
   total_plans: 38
-  completed_plans: 37
+  completed_plans: 38
 ---
 
 # Project State
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-26)
 
 Phase: 07 (Quality Gates, Docs & Publish Readiness) — READY TO EXECUTE
 Plan: 6 of 6
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-27 — Phase 06 complete, transitioned to Phase 7
 Progress: [█████████░] 86%
 
@@ -93,6 +93,7 @@ Progress: [█████████░] 86%
 | Phase 07 P04 | 8 min | 2 tasks | 2 files |
 | Phase 07 P02 | 3 min (237 s) | 3 tasks | 13 files |
 | Phase 07 P05 | 5 min | 2 tasks | 3 files |
+| Phase 07 P06 | 11 min (680 s) | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -210,6 +211,12 @@ Recent decisions affecting current work:
 - [Phase 07]: 07-05 docs/benchmarks.md (Blood 0.0.24, Clang 21.1.8, x86-64-v3) records observed --samples 5 tables, buffering section, 9 @budget wrappers (lazy zero allocation 4 tests), lazy buffering allocates, same-host baseline caveat and profile (2 allocs/128B)
 - [Phase 07]: 07-05 benchmarks/baseline.json is blood bench --save v1 (29 rows, x86_64-unknown-linux-gnu), compare exit 0 at samples 3 and 5; same-host only, not a CI gate
 - [Phase 07]: 07-05 has no TDD RED/GREEN sequence: plan type=execute, tasks auto without tdd=true; commits d6c0d08 feat and 9e0feee docs; QUAL-05 declared only by 07-05 and marked complete
+- [Phase 07]: README final v0.1.0 documents working --caps Clock install command, full .Git Dep tag v0.1.0 + Grant, adapters/caveat and no source-less Dep snippet
+- [Phase 07]: blood-resource.json matches validated HOL candidate; upstream manifest validator printed OK
+- [Phase 07]: Moved private benchmarks src/bench.blood -> examples/src/bench.blood so downstream consumer blood check avoids root-only std.sys.Host; explicit authorization re-cut tag v0.1.0 to fixed commit dda946d
+- [Phase 07]: Published annotated v0.1.0 (peeled dda946d) and main on origin; fresh consumer smoke passed pkg: 2 verified dependencies, ok: check, picked=1 passed=1 failed=0
+- [Phase 07]: Awesome-blood prepared diff validated read-only in scratch copy (Catalog validation 54 entries; Contribution validation 1 change); no fork/push/star/PR; manual follow-up recorded
+- [Phase 07]: Milestone closure pending orchestrator post-verification run: state prune, W009 known tech debt, audit-open clear and milestone dry-run recorded; stale refresh/audit-milestone/milestone complete not run before passed 07-VERIFICATION.md
 
 ### Pending Todos
 
@@ -228,6 +235,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-27T02:50:12.084Z
-Stopped at: Completed 07-05-PLAN.md
+Last session: 2026-12-27T03:03:44.005Z
+Stopped at: Completed 07-06-PLAN.md
 Resume file: None
