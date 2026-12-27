@@ -392,13 +392,22 @@ execution helpers and `pkg/sql` transaction interop. The full guide is
   `T.create_table_sql(dialect)`, `sql.Col<T>`.
 - `linq.sql.col(c)` (bare `"name"`), `linq.sql.col_as(c, alias)`
   (`"alias"."name"`), `sql.Col.of(c, alias)`; `linq.sql.val(x)` bound scalar.
+- `linq.sql.ColumnRef<T>` (`write_column`, `column_table`) and
+  `linq.sql.Operand<T>` (`write_expr`, `write_cmp`) are the typed predicate-handle
+  traits: `sql.Col<T>` and `Expr<T>` implement both (`column_table` returns
+  `Some(table)` for a `sql.Col<T>` and `None` for a computed `Expr<T>`), while
+  primitive values, `Option<U>` and `sql.Val` implement `Operand<T>`.
 
 ### Predicates
 
 `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `like`, `not_like`, `is_null`,
 `is_not_null`, `in_list`, `not_in_list`, `between`, `and`, `or`, `not`, `opt`,
 `where_if` — typed by `ColumnRef<T>` / `Operand<T>`; column-to-column via
-`col_as` or `sql.Col<T>` / `Expr<T>` operands. `CompareOp` enumerates the typed
+`col_as` or `sql.Col<T>` / `Expr<T>` operands. `write_column`/`write_expr`
+render typed references (`sql.Col<T>` or `Expr<T>`) into a `sql.QueryBuilder`,
+`write_cmp` writes the comparison operator plus operand (values bind as
+`sql.Val` parameters), and `column_table` exposes the owning table name when the
+operand is a `sql.Col<T>`. `CompareOp` enumerates the typed
 comparison operators (`Eq`, `Ne`, `Lt`, `Le`, `Gt`, `Ge`) carried by operands,
 and `TextKind` is the marker trait for text-typed columns/operands (`str`,
 `Option<str>`) accepted by `like` / `not_like` and `lower` / `upper`.
@@ -715,6 +724,7 @@ frozen in [docs/contract.md](contract.md#typed-sql-builder-form-s) and
 |---|---|---|
 | `from x in source` | `linq.sql.from<T>()` / `from_as` / `from_query` / `from_cte` / `from_subquery` | typed `@derive(sql.Table)` source; aliases validated by `pkg/sql` |
 | `Where` | `where` / `where_if` | typed predicates; strict `Option` typing (`eq(..., None)` -> `IS NULL`, `ne(..., None)` -> `IS NOT NULL`); empty `IN` -> `1 = 0`, empty `NOT IN` -> `1 = 1`; SQL `NULL` 3VL differs from in-memory `None == None`; LIKE case-sensitivity caveat |
+| typed predicate handles (no direct C# System.Linq analogue) | `ColumnRef<T>` (`write_column`, `column_table`), `Operand<T>` (`write_expr`, `write_cmp`) | trait methods behind the typed predicates; `sql.Col<T>`/`Expr<T>` references render SQL, primitive/`Option`/`sql.Val` operands bind as parameters, and `column_table` returns `Some(table)` for `sql.Col<T>` (`None` for computed `Expr<T>`) |
 | `Select` / `SelectAs` | `select` / `select_as` / `select_query` | first explicit projection replaces default columns; `select_query` is a trusted raw escape hatch |
 | `OrderBy` / `ThenBy` | `order_by` items (`asc` / `desc` / `order`) | default explicit `NULLS LAST`; `order` selects `sql.Dir`/`sql.Nulls`; tie stability needs a tie-breaker |
 | `OrderByDescending` | `order_by(desc(...))` / `order(..., .Desc, ...)` | explicit `NULLS LAST` default |

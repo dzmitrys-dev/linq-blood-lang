@@ -306,7 +306,11 @@ def check_mapping(items):
     if "omissions" not in heading_lines:
         issues.append((rel, 1, "Explicit omissions heading", "mapping"))
 
-    fn_names = sorted({item["name"].split(".")[-1] for item in items if item["kind"] == "fn"})
+    fn_names = sorted({
+        item["name"].split(".")[-1]
+        for item in items
+        if item["kind"] in ("fn", "trait_method")
+    })
     for name in fn_names:
         if name not in text:
             issues.append((rel, heading_lines.get("mapping", 1), name, "mapping"))

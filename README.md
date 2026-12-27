@@ -403,7 +403,9 @@ Expected results in this repository:
 
 `scripts/doc_audit.py` is a dev-only Python 3 script (stdlib only) over non-test
 `src/*.blood` and `docs/operators.md`; Python 3 is not a runtime or build dependency
-of the package. Also run the four examples and benchmark commands listed above.
+of the package. Its unit tests run with
+`python3 -m unittest discover -s scripts -p 'test_*.py'`. Also run the four examples
+and benchmark commands listed above.
 
 ## Documentation
 
