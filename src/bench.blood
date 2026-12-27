@@ -1,0 +1,384 @@
+// Private allocation/latency benchmark suite discovered by `blood bench`.
+//
+// All 29 `bench_*` functions are private (`fn`, never `pub`) so the public API
+// of `linq` stays unchanged; `blood bench` discovers private
+// `fn bench_*(mut b: std.perf.Bencher) -> u64` too. No benchmark declares
+// `needs`, `fails`, `requires` or type parameters, as the harness requires.
+//
+// Input N = 1024 (values 0..1024) is built once before `while b.step()` by
+// `perf_input_u64` (deliberately not named `bench_*` so the harness ignores
+// it). Every function stores the `black_box()`ed result of the LAST iteration
+// (never an accumulator across iterations), which keeps `--compare` checksums
+// deterministic when iteration counts differ between runs.
+//
+// Forms compared on identical inputs:
+// - direct: manual `for` loop borrowing the shared input `Vec` (no linq);
+// - eager: `linq.from_vec(xs.clone())` - the per-iteration `Vec.clone()` is
+//   the eager ownership cost and is included in eager `allocs_per_iter` /
+//   `heap_bytes_per_iter` / `buffer_copies_per_iter`;
+// - lazy: `linq.iter.from(0u64..1024u64)` over a native `std.Range` source:
+//   lazy variants use the Range directly (same 1024 values), so no input
+//   buffer is allocated or cloned. Streaming adapters stay zero-allocation;
+//   buffering adapters (`order_by`, `group_by`, `distinct`, `chunk`) allocate
+//   by design and are measured in dedicated benches (not claimed zero-alloc).
+//
+// Core ops (21): where/select/filter_map/take/skip/to_vec/fold x direct/eager/lazy.
+// Buffering ops (8, eager/lazy): order_by, group_by, distinct, chunk.
+
+namespace linq
+
+priv fn perf_input_u64() -> Vec<u64> {
+    let xs: Vec<u64> = Vec.with_capacity<u64>(1024u64)
+    for i in 0u64..1024u64 {
+        xs.push(i)
+    }
+    xs
+}
+
+// --- where (even filter + sum) ---
+
+fn bench_where_direct(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let total: u64 = 0u64
+        for x in xs {
+            if x % 2 == 0 {
+                total += x
+            }
+        }
+        out = total.black_box()
+    }
+    out
+}
+
+fn bench_where_eager(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let it = linq.from_vec(xs.clone()).where({ x => x % 2 == 0 })
+        out = (it.sum() ?? 0u64).black_box()
+    }
+    out
+}
+
+fn bench_where_lazy(mut b: std.perf.Bencher) -> u64 {
+    let out: u64 = 0u64
+    while b.step() {
+        let it = linq.iter.from(0u64..1024u64).where({ x => x % 2 == 0 })
+        out = (it.sum() ?? 0u64).black_box()
+    }
+    out
+}
+
+// --- select (x * 3 + 1 + sum) ---
+
+fn bench_select_direct(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let total: u64 = 0u64
+        for x in xs {
+            total += x * 3 + 1
+        }
+        out = total.black_box()
+    }
+    out
+}
+
+fn bench_select_eager(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let it = linq.from_vec(xs.clone()).select({ move x => x * 3 + 1 })
+        out = (it.sum() ?? 0u64).black_box()
+    }
+    out
+}
+
+fn bench_select_lazy(mut b: std.perf.Bencher) -> u64 {
+    let out: u64 = 0u64
+    while b.step() {
+        let it = linq.iter.from(0u64..1024u64).select({ move x => x * 3 + 1 })
+        out = (it.sum() ?? 0u64).black_box()
+    }
+    out
+}
+
+// --- filter_map (x % 4 == 0 -> Some(x / 4), then sum) ---
+
+fn bench_filter_map_direct(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let total: u64 = 0u64
+        for x in xs {
+            if x % 4 == 0 {
+                total += x / 4
+            }
+        }
+        out = total.black_box()
+    }
+    out
+}
+
+fn bench_filter_map_eager(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let it = linq.from_vec(xs.clone()).filter_map({ move x =>
+            if x % 4 == 0 {
+                .Some(x / 4)
+            } else {
+                .None
+            }
+        })
+        out = (it.sum() ?? 0u64).black_box()
+    }
+    out
+}
+
+fn bench_filter_map_lazy(mut b: std.perf.Bencher) -> u64 {
+    let out: u64 = 0u64
+    while b.step() {
+        let it = linq.iter.from(0u64..1024u64).filter_map({ move x =>
+            if x % 4 == 0 {
+                .Some(x / 4)
+            } else {
+                .None
+            }
+        })
+        out = (it.sum() ?? 0u64).black_box()
+    }
+    out
+}
+
+// --- take(64) + sum ---
+
+fn bench_take_direct(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let total: u64 = 0u64
+        let seen: u64 = 0u64
+        for x in xs {
+            if seen < 64 {
+                total += x
+            }
+            seen += 1
+        }
+        out = total.black_box()
+    }
+    out
+}
+
+fn bench_take_eager(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let it = linq.from_vec(xs.clone()).take(64)
+        out = (it.sum() ?? 0u64).black_box()
+    }
+    out
+}
+
+fn bench_take_lazy(mut b: std.perf.Bencher) -> u64 {
+    let out: u64 = 0u64
+    while b.step() {
+        let it = linq.iter.from(0u64..1024u64).take(64)
+        out = (it.sum() ?? 0u64).black_box()
+    }
+    out
+}
+
+// --- skip(960) + sum ---
+
+fn bench_skip_direct(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let total: u64 = 0u64
+        let i: u64 = 0u64
+        for x in xs {
+            if i >= 960 {
+                total += x
+            }
+            i += 1
+        }
+        out = total.black_box()
+    }
+    out
+}
+
+fn bench_skip_eager(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let it = linq.from_vec(xs.clone()).skip(960)
+        out = (it.sum() ?? 0u64).black_box()
+    }
+    out
+}
+
+fn bench_skip_lazy(mut b: std.perf.Bencher) -> u64 {
+    let out: u64 = 0u64
+    while b.step() {
+        let it = linq.iter.from(0u64..1024u64).skip(960)
+        out = (it.sum() ?? 0u64).black_box()
+    }
+    out
+}
+
+// --- where even -> to_vec (checksum = length ^ first element) ---
+
+fn bench_to_vec_direct(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let kept: Vec<u64> = []
+        for x in xs {
+            if x % 2 == 0 {
+                kept.push(x)
+            }
+        }
+        out = (kept.len() ^ kept[0]).black_box()
+    }
+    out
+}
+
+fn bench_to_vec_eager(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let kept: Vec<u64> = linq.from_vec(xs.clone()).where({ x => x % 2 == 0 }).to_vec()
+        out = (kept.len() ^ kept[0]).black_box()
+    }
+    out
+}
+
+fn bench_to_vec_lazy(mut b: std.perf.Bencher) -> u64 {
+    let out: u64 = 0u64
+    while b.step() {
+        let kept: Vec<u64> = linq.iter.from(0u64..1024u64).where({ x => x % 2 == 0 }).to_vec()
+        out = (kept.len() ^ kept[0]).black_box()
+    }
+    out
+}
+
+// --- fold/aggregate (sum of all elements) ---
+
+fn bench_fold_direct(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let total: u64 = 0u64
+        for x in xs {
+            total += x
+        }
+        out = total.black_box()
+    }
+    out
+}
+
+fn bench_fold_eager(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let total: u64 = linq.from_vec(xs.clone()).aggregate(0u64, { move acc, move x => acc + x })
+        out = total.black_box()
+    }
+    out
+}
+
+fn bench_fold_lazy(mut b: std.perf.Bencher) -> u64 {
+    let out: u64 = 0u64
+    while b.step() {
+        let total: u64 = linq.iter.from(0u64..1024u64).aggregate(0u64, { move acc, move x => acc + x })
+        out = total.black_box()
+    }
+    out
+}
+
+// --- buffering: order_by(x % 13) -> to_vec (checksum = length ^ first) ---
+
+fn bench_order_by_eager(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let sorted: Vec<u64> = linq.from_vec(xs.clone()).order_by({ x => x % 13 }).to_vec()
+        out = (sorted.len() ^ sorted[0]).black_box()
+    }
+    out
+}
+
+fn bench_order_by_lazy(mut b: std.perf.Bencher) -> u64 {
+    let out: u64 = 0u64
+    while b.step() {
+        let sorted: Vec<u64> = linq.iter.from(0u64..1024u64).order_by({ x => x % 13 }).to_vec()
+        out = (sorted.len() ^ sorted[0]).black_box()
+    }
+    out
+}
+
+// --- buffering: group_by(x % 16) (checksum = number of groups) ---
+
+fn bench_group_by_eager(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let groups: Map<u64, Vec<u64>> = linq.from_vec(xs.clone()).group_by({ x => x % 16 })
+        out = groups.len().black_box()
+    }
+    out
+}
+
+fn bench_group_by_lazy(mut b: std.perf.Bencher) -> u64 {
+    let out: u64 = 0u64
+    while b.step() {
+        let groups: Vec<(u64, Vec<u64>)> = linq.iter.from(0u64..1024u64).group_by({ x => x % 16 }).to_vec()
+        out = groups.len().black_box()
+    }
+    out
+}
+
+// --- buffering: distinct over N = 1024 (checksum = length) ---
+
+fn bench_distinct_eager(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let n: u64 = linq.from_vec(xs.clone()).distinct().count()
+        out = n.black_box()
+    }
+    out
+}
+
+fn bench_distinct_lazy(mut b: std.perf.Bencher) -> u64 {
+    let out: u64 = 0u64
+    while b.step() {
+        let n: u64 = linq.iter.from(0u64..1024u64).distinct().count()
+        out = n.black_box()
+    }
+    out
+}
+
+// --- buffering: chunk(16) -> to_vec (checksum = outer length) ---
+
+fn bench_chunk_eager(mut b: std.perf.Bencher) -> u64 {
+    let xs: Vec<u64> = perf_input_u64()
+    let out: u64 = 0u64
+    while b.step() {
+        let chunks: Vec<Vec<u64>> = linq.from_vec(xs.clone()).chunk(16).to_vec()
+        out = chunks.len().black_box()
+    }
+    out
+}
+
+fn bench_chunk_lazy(mut b: std.perf.Bencher) -> u64 {
+    let out: u64 = 0u64
+    while b.step() {
+        let chunks: Vec<Vec<u64>> = linq.iter.from(0u64..1024u64).chunk(16).to_vec()
+        out = chunks.len().black_box()
+    }
+    out
+}
