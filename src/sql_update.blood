@@ -136,6 +136,61 @@ pub fn UpdateQ.set_if_some<T, U: sql.ToVal>(move q: UpdateQ<T>, col: sql.Col<U>,
     }
 }
 
+/// Apply one `sql.FieldPatch<T>` or `std.FieldPatch<T>` column patch via `sql.PatchField`
+/// (interops with pkg/sql patch semantics and `sql.patch_one` SQL parity): `.Unchanged` skips
+/// the column, `.Clear` renders `"col" = NULL` (or fails `sql.Error.Constraint` when
+/// `not_null` is true), `.Default` renders `"col" = DEFAULT` (gated by `has_set_default`:
+/// SQLite build fails `sql.Error.Usage`, PostgreSQL renders `DEFAULT`), `.Set(v)` binds `v` as a
+/// `sql.Val` parameter. Nullary variants (`.Clear`/`.Default`/`.Unchanged`) need a typed local
+/// such as `let p: sql.FieldPatch<Option<str>> = sql.FieldPatch.Clear`.
+pub fn UpdateQ.set_patch<T, U: sql.ToVal, F: sql.PatchField>(
+    move q: UpdateQ<T>,
+    col: sql.Col<U>,
+    patch: F,
+    not_null: bool = false
+) -> UpdateQ<T> {
+    let UpdateQ { u, err } = move q
+    if err is Option.Some { .. } { return UpdateQ { u: u, err: err } }
+    let name: str = sql.Col.name(col)
+    match move u {
+        Option.Some { value } => {
+            let uu: sql.Update = move value
+            match (try sql.Update.set_patch(mut uu, name, patch, not_null)) {
+                Result.Ok { value: _ } => UpdateQ { u: Option.Some { value: uu }, err: err },
+                Result.Err { error } => UpdateQ {
+                    u: Option.Some { value: uu },
+                    err: Option.Some { value: error }
+                }
+            }
+        },
+        Option.None => UpdateQ { u: Option.None, err: err }
+    }
+}
+
+/// Apply a `@derive(sql.Patch)` struct (all its `FieldPatch` fields) to this UPDATE through
+/// `P.apply(patch, mut uu)`, preserving pkg/sql `sql.Patch`/`sql.patch_one` semantics: field
+/// order is SET order, `.Unchanged` is skipped, `.Clear` renders `NULL` (or fails
+/// `sql.Error.Constraint` for non-null fields), `.Default` is gated by `has_set_default`, and
+/// `.Set(v)` binds `v` as a `sql.Val` parameter. An all-`Unchanged` patch leaves zero SET
+/// columns, so building fails `sql.Error.Usage`.
+pub fn UpdateQ.apply_patch<T, P: sql.Patch>(move q: UpdateQ<T>, patch: P) -> UpdateQ<T> {
+    let UpdateQ { u, err } = move q
+    if err is Option.Some { .. } { return UpdateQ { u: u, err: err } }
+    match move u {
+        Option.Some { value } => {
+            let uu: sql.Update = move value
+            match (try P.apply(patch, mut uu)) {
+                Result.Ok { value: _ } => UpdateQ { u: Option.Some { value: uu }, err: err },
+                Result.Err { error } => UpdateQ {
+                    u: Option.Some { value: uu },
+                    err: Option.Some { value: error }
+                }
+            }
+        },
+        Option.None => UpdateQ { u: Option.None, err: err }
+    }
+}
+
 /// Functional destructuring move-chain wrapper around `sql.Update.where_query`: appends a WHERE
 /// predicate, preserving the first deferred error.
 priv fn update_append_where<T>(move q: UpdateQ<T>, pred: sql.Query) -> UpdateQ<T> {
@@ -251,6 +306,165 @@ pub fn UpdateQ.build<T>(q: UpdateQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Va
 pub fn UpdateQ.to_sql<T>(q: UpdateQ<T>, dialect: sql.Dialect) -> str fails { sql.Error } {
     let (s, _params) = q.build(dialect)?
     s
+}
+
+/// Re-encode a rendered SQLite/MySQL-style `?`-placeholder statement into a neutral `sql.Query`
+/// (`lit` chunks + `push_val` holes); a placeholder/parameter count mismatch records deferred
+/// `sql.Error.Usage` and returns an errored query.
+priv fn rehole_qmark(rendered: str, params: Vec<sql.Val>) -> sql.Query {
+    let b = sql.begin(params.len(), rendered.len())
+    let bs: [u8] = rendered
+    let n: u64 = bs.len()
+    let start: u64 = 0u64
+    let pi: u64 = 0u64
+    for i in 0u64..n {
+        if bs[i] == 63u8 {
+            let chunk: view str = rendered[start..i]
+            b.lit(chunk.clone())
+            if pi >= params.len() {
+                b.record_error(sql.Error.Usage)
+                return b.finish()
+            }
+            b.push_val(params[pi].clone())
+            pi += 1u64
+            start = i + 1u64
+        }
+    }
+    if pi != params.len() {
+        b.record_error(sql.Error.Usage)
+        return b.finish()
+    }
+    if start < n {
+        let tail: view str = rendered[start..n]
+        b.lit(tail.clone())
+    }
+    b.finish()
+}
+
+/// Re-encode a rendered PostgreSQL/DuckDB-style `$1..$n`-placeholder statement into a neutral
+/// `sql.Query` (`lit` chunks + `push_val` holes); placeholders must be consecutive starting at
+/// `$1` and match `params.len()`, otherwise deferred `sql.Error.Usage` is recorded and an errored
+/// query is returned.
+priv fn rehole_dollar(rendered: str, params: Vec<sql.Val>) -> sql.Query {
+    let b = sql.begin(params.len(), rendered.len())
+    let bs: [u8] = rendered
+    let n: u64 = bs.len()
+    let start: u64 = 0u64
+    let i: u64 = 0u64
+    let next_idx: u64 = 1u64
+    while i < n {
+        if bs[i] == 36u8 {
+            let j0: u64 = i + 1u64
+            let j: u64 = j0
+            let acc: u64 = 0u64
+            while j < n && bs[j] >= 48u8 && bs[j] <= 57u8 {
+                acc = acc * 10u64 + (bs[j] - 48u8).to_u64()
+                j += 1u64
+            }
+            if j == j0 || acc != next_idx || acc > params.len() {
+                b.record_error(sql.Error.Usage)
+                return b.finish()
+            }
+            let chunk: view str = rendered[start..i]
+            b.lit(chunk.clone())
+            b.push_val(params[acc - 1u64].clone())
+            next_idx += 1u64
+            i = j
+            start = j
+        } else {
+            i += 1u64
+        }
+    }
+    if next_idx - 1u64 != params.len() {
+        b.record_error(sql.Error.Usage)
+        return b.finish()
+    }
+    if start < n {
+        let tail: view str = rendered[start..n]
+        b.lit(tail.clone())
+    }
+    b.finish()
+}
+
+/// Pick the re-encoding strategy matching `dialect`'s placeholder syntax through
+/// `DialectCaps.dollar_params`.
+priv fn update_rehole(rendered: str, params: Vec<sql.Val>, dialect: sql.Dialect) -> sql.Query {
+    if dialect.caps().dollar_params {
+        rehole_dollar(rendered, params)
+    } else {
+        rehole_qmark(rendered, params)
+    }
+}
+
+/// Render the UPDATE builder into a dialect-neutral `sql.Query` (C# `ToQuery` preview/
+/// composition analogue); read-borrows `q`. Re-encodes `pkg/sql`'s deterministic UPDATE
+/// rendering: tries `.Sqlite` (`?` placeholders), falls back to `.Postgres` (`$n`) when the
+/// SQLite render fails (e.g. `SET DEFAULT` gated on SQLite), and returns an errored `sql.Query`
+/// when both fail. Structural guards apply (`q.err`, zero SET, no WHERE without
+/// `allow_unbounded()`), while dialect capability gates and the bind-parameter limit do not
+/// (documented preview form — do not execute a `to_query()` preview for gated UPDATEs). Caveat:
+/// re-encoding assumes rendered SQL has no literal `?`/`$n` outside placeholders; typed
+/// predicates bind values, but a raw `sql.frag` containing literal `?`/`$n` in `where` may be
+/// misread. Execution uses `build`/`exec`/`returning_*`, which delegate to `sql.Update` directly
+/// and are unaffected. `UpdateQ` has no `with_prepare` because `pkg/sql` `Update` auto-caches
+/// static-shape statements.
+pub fn UpdateQ.to_query<T>(q: UpdateQ<T>) -> sql.Query {
+    match q.err {
+        Option.Some { value } => { return error_query(value, sql.PrepareMode.Auto) },
+        Option.None => ()
+    }
+    match q.u {
+        Option.Some { value } => {
+            let r_sq: Result<(str, Vec<sql.Val>), sql.Error> = try sql.Update.build(value, .Sqlite)
+            match move r_sq {
+                Result.Ok { value } => {
+                    let (s, params) = value
+                    rehole_qmark(s, params)
+                },
+                Result.Err { error: sq_err } => {
+                    let r_pg: Result<(str, Vec<sql.Val>), sql.Error> = try sql.Update.build(value, .Postgres)
+                    match move r_pg {
+                        Result.Ok { value } => {
+                            let (s, params) = value
+                            rehole_dollar(s, params)
+                        },
+                        Result.Err { .. } => error_query(sq_err, sql.PrepareMode.Auto)
+                    }
+                }
+            }
+        },
+        Option.None => error_query(sql.Error.Usage, sql.PrepareMode.Auto)
+    }
+}
+
+/// Render the UPDATE builder as a dialect-native `sql.Query` for `dialect` (read-borrows `q`):
+/// applies the same `sql.Update.build(dialect)` guards and capability gates as `build`, checks
+/// the dialect bind-parameter limit (`params.len() > max_bind_params`: SQLite 32,766 /
+/// PostgreSQL 32,767 -> `sql.Error.Usage`), and re-encodes placeholders into a neutral
+/// `sql.Query` (`$n` when `DialectCaps.dollar_params`, else `?`). Gate/limit/build failures return
+/// an errored `sql.Query` preserving `PrepareMode.Auto`; the raw-`sql.frag` literal-placeholder
+/// caveat documented on `to_query` applies here too (typed predicates bind values).
+pub fn UpdateQ.to_query_for<T>(q: UpdateQ<T>, dialect: sql.Dialect) -> sql.Query {
+    match q.err {
+        Option.Some { value } => { return error_query(value, sql.PrepareMode.Auto) },
+        Option.None => ()
+    }
+    match q.u {
+        Option.Some { value } => {
+            let res: Result<(str, Vec<sql.Val>), sql.Error> = try sql.Update.build(value, dialect)
+            match move res {
+                Result.Ok { value } => {
+                    let (s, params) = value
+                    if params.len() > dialect.caps().max_bind_params {
+                        return error_query(sql.Error.Usage, sql.PrepareMode.Auto)
+                    }
+                    update_rehole(s, params, dialect)
+                },
+                Result.Err { error } => error_query(error, sql.PrepareMode.Auto)
+            }
+        },
+        Option.None => error_query(sql.Error.Usage, sql.PrepareMode.Auto)
+    }
 }
 
 /// Execute the UPDATE against the ambient `sql.Db` dialect and return the affected row count
