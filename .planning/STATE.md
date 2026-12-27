@@ -1,10 +1,10 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.2.0
-milestone_name: Correct, documented, announced
-current_phase: 9
-current_phase_name: Site, Logo and Docs Discipline
-status: in_progress
+milestone: v0.4.0
+milestone_name: Production proof
+current_phase: 13
+current_phase_name: Production Proof
+status: complete_owner_items_pending
 stopped_at: Phases 8-13 planned from the v0.1.0 review and research
 last_updated: "2026-12-27T05:30:43.376Z"
 last_activity: 2026-12-27
@@ -25,13 +25,13 @@ last_activity_desc: Phases 8-13 planned from the v0.1.0 review and research
 See: .planning/PROJECT.md (updated 2026-12-27)
 
 **Core value:** Give Blood developers one idiomatic, typed LINQ interface for data — from in-memory collections to SQL — so `linq` becomes the standard query library of the Blood ecosystem.
-**Current focus:** Phase 8 — SQL Correctness and Gaps (v0.2.0)
+**Current focus:** v0.4.0 released; Phases 9/10 owner approvals remain
 
 ## Current Position
 
-Phase: 9 — Site, Logo and Docs Discipline
-Plan: built outside GSD; awaiting owner approval/pages
-Status: Phase 8 complete — v0.2.0 release prepared
+Phase: 13 — Production Proof
+Plan: complete (v0.4.0 tagged `091436c`)
+Status: Phases 8, 11, 12, 13 complete; Phases 9/10 owner/external items pending
 Last activity: 2026-12-27
 
 ## Performance Metrics
