@@ -149,3 +149,103 @@ test "sql exec deferred errors" {
         }
     }
 }
+
+test "sql exec transactions sqlite" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(XUser.create_table_sql(.Sqlite))?
+        let _ = linq.sql.insert<XUser>()
+            .set(XUser.c().id, 1i64)
+            .set(XUser.c().email, "alice@example.com")
+            .set(XUser.c().bio, Option<str>.Some("bio"))
+            .set(XUser.c().age, 30i64)
+            .exec()?
+
+        let committed = sql.tx_write(|mut tx: sql.Tx| -> i64 {
+            provide { sql.InTx(tx.id()) } {
+                let _ = linq.sql.insert<XUser>()
+                    .set(XUser.c().id, 2i64)
+                    .set(XUser.c().email, "bob@example.com")
+                    .set(XUser.c().bio, Option<str>.None)
+                    .set(XUser.c().age, 17i64)
+                    .exec()?
+                linq.sql.from<XUser>()
+                    .where(linq.sql.gt(XUser.c().age, 0i64))
+                    .count()
+                    .scalar()?
+            }
+        })?
+        std.test.assert_eq("exec tx commit count inside", committed, 2i64)
+        let after_commit: i64 = linq.sql.from<XUser>().count().scalar()?
+        std.test.assert_eq("exec tx commit persists", after_commit, 2i64)
+
+        let failed: Result<i64, sql.Error> = try sql.tx_write(|mut tx: sql.Tx| -> i64 {
+            provide { sql.InTx(tx.id()) } {
+                let _ = linq.sql.insert<XUser>()
+                    .set(XUser.c().id, 3i64)
+                    .set(XUser.c().email, "carol@example.com")
+                    .set(XUser.c().bio, Option<str>.None)
+                    .set(XUser.c().age, 30i64)
+                    .exec()?
+                fail sql.Error.Constraint
+            }
+        })
+        assert failed.is_err()
+        let after_rollback: i64 = linq.sql.from<XUser>().count().scalar()?
+        std.test.assert_eq("exec tx rollback undoes insert", after_rollback, 2i64)
+
+        let inserted = sql.tx(|mut tx: sql.Tx| -> i64 {
+            let d: sql.Dialect = sql.Db.dialect()
+            let q = linq.sql.insert<XUser>()
+                .set(XUser.c().id, 4i64)
+                .set(XUser.c().email, "dave@example.com")
+                .set(XUser.c().bio, Option<str>.None)
+                .set(XUser.c().age, 40i64)
+                .to_query_for(d)
+            tx.exec(q)?
+        })?
+        std.test.assert_eq("exec tx direct exec", inserted, 1i64)
+
+        let read_back = sql.tx_with(sql.TxMode.Deferred, |mut tx: sql.Tx| -> Option<XUser> {
+            let d: sql.Dialect = sql.Db.dialect()
+            let q = linq.sql.from<XUser>()
+                .where(linq.sql.eq(XUser.c().id, 4i64))
+                .to_query_for(d)
+            tx.query_opt<XUser>(q)?
+        })?
+        match move read_back {
+            Option.Some { value } => std.test.assert_eq("exec tx with deferred read back id", value.id, 4i64),
+            Option.None => assert false
+        }
+
+        let visible_in_tx: Result<i64, sql.Error> = try sql.tx_write(|mut tx: sql.Tx| -> i64 {
+            provide { sql.InTx(tx.id()) } {
+                let _ = linq.sql.insert<XUser>()
+                    .set(XUser.c().id, 5i64)
+                    .set(XUser.c().email, "eve@example.com")
+                    .set(XUser.c().bio, Option<str>.Some("eve"))
+                    .set(XUser.c().age, 50i64)
+                    .exec()?
+                let seen_opt: Option<XUser> = linq.sql.from<XUser>()
+                    .where(linq.sql.eq(XUser.c().id, 5i64))
+                    .query_opt()?
+                assert seen_opt is Option.Some { .. }
+                let seen_one: XUser = linq.sql.from<XUser>()
+                    .where(linq.sql.eq(XUser.c().id, 5i64))
+                    .query_one()?
+                std.test.assert_eq("exec tx uncommitted query_one id", seen_one.id, 5i64)
+                let seen_age: Option<i64> = linq.sql.from<XUser>()
+                    .where(linq.sql.eq(XUser.c().id, 5i64))
+                    .select(XUser.c().age)
+                    .scalar_opt()?
+                match seen_age {
+                    Option.Some { value } => std.test.assert_eq("exec tx uncommitted scalar_opt age", value, 50i64),
+                    Option.None => assert false
+                }
+                fail sql.Error.Constraint
+            }
+        })
+        assert visible_in_tx.is_err()
+        let after_visible_rollback: i64 = linq.sql.from<XUser>().count().scalar()?
+        std.test.assert_eq("exec tx visibility rollback count", after_visible_rollback, 3i64)
+    }
+}
