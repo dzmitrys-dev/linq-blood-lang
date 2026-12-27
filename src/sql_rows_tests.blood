@@ -1,0 +1,919 @@
+namespace linq
+
+/// Phase 11 users fixture (table `r11_users`).
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "r11_users")
+pub struct R11User {
+    pub id: i64,
+    pub email: str,
+    pub city: Option<str>,
+    pub age: i64
+}
+
+/// Phase 11 orders fixture (table `r11_orders`) with a nullable foreign key.
+@derive(Copy, sql.Table, Eq, Show)
+@sql.Table(name: "r11_orders")
+pub struct R11Order {
+    pub id: i64,
+    pub user_id: Option<i64>,
+    pub total: i64
+}
+
+/// Phase 11 posts fixture (table `r11_posts`) with a non-null foreign key.
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "r11_posts")
+pub struct R11Post {
+    pub id: i64,
+    pub user_id: i64,
+    pub title: str,
+    pub rank: i64
+}
+
+/// Phase 11 notes fixture (table `r11_notes`) with a nullable foreign key.
+@derive(sql.Table, Eq, Show)
+@sql.Table(name: "r11_notes")
+pub struct R11Note {
+    pub id: i64,
+    pub user_id: Option<i64>,
+    pub body: str
+}
+
+/// Row projection fixture for `into`.
+@derive(sql.Row, Eq, Show)
+pub struct R11UserCard {
+    pub id: i64,
+    pub email: str
+}
+
+/// Row projection fixture with an unknown column for `into` validation.
+@derive(sql.Row, Eq, Show)
+pub struct R11BadCard {
+    pub id: i64,
+    pub missing: str
+}
+
+/// Row projection fixture selecting only one column.
+@derive(sql.Row, Eq, Show)
+pub struct R11EmailRow {
+    pub email: str
+}
+
+/// Empty row projection fixture (no columns).
+@derive(Copy, Eq, Show)
+pub struct R11EmptyRow {}
+
+impl sql.Row for R11EmptyRow {
+    fn columns() -> Vec<str> { Vec.new<str>() }
+    fn from_indexed(_r: sql.Record, _map: [u32]) -> R11EmptyRow fails { sql.Error } { R11EmptyRow {} }
+}
+
+/// One captured `Db.run` call with its resolved statement id (test spy).
+priv struct R11StmtRec {
+    priv kind: sql.BatchKind,
+    priv sql: str,
+    priv n_params: u64,
+    priv stmt_id: u64
+}
+
+/// Inspection service paired with `R11StmtDb` (test spy).
+priv service R11StmtCtl {
+    fn calls() -> Vec<R11StmtRec>
+    fn clear()
+}
+
+priv fn r11_new_stmt_recs() -> std.sync.Mutex<Vec<R11StmtRec>> {
+    std.sync.Mutex.new<Vec<R11StmtRec>>(Vec.new<R11StmtRec>())
+}
+
+/// In-memory `sql.Db` spy capturing exact SQL, parameter count and `stmt_id`.
+priv layer R11StmtDb(dialect: sql.Dialect): sql.Db, R11StmtCtl {
+    let recs: std.sync.Mutex<Vec<R11StmtRec>> = r11_new_stmt_recs()
+
+    fn dialect() -> sql.Dialect { dialect }
+
+    fn run(_tx: sql.TxScope, kind: sql.BatchKind, s: str, params: [sql.Val], stmt_id: u64) -> sql.BatchOut fails { sql.Error } {
+        recs.with(|mut xs: Vec<R11StmtRec>| -> () {
+            xs.push(R11StmtRec { kind, sql: s.clone(), n_params: params.len, stmt_id })
+        })
+        match kind {
+            sql.BatchKind.Exec => sql.BatchOut.Exec { changes: 0i64 },
+            sql.BatchKind.Query => sql.BatchOut.Rows { rows: sql.Rows { columns: Vec.new<str>(), items: Vec.new<sql.Record>() } },
+            sql.BatchKind.Returning => sql.BatchOut.Rows { rows: sql.Rows { columns: Vec.new<str>(), items: Vec.new<sql.Record>() } }
+        }
+    }
+
+    fn exec_script(_s: str) fails { sql.Error } {}
+
+    fn begin(_mode: sql.TxMode) -> u64 fails { sql.Error } { 0u64 }
+
+    fn commit(_tx_id: u64) fails { sql.Error } {}
+
+    fn rollback(_tx_id: u64) fails { sql.Error } {}
+
+    fn calls() -> Vec<R11StmtRec> {
+        recs.with(|mut xs: Vec<R11StmtRec>| -> Vec<R11StmtRec> {
+            let out: Vec<R11StmtRec> = Vec.with_capacity<R11StmtRec>(xs.len())
+            for i in 0u64..xs.len() {
+                out.push(R11StmtRec {
+                    kind: xs[i].kind,
+                    sql: xs[i].sql.clone(),
+                    n_params: xs[i].n_params,
+                    stmt_id: xs[i].stmt_id
+                })
+            }
+            out
+        })
+    }
+
+    fn clear() {
+        recs.with(|mut xs: Vec<R11StmtRec>| -> () { xs.clear() })
+    }
+}
+
+priv fn r11_create_tables() -> () needs { sql.Db } fails { sql.Error } {
+    let dialect: sql.Dialect = sql.Db.dialect()
+    sql.exec_script(R11User.create_table_sql(dialect))?
+    sql.exec_script(R11Order.create_table_sql(dialect))?
+    sql.exec_script(R11Post.create_table_sql(dialect))?
+    sql.exec_script(R11Note.create_table_sql(dialect))?
+}
+
+priv fn r11_drop_tables() -> () needs { sql.Db } fails { sql.Error } {
+    let _ = sql.exec("DROP TABLE IF EXISTS \"r11_notes\"", [])?
+    let _ = sql.exec("DROP TABLE IF EXISTS \"r11_posts\"", [])?
+    let _ = sql.exec("DROP TABLE IF EXISTS \"r11_orders\"", [])?
+    let _ = sql.exec("DROP TABLE IF EXISTS \"r11_users\"", [])?
+}
+
+priv fn r11_seed_small() -> () needs { sql.Db } fails { sql.Error } {
+    let cities: [Option<str>] = [
+        Option<str>.Some { value: "Oslo" },
+        Option<str>.Some { value: "Oslo" },
+        Option<str>.Some { value: "Rome" },
+        Option<str>.None
+    ]
+    let _ = linq.sql.insert<R11User>()
+        .set_many(R11User.c().id, [1i64, 2i64, 3i64, 4i64])
+        .set_many(R11User.c().email, ["a@example.com", "b@example.com", "c@example.com", "d@example.com"])
+        .set_many(R11User.c().city, cities)
+        .set_many(R11User.c().age, [30i64, 30i64, 40i64, 50i64])
+        .exec()?
+    let order_users: [Option<i64>] = [
+        Option<i64>.Some { value: 1i64 },
+        Option<i64>.Some { value: 1i64 },
+        Option<i64>.None,
+        Option<i64>.Some { value: 2i64 }
+    ]
+    let _ = linq.sql.insert<R11Order>()
+        .set_many(R11Order.c().id, [10i64, 11i64, 12i64, 13i64])
+        .set_many(R11Order.c().user_id, order_users)
+        .set_many(R11Order.c().total, [5i64, 7i64, 9i64, 4i64])
+        .exec()?
+    let _ = linq.sql.insert<R11Post>()
+        .set_many(R11Post.c().id, [100i64, 101i64, 102i64, 103i64, 104i64])
+        .set_many(R11Post.c().user_id, [1i64, 1i64, 2i64, 4i64, 3i64])
+        .set_many(R11Post.c().title, ["p100", "p101", "p102", "p103", "p104"])
+        .set_many(R11Post.c().rank, [3i64, 1i64, 2i64, 4i64, 5i64])
+        .exec()?
+    let note_users: [Option<i64>] = [
+        Option<i64>.Some { value: 1i64 },
+        Option<i64>.None,
+        Option<i64>.Some { value: 2i64 },
+        Option<i64>.Some { value: 1i64 }
+    ]
+    let _ = linq.sql.insert<R11Note>()
+        .set_many(R11Note.c().id, [200i64, 201i64, 202i64, 203i64])
+        .set_many(R11Note.c().user_id, note_users)
+        .set_many(R11Note.c().body, ["n200", "n201", "n202", "n203"])
+        .exec()?
+}
+
+priv fn r11_seed_budget() -> () needs { sql.Db } fails { sql.Error } {
+    let users_id: Vec<i64> = Vec.with_capacity<i64>(100u64)
+    let users_email: Vec<str> = Vec.with_capacity<str>(100u64)
+    let users_city: Vec<Option<str>> = Vec.with_capacity<Option<str>>(100u64)
+    let users_age: Vec<i64> = Vec.with_capacity<i64>(100u64)
+    let orders_id: Vec<i64> = Vec.with_capacity<i64>(100u64)
+    let orders_user: Vec<Option<i64>> = Vec.with_capacity<Option<i64>>(100u64)
+    let orders_total: Vec<i64> = Vec.with_capacity<i64>(100u64)
+    let posts_id: Vec<i64> = Vec.with_capacity<i64>(100u64)
+    let posts_user: Vec<i64> = Vec.with_capacity<i64>(100u64)
+    let posts_title: Vec<str> = Vec.with_capacity<str>(100u64)
+    let posts_rank: Vec<i64> = Vec.with_capacity<i64>(100u64)
+    let notes_id: Vec<i64> = Vec.with_capacity<i64>(100u64)
+    let notes_user: Vec<Option<i64>> = Vec.with_capacity<Option<i64>>(100u64)
+    let notes_body: Vec<str> = Vec.with_capacity<str>(100u64)
+    for i in 0u64..100u64 {
+        let id: i64 = i.to_i64() + 1i64
+        users_id.push(id)
+        users_email.push("u${id}@example.com")
+        if i % 2u64 == 0u64 {
+            users_city.push(Option<str>.Some { value: "Oslo" })
+        } else {
+            users_city.push(Option<str>.None)
+        }
+        users_age.push(20i64 + id)
+        orders_id.push(2000i64 + id)
+        if i % 2u64 == 0u64 {
+            orders_user.push(Option<i64>.Some { value: id })
+        } else {
+            orders_user.push(Option<i64>.None)
+        }
+        orders_total.push(10i64 + id)
+        posts_id.push(3000i64 + id)
+        posts_user.push(id)
+        posts_title.push("t${id}")
+        posts_rank.push(id % 7i64)
+        notes_id.push(4000i64 + id)
+        if i % 3u64 == 0u64 {
+            notes_user.push(Option<i64>.Some { value: id })
+        } else {
+            notes_user.push(Option<i64>.None)
+        }
+        notes_body.push("note${id}")
+    }
+    let _ = linq.sql.insert<R11User>()
+        .set_many(R11User.c().id, users_id.view_of())
+        .set_many(R11User.c().email, users_email.view_of())
+        .set_many(R11User.c().city, users_city.view_of())
+        .set_many(R11User.c().age, users_age.view_of())
+        .exec()?
+    let _ = linq.sql.insert<R11Order>()
+        .set_many(R11Order.c().id, orders_id.view_of())
+        .set_many(R11Order.c().user_id, orders_user.view_of())
+        .set_many(R11Order.c().total, orders_total.view_of())
+        .exec()?
+    let _ = linq.sql.insert<R11Post>()
+        .set_many(R11Post.c().id, posts_id.view_of())
+        .set_many(R11Post.c().user_id, posts_user.view_of())
+        .set_many(R11Post.c().title, posts_title.view_of())
+        .set_many(R11Post.c().rank, posts_rank.view_of())
+        .exec()?
+    let _ = linq.sql.insert<R11Note>()
+        .set_many(R11Note.c().id, notes_id.view_of())
+        .set_many(R11Note.c().user_id, notes_user.view_of())
+        .set_many(R11Note.c().body, notes_body.view_of())
+        .exec()?
+}
+
+priv fn r11_join_query_inner() -> linq.sql.SelectQ<R11User> {
+    linq.sql.from_as<R11User>("a")
+        .join(R11Order.table(), "b", linq.sql.eq_opt(
+            linq.sql.col_as(R11Order.c().user_id, "b"),
+            linq.sql.col_as(R11User.c().id, "a")
+        ))
+        .select_joined<R11User, R11User, R11Order>("a", "b")
+        .order_by(linq.sql.asc(linq.sql.col_as(R11Order.c().id, "b")))
+}
+
+priv fn r11_join_query_left() -> linq.sql.SelectQ<R11User> {
+    linq.sql.from_as<R11User>("a")
+        .left_join(R11Order.table(), "b", linq.sql.eq_opt(
+            linq.sql.col_as(R11Order.c().user_id, "b"),
+            linq.sql.col_as(R11User.c().id, "a")
+        ))
+        .select_joined<R11User, R11User, R11Order>("a", "b")
+        .order_by(linq.sql.asc(linq.sql.col_as(R11Order.c().id, "b")))
+}
+
+priv fn r11_core_results() -> Vec<str> needs { sql.Db } fails { sql.Error } {
+    let out: Vec<str> = Vec.new<str>()
+
+    let cards: Vec<R11UserCard> = linq.sql.from<R11User>()
+        .order_by(linq.sql.asc(R11User.c().id))
+        .into<R11User, R11UserCard>()
+        .query_as()?
+    let cards_s: str = "cards:${cards.len()}"
+    for c in cards {
+        cards_s.push(":${c.id}=${c.email}")
+    }
+    out.push(cards_s)
+
+    let inner_rows: Vec<linq.sql.Joined<R11User, R11Order>> = r11_join_query_inner().query_as()?
+    let inner_s: str = "inner:${inner_rows.len()}"
+    for row in move inner_rows {
+        match move row.right {
+            Option.Some { value: order } => {
+                inner_s.push(":${row.left.id}/${order.id}/${order.total}")
+            },
+            Option.None => { inner_s.push(":none") }
+        }
+    }
+    out.push(inner_s)
+
+    let left_rows: Vec<linq.sql.Joined<R11User, R11Order>> = r11_join_query_left().query_as()?
+    let left_count: u64 = left_rows.len()
+    let left_none: u64 = 0u64
+    let left_sum: i64 = 0i64
+    for row in move left_rows {
+        match move row.right {
+            Option.Some { value: order } => { left_sum += order.id },
+            Option.None => { left_none += 1u64 }
+        }
+    }
+    out.push("left:${left_count}:${left_none}:${left_sum}")
+
+    let post_keys: [i64] = [1i64, 2i64, 1i64, 99i64]
+    let posts: Map<i64, Vec<R11Post>> = linq.sql.from<R11Post>()
+        .where(linq.sql.ge(R11Post.c().rank, 2i64))
+        .order_by(linq.sql.asc(R11Post.c().rank))
+        .load_by(R11Post.c().user_id, post_keys, { p: R11Post => p.user_id })?
+    let posts_s: str = "posts:${posts.len()}"
+    let post_map_keys: [i64] = posts.keys_view()
+    for i in 0u64..post_map_keys.len() {
+        let k: i64 = post_map_keys[i]
+        let bucket: Vec<R11Post> = match posts.get_cloned(k) {
+            Option.Some { value } => value,
+            Option.None => Vec.new<R11Post>()
+        }
+        posts_s.push(":${k}")
+        for p in move bucket {
+            posts_s.push("=${p.id}/${p.rank}")
+        }
+    }
+    out.push(posts_s)
+
+    let note_keys: [i64] = [1i64, 2i64, 1i64]
+    let notes: Map<i64, Vec<R11Note>> = linq.sql.from<R11Note>()
+        .order_by(linq.sql.asc(R11Note.c().id))
+        .load_by_opt(R11Note.c().user_id, note_keys, { n: R11Note => n.user_id })?
+    let notes_s: str = "notes:${notes.len()}"
+    let note_map_keys: [i64] = notes.keys_view()
+    for i in 0u64..note_map_keys.len() {
+        let k: i64 = note_map_keys[i]
+        let bucket: Vec<R11Note> = match notes.get_cloned(k) {
+            Option.Some { value } => value,
+            Option.None => Vec.new<R11Note>()
+        }
+        notes_s.push(":${k}")
+        for n in move bucket {
+            notes_s.push("=${n.id}")
+        }
+    }
+    out.push(notes_s)
+
+    let missing_keys: [i64] = [999i64]
+    let missing: Map<i64, Vec<R11Post>> = linq.sql.from<R11Post>()
+        .load_by(R11Post.c().user_id, missing_keys, { p: R11Post => p.user_id })?
+    out.push("missing:${missing.len()}")
+
+    let ordered_keys: [i64] = [1i64, 2i64]
+    let ordered: Map<i64, Vec<R11Post>> = linq.sql.from<R11Post>()
+        .order_by(linq.sql.asc(R11Post.c().rank))
+        .load_by(R11Post.c().user_id, ordered_keys, { p: R11Post => p.user_id })?
+    let ordered_s: str = "ordered:${ordered.len()}"
+    let ordered_map_keys: [i64] = ordered.keys_view()
+    for i in 0u64..ordered_map_keys.len() {
+        let k: i64 = ordered_map_keys[i]
+        let bucket: Vec<R11Post> = match ordered.get_cloned(k) {
+            Option.Some { value } => value,
+            Option.None => Vec.new<R11Post>()
+        }
+        ordered_s.push(":${k}")
+        for p in move bucket {
+            ordered_s.push("=${p.rank}")
+        }
+    }
+    out.push(ordered_s)
+
+    out
+}
+
+/// Run 100 parents plus three relation batch loads under `QueryBudget(4)` on the active Db,
+/// asserting the loaded shapes and returning the charged statement count (must be exactly 4).
+priv fn r11_budget_run() -> u64 needs { sql.Db, sql.QueryBudgetCtrl, std.test.Asserts } fails { sql.Error } {
+    let parents: Vec<R11User> = linq.sql.from<R11User>()
+        .order_by(linq.sql.asc(R11User.c().id))
+        .query_as()?
+    std.test.assert_eq("rows budget parents len", parents.len(), 100u64)
+    let ids: Vec<i64> = Vec.with_capacity<i64>(100u64)
+    for i in 0u64..100u64 {
+        ids.push(i.to_i64() + 1i64)
+    }
+    let keys: [i64] = ids.view_of()
+    let posts: Map<i64, Vec<R11Post>> = linq.sql.from<R11Post>()
+        .load_by(R11Post.c().user_id, keys, { p: R11Post => p.user_id })?
+    let orders: Map<i64, Vec<R11Order>> = linq.sql.from<R11Order>()
+        .load_by_opt(R11Order.c().user_id, keys, { o: R11Order => o.user_id })?
+    let notes: Map<i64, Vec<R11Note>> = linq.sql.from<R11Note>()
+        .load_by_opt(R11Note.c().user_id, keys, { n: R11Note => n.user_id })?
+    std.test.assert_eq("rows budget posts keys", posts.len(), 100u64)
+    std.test.assert_eq("rows budget orders keys", orders.len(), 50u64)
+    std.test.assert_eq("rows budget notes keys", notes.len(), 34u64)
+    sql.QueryBudgetCtrl.used()
+}
+
+test "sql rows into projection sqlite and golden" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        r11_create_tables()?
+        r11_seed_small()?
+
+        let q = linq.sql.from<R11User>().into<R11User, R11UserCard>()
+        let (s_sqlite, p_sqlite) = q.build(.Sqlite)?
+        std.test.assert_eq(
+            "rows into sqlite sql",
+            s_sqlite,
+            "SELECT \"id\", \"email\" FROM \"r11_users\""
+        )
+        std.test.assert_eq("rows into sqlite params len", p_sqlite.len(), 0u64)
+        let (s_pg, p_pg) = q.build(.Postgres)?
+        std.test.assert_eq(
+            "rows into pg sql",
+            s_pg,
+            "SELECT \"id\", \"email\" FROM \"r11_users\""
+        )
+        std.test.assert_eq("rows into pg params len", p_pg.len(), 0u64)
+        let cards: Vec<R11UserCard> = q.query_as()?
+        std.test.assert_eq("rows into cards len", cards.len(), 4u64)
+        std.test.assert_eq("rows into card0 id", cards[0u64].id, 1i64)
+        std.test.assert_eq("rows into card0 email", cards[0u64].email, "a@example.com")
+
+        let q_alias = linq.sql.from_as<R11User>("u").into<R11User, R11UserCard>()
+        let (s_alias, _) = q_alias.build(.Sqlite)?
+        std.test.assert_eq(
+            "rows into alias sql",
+            s_alias,
+            "SELECT \"id\", \"email\" FROM \"r11_users\" AS \"u\""
+        )
+        let alias_cards: Vec<R11UserCard> = q_alias.query_as()?
+        std.test.assert_eq("rows into alias rows", alias_cards.len(), 4u64)
+
+        let q_joined = linq.sql.from_as<R11User>("u")
+            .join(R11Order.table(), "o", linq.sql.eq_opt(
+                linq.sql.col_as(R11Order.c().user_id, "o"),
+                linq.sql.col_as(R11User.c().id, "u")
+            ))
+            .into<R11User, R11EmailRow>()
+        let (s_joined, _) = q_joined.build(.Sqlite)?
+        std.test.assert_eq(
+            "rows into joined sql",
+            s_joined,
+            "SELECT \"email\" FROM \"r11_users\" AS \"u\" INNER JOIN \"r11_orders\" AS \"o\" ON \"o\".\"user_id\" = \"u\".\"id\""
+        )
+        let joined_emails: Vec<R11EmailRow> = q_joined.query_as()?
+        std.test.assert_eq("rows into joined rows", joined_emails.len(), 3u64)
+
+        let q_opaque = linq.sql.from_query<R11User>(R11User.table()).into<R11User, R11UserCard>()
+        let (s_opaque, _) = q_opaque.build(.Sqlite)?
+        std.test.assert_eq(
+            "rows into opaque sql",
+            s_opaque,
+            "SELECT \"id\", \"email\" FROM \"r11_users\""
+        )
+        let opaque_cards: Vec<R11UserCard> = q_opaque.query_as()?
+        std.test.assert_eq("rows into opaque rows", opaque_cards.len(), 4u64)
+
+        let q_bad = linq.sql.from<R11User>().into<R11User, R11BadCard>()
+        assert !q_bad.to_query().is_ok()
+        let r_bad: Result<(str, Vec<sql.Val>), sql.Error> = try q_bad.build(.Sqlite)
+        match move r_bad {
+            Result.Err { error } => std.test.assert_eq("rows into bad err", error, sql.Error.Usage),
+            Result.Ok { .. } => assert false
+        }
+        let q_bad_after_where = linq.sql.from<R11User>()
+            .into<R11User, R11BadCard>()
+            .where(linq.sql.eq(R11User.c().id, 1i64))
+        let r_bad_after: Result<(str, Vec<sql.Val>), sql.Error> = try q_bad_after_where.build(.Postgres)
+        assert r_bad_after.is_err()
+
+        let q_empty = linq.sql.from<R11User>().into<R11User, R11EmptyRow>()
+        assert !q_empty.to_query().is_ok()
+        let r_empty: Result<(str, Vec<sql.Val>), sql.Error> = try q_empty.build(.Sqlite)
+        match move r_empty {
+            Result.Err { error } => std.test.assert_eq("rows into empty err", error, sql.Error.Usage),
+            Result.Ok { .. } => assert false
+        }
+
+        let q_compound = linq.sql.from<R11User>()
+            .select(R11User.c().id)
+            .union(linq.sql.from<R11User>().select(R11User.c().id))
+            .into<R11User, R11UserCard>()
+        let r_compound: Result<(str, Vec<sql.Val>), sql.Error> = try q_compound.build(.Sqlite)
+        assert r_compound.is_err()
+
+        provide { sql.QueryBudget(0u64) } {
+            let r_no_db: Result<Vec<R11BadCard>, sql.Error> = try linq.sql.from<R11User>()
+                .into<R11User, R11BadCard>()
+                .query_as()
+            assert r_no_db.is_err()
+            let r_empty_db: Result<Vec<R11EmptyRow>, sql.Error> = try linq.sql.from<R11User>()
+                .into<R11User, R11EmptyRow>()
+                .query_as()
+            assert r_empty_db.is_err()
+            std.test.assert_eq("rows into zero statements", sql.QueryBudgetCtrl.used(), 0u64)
+        }
+    }
+}
+
+test "sql rows joined pair sqlite and golden" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        r11_create_tables()?
+        r11_seed_small()?
+
+        let q_inner = r11_join_query_inner()
+        let (s_inner, p_inner) = q_inner.build(.Sqlite)?
+        std.test.assert_eq(
+            "rows joined inner sqlite sql",
+            s_inner,
+            "SELECT \"a\".\"id\" AS \"a_id\", \"a\".\"email\" AS \"a_email\", \"a\".\"city\" AS \"a_city\", \"a\".\"age\" AS \"a_age\", \"b\".\"id\" AS \"b_id\", \"b\".\"user_id\" AS \"b_user_id\", \"b\".\"total\" AS \"b_total\" FROM \"r11_users\" AS \"a\" INNER JOIN \"r11_orders\" AS \"b\" ON \"b\".\"user_id\" = \"a\".\"id\" ORDER BY \"b\".\"id\" ASC NULLS LAST"
+        )
+        std.test.assert_eq("rows joined inner params", p_inner.len(), 0u64)
+        let (s_inner_pg, _) = q_inner.build(.Postgres)?
+        std.test.assert_eq("rows joined inner pg parity", s_inner_pg, s_inner)
+        let rendered_inner = q_inner.to_query_for(.Postgres)
+        let shown_inner: str = ""
+        std.Show.show(rendered_inner, mut shown_inner)
+        assert shown_inner.contains("static_shape: true")
+
+        let inner_rows: Vec<linq.sql.Joined<R11User, R11Order>> = q_inner.query_as()?
+        std.test.assert_eq("rows joined inner count", inner_rows.len(), 3u64)
+        std.test.assert_eq("rows joined inner0 left id", inner_rows[0u64].left.id, 1i64)
+        match inner_rows[0u64].right {
+            Option.Some { value: o } => {
+                std.test.assert_eq("rows joined inner0 right id", o.id, 10i64)
+                std.test.assert_eq("rows joined inner0 total", o.total, 5i64)
+            },
+            Option.None => assert false
+        }
+        match inner_rows[1u64].right {
+            Option.Some { value: o } => std.test.assert_eq("rows joined inner1 right id", o.id, 11i64),
+            Option.None => assert false
+        }
+        std.test.assert_eq("rows joined inner2 left id", inner_rows[2u64].left.id, 2i64)
+        match inner_rows[2u64].right {
+            Option.Some { value: o } => std.test.assert_eq("rows joined inner2 right id", o.id, 13i64),
+            Option.None => assert false
+        }
+
+        let q_left = r11_join_query_left()
+        let (s_left, _) = q_left.build(.Sqlite)?
+        std.test.assert_eq(
+            "rows joined left sqlite sql",
+            s_left,
+            "SELECT \"a\".\"id\" AS \"a_id\", \"a\".\"email\" AS \"a_email\", \"a\".\"city\" AS \"a_city\", \"a\".\"age\" AS \"a_age\", \"b\".\"id\" AS \"b_id\", \"b\".\"user_id\" AS \"b_user_id\", \"b\".\"total\" AS \"b_total\" FROM \"r11_users\" AS \"a\" LEFT JOIN \"r11_orders\" AS \"b\" ON \"b\".\"user_id\" = \"a\".\"id\" ORDER BY \"b\".\"id\" ASC NULLS LAST"
+        )
+        let left_rows: Vec<linq.sql.Joined<R11User, R11Order>> = q_left.query_as()?
+        std.test.assert_eq("rows joined left count", left_rows.len(), 5u64)
+        let some_count: u64 = 0u64
+        let none_count: u64 = 0u64
+        let none_left_3: bool = false
+        let none_left_4: bool = false
+        for row in move left_rows {
+            match move row.right {
+                Option.Some { value: o } => {
+                    some_count += 1u64
+                    if o.id == 10i64 {
+                        std.test.assert_eq("rows joined left order10 user", row.left.id, 1i64)
+                    }
+                },
+                Option.None => {
+                    none_count += 1u64
+                    if row.left.id == 3i64 { none_left_3 = true }
+                    if row.left.id == 4i64 { none_left_4 = true }
+                }
+            }
+        }
+        std.test.assert_eq("rows joined left some count", some_count, 3u64)
+        std.test.assert_eq("rows joined left none count", none_count, 2u64)
+        assert none_left_3 && none_left_4
+
+        let q_bad = linq.sql.from_as<R11User>("a")
+            .left_join(R11Order.table(), "b", linq.sql.eq_opt(
+                linq.sql.col_as(R11Order.c().user_id, "b"),
+                linq.sql.col_as(R11User.c().id, "a")
+            ))
+            .select_joined<R11User, R11User, R11Order>("a", "bad alias")
+        assert !q_bad.to_query().is_ok()
+        let r_bad: Result<(str, Vec<sql.Val>), sql.Error> = try q_bad.build(.Sqlite)
+        match move r_bad {
+            Result.Err { error } => std.test.assert_eq("rows joined bad alias err", error, sql.Error.Usage),
+            Result.Ok { .. } => assert false
+        }
+
+        let q_compound = linq.sql.from<R11User>()
+            .select(R11User.c().id)
+            .union(linq.sql.from<R11User>().select(R11User.c().id))
+            .select_joined<R11User, R11User, R11Order>("a", "b")
+        let r_compound: Result<(str, Vec<sql.Val>), sql.Error> = try q_compound.build(.Postgres)
+        assert r_compound.is_err()
+    }
+}
+
+test "sql rows load_by sqlite filters nullable and empty" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        r11_create_tables()?
+        r11_seed_small()?
+
+        let got: Vec<str> = r11_core_results()?
+        std.test.assert_eq(
+            "rows load_by sqlite core results",
+            got,
+            std.slice.to_vec([
+                "cards:4:1=a@example.com:2=b@example.com:3=c@example.com:4=d@example.com",
+                "inner:3:1/10/5:1/11/7:2/13/4",
+                "left:5:2:34",
+                "posts:2:2=102/2:1=100/3",
+                "notes:2:1=200=203:2=202",
+                "missing:0",
+                "ordered:2:1=1=3:2=2"
+            ])
+        )
+
+        provide { sql.QueryBudget(0u64) } {
+            let empty_keys: [i64] = []
+            let no_posts: Map<i64, Vec<R11Post>> = linq.sql.from<R11Post>()
+                .where(linq.sql.eq(R11Post.c().rank, 1i64))
+                .order_by(linq.sql.asc(R11Post.c().rank))
+                .load_by(R11Post.c().user_id, empty_keys, { p: R11Post => p.user_id })?
+            let no_notes: Map<i64, Vec<R11Note>> = linq.sql.from<R11Note>()
+                .load_by_opt(R11Note.c().user_id, empty_keys, { n: R11Note => n.user_id })?
+            std.test.assert_eq("rows load_by empty len", no_posts.len(), 0u64)
+            std.test.assert_eq("rows load_by_opt empty len", no_notes.len(), 0u64)
+            std.test.assert_eq("rows load_by empty zero statements", sql.QueryBudgetCtrl.used(), 0u64)
+        }
+
+        let r_compound: Result<Map<i64, Vec<R11Post>>, sql.Error> = try linq.sql.from<R11Post>()
+            .select(R11Post.c().id)
+            .union(linq.sql.from<R11Post>().select(R11Post.c().id))
+            .load_by(R11Post.c().user_id, [1i64], { p: R11Post => p.user_id })
+        assert r_compound.is_err()
+        let r_compound_opt: Result<Map<i64, Vec<R11Note>>, sql.Error> = try linq.sql.from<R11Note>()
+            .select(R11Note.c().id)
+            .union(linq.sql.from<R11Note>().select(R11Note.c().id))
+            .load_by_opt(R11Note.c().user_id, [1i64], { n: R11Note => n.user_id })
+        assert r_compound_opt.is_err()
+    }
+}
+
+priv fn r11_recorder_query_calls() -> Vec<(str, Vec<sql.Val>)> needs { sql.RecorderCtrl } {
+    let out: Vec<(str, Vec<sql.Val>)> = Vec.new<(str, Vec<sql.Val>)>()
+    let calls: Vec<sql.RecordedCall> = sql.RecorderCtrl.calls()
+    for c in calls {
+        match c {
+            sql.RecordedCall.Query { sql: s, params: p } => { out.push((s.clone(), p.clone())) },
+            _ => ()
+        }
+    }
+    out
+}
+
+test "sql rows load_by golden sql dedupe chunking and stmt ids" {
+    provide { sql.Recorder(.Sqlite) } {
+        sql.RecorderCtrl.reset()
+        let keys: [i64] = [1i64, 2i64, 1i64]
+        let out: Map<i64, Vec<R11Post>> = linq.sql.from<R11Post>()
+            .where(linq.sql.ge(R11Post.c().rank, 2i64))
+            .order_by(linq.sql.asc(R11Post.c().rank))
+            .load_by(R11Post.c().user_id, keys, { p: R11Post => p.user_id })?
+        std.test.assert_eq("rows golden sqlite load empty", out.len(), 0u64)
+        let qcalls = r11_recorder_query_calls()
+        std.test.assert_eq("rows golden sqlite query calls", qcalls.len(), 1u64)
+        let sql_got: str = qcalls[0u64].0
+        let params_got: Vec<sql.Val> = qcalls[0u64].1
+        std.test.assert_eq(
+            "rows golden sqlite load_by sql",
+            sql_got,
+            "SELECT \"id\", \"user_id\", \"title\", \"rank\" FROM \"r11_posts\" WHERE (\"rank\" >= ?) AND (\"user_id\" IN (?, ?)) ORDER BY \"rank\" ASC NULLS LAST"
+        )
+        std.test.assert_eq(
+            "rows golden sqlite load_by params",
+            params_got,
+            std.slice.to_vec([sql.Val.Int(2i64), sql.Val.Int(1i64), sql.Val.Int(2i64)])
+        )
+
+        sql.RecorderCtrl.reset()
+        let note_keys: [i64] = [1i64, 2i64]
+        let notes_out: Map<i64, Vec<R11Note>> = linq.sql.from<R11Note>()
+            .order_by(linq.sql.asc(R11Note.c().id))
+            .load_by_opt(R11Note.c().user_id, note_keys, { n: R11Note => n.user_id })?
+        std.test.assert_eq("rows golden sqlite opt empty", notes_out.len(), 0u64)
+        let ocalls = r11_recorder_query_calls()
+        std.test.assert_eq("rows golden sqlite opt calls", ocalls.len(), 1u64)
+        std.test.assert_eq(
+            "rows golden sqlite load_by_opt sql",
+            ocalls[0u64].0,
+            "SELECT \"id\", \"user_id\", \"body\" FROM \"r11_notes\" WHERE \"user_id\" IN (?, ?) ORDER BY \"id\" ASC NULLS LAST"
+        )
+        std.test.assert_eq(
+            "rows golden sqlite load_by_opt params",
+            ocalls[0u64].1,
+            std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(2i64)])
+        )
+
+        sql.RecorderCtrl.reset()
+        let empty_keys: [i64] = []
+        let empty_out: Map<i64, Vec<R11Post>> = linq.sql.from<R11Post>()
+            .load_by(R11Post.c().user_id, empty_keys, { p: R11Post => p.user_id })?
+        std.test.assert_eq("rows recorder empty len", empty_out.len(), 0u64)
+        std.test.assert_eq("rows recorder empty statements", r11_recorder_query_calls().len(), 0u64)
+
+        let sqlite_keys: Vec<i64> = Vec.with_capacity<i64>(15000u64)
+        for i in 0u64..15000u64 {
+            sqlite_keys.push(i.to_i64() + 1i64)
+        }
+        let sqlite_keys_view: [i64] = sqlite_keys.view_of()
+        sql.RecorderCtrl.reset()
+        provide { sql.QueryBudget(2u64) } {
+            let chunked: Map<i64, Vec<R11Post>> = linq.sql.from<R11Post>()
+                .load_by(R11Post.c().user_id, sqlite_keys_view, { p: R11Post => p.user_id })?
+            std.test.assert_eq("rows sqlite chunk empty", chunked.len(), 0u64)
+            std.test.assert_eq("rows sqlite chunk statements", sql.QueryBudgetCtrl.used(), 2u64)
+        }
+        let sqlite_chunks = r11_recorder_query_calls()
+        std.test.assert_eq("rows sqlite chunk calls", sqlite_chunks.len(), 2u64)
+        std.test.assert_eq("rows sqlite chunk1 params", sqlite_chunks[0u64].1.len(), 14000u64)
+        std.test.assert_eq("rows sqlite chunk2 params", sqlite_chunks[1u64].1.len(), 1000u64)
+    }
+
+    provide { sql.Recorder(.Postgres) } {
+        sql.RecorderCtrl.reset()
+        let keys: [i64] = [1i64, 2i64, 1i64]
+        let out: Map<i64, Vec<R11Post>> = linq.sql.from<R11Post>()
+            .where(linq.sql.ge(R11Post.c().rank, 2i64))
+            .order_by(linq.sql.asc(R11Post.c().rank))
+            .load_by(R11Post.c().user_id, keys, { p: R11Post => p.user_id })?
+        std.test.assert_eq("rows golden pg load empty", out.len(), 0u64)
+        let qcalls = r11_recorder_query_calls()
+        std.test.assert_eq("rows golden pg query calls", qcalls.len(), 1u64)
+        std.test.assert_eq(
+            "rows golden pg load_by sql",
+            qcalls[0u64].0,
+            "SELECT \"id\", \"user_id\", \"title\", \"rank\" FROM \"r11_posts\" WHERE (\"rank\" >= $1) AND (\"user_id\" IN ($2, $3)) ORDER BY \"rank\" ASC NULLS LAST"
+        )
+
+        let pg_keys: Vec<i64> = Vec.with_capacity<i64>(32768u64)
+        for i in 0u64..32767u64 {
+            pg_keys.push(i.to_i64() + 1i64)
+        }
+        pg_keys.push(1i64)
+        let pg_keys_view: [i64] = pg_keys.view_of()
+        sql.RecorderCtrl.reset()
+        provide { sql.QueryBudget(2u64) } {
+            let chunked: Map<i64, Vec<R11Post>> = linq.sql.from<R11Post>()
+                .where(linq.sql.eq(R11Post.c().rank, 1i64))
+                .load_by(R11Post.c().user_id, pg_keys_view, { p: R11Post => p.user_id })?
+            std.test.assert_eq("rows pg chunk empty", chunked.len(), 0u64)
+            std.test.assert_eq("rows pg chunk statements", sql.QueryBudgetCtrl.used(), 2u64)
+        }
+        let pg_chunks = r11_recorder_query_calls()
+        std.test.assert_eq("rows pg chunk calls", pg_chunks.len(), 2u64)
+        std.test.assert_eq("rows pg chunk1 params", pg_chunks[0u64].1.len(), 32767u64)
+        std.test.assert_eq("rows pg chunk2 params", pg_chunks[1u64].1.len(), 2u64)
+        std.test.assert_eq("rows pg chunk2 filter param", pg_chunks[1u64].1[0u64], sql.Val.Int(1i64))
+        std.test.assert_eq("rows pg chunk2 key param", pg_chunks[1u64].1[1u64], sql.Val.Int(32767i64))
+        assert pg_chunks[0u64].0.contains("$32767)")
+    }
+
+    provide { R11StmtDb(.Postgres) } {
+        R11StmtCtl.clear()
+        let joined_rows: Vec<linq.sql.Joined<R11User, R11Order>> = r11_join_query_inner().query_as()?
+        std.test.assert_eq("rows spy joined decode empty", joined_rows.len(), 0u64)
+        let joined_calls: Vec<R11StmtRec> = R11StmtCtl.calls()
+        std.test.assert_eq("rows spy joined calls", joined_calls.len(), 1u64)
+        assert joined_calls[0u64].stmt_id != 0u64
+        std.test.assert_eq("rows spy joined params", joined_calls[0u64].n_params, 0u64)
+        assert joined_calls[0u64].sql.contains("AS \"a_id\"")
+
+        R11StmtCtl.clear()
+        let keys: [i64] = [1i64, 2i64]
+        let posts: Map<i64, Vec<R11Post>> = linq.sql.from<R11Post>()
+            .where(linq.sql.ge(R11Post.c().rank, 2i64))
+            .order_by(linq.sql.asc(R11Post.c().rank))
+            .load_by(R11Post.c().user_id, keys, { p: R11Post => p.user_id })?
+        std.test.assert_eq("rows spy load empty", posts.len(), 0u64)
+        let load_calls: Vec<R11StmtRec> = R11StmtCtl.calls()
+        std.test.assert_eq("rows spy load calls", load_calls.len(), 1u64)
+        assert load_calls[0u64].stmt_id != 0u64
+        std.test.assert_eq("rows spy load params", load_calls[0u64].n_params, 3u64)
+        assert load_calls[0u64].sql.contains("IN ($2, $3)")
+
+        R11StmtCtl.clear()
+        let plain_in: Vec<R11Post> = linq.sql.from<R11Post>()
+            .where(linq.sql.in_list(R11Post.c().user_id, [1i64, 2i64]))
+            .query_as()?
+        std.test.assert_eq("rows spy inlist decode", plain_in.len(), 0u64)
+        let in_calls: Vec<R11StmtRec> = R11StmtCtl.calls()
+        std.test.assert_eq("rows spy inlist calls", in_calls.len(), 1u64)
+        std.test.assert_eq("rows spy inlist auto uncached", in_calls[0u64].stmt_id, 0u64)
+
+        R11StmtCtl.clear()
+        let always_q = linq.sql.from<R11Post>()
+            .where(linq.sql.in_list(R11Post.c().user_id, [1i64, 2i64]))
+            .with_prepare(sql.PrepareMode.Always)
+        let _: Vec<R11Post> = always_q.query_as()?
+        let _: Vec<R11Post> = always_q.query_as()?
+        let always_calls: Vec<R11StmtRec> = R11StmtCtl.calls()
+        std.test.assert_eq("rows spy always inlist calls", always_calls.len(), 2u64)
+        assert always_calls[0u64].stmt_id != 0u64
+        std.test.assert_eq(
+            "rows spy always inlist stable id",
+            always_calls[0u64].stmt_id,
+            always_calls[1u64].stmt_id
+        )
+
+        let prepared1 = r11_join_query_inner().to_query_for(.Postgres).prepare()?
+        let prepared2 = r11_join_query_inner().to_query_for(.Postgres).prepare()?
+        assert prepared1.id() != 0u64
+        std.test.assert_eq("rows spy join prepare stable", prepared1.id(), prepared2.id())
+    }
+}
+
+test "sql rows load_by budget 100 parents sqlite" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        r11_create_tables()?
+        r11_seed_budget()?
+        provide { sql.QueryBudget(4u64) } {
+            let used: u64 = r11_budget_run()?
+            std.test.assert_eq("rows budget sqlite used", used, 4u64)
+        }
+    }
+}
+
+test "sql rows live postgres parity budget and cache" {
+    let expected: Vec<str> = provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        r11_create_tables()?
+        r11_seed_small()?
+        r11_core_results()?
+    }
+    std.test.assert_eq(
+        "rows parity expected vector",
+        expected,
+        std.slice.to_vec([
+            "cards:4:1=a@example.com:2=b@example.com:3=c@example.com:4=d@example.com",
+            "inner:3:1/10/5:1/11/7:2/13/4",
+            "left:5:2:34",
+            "posts:2:2=102/2:1=100/3",
+            "notes:2:1=200=203:2=202",
+            "missing:0",
+            "ordered:2:1=1=3:2=2"
+        ])
+    )
+    provide { std.sys.Host } {
+        match std.sys.Env.var("LINQ_PG_URL") {
+            Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
+            Option.Some { value: url } => {
+                let pool: sql.pg.Pool = sql.pg.Pool.open_url(url)?
+                defer pool.close()
+                provide { sql.pg.Pooled(pool) } {
+                    r11_drop_tables()?
+                    r11_create_tables()?
+                    r11_seed_small()?
+                    let got: Vec<str> = r11_core_results()?
+                    std.test.assert_eq("rows live postgres parity", got, expected)
+
+                    let baseline: i64 = sql.scalar("SELECT COUNT(*) FROM pg_prepared_statements", [])?
+                    let q_cache = linq.sql.from_as<R11User>("c1")
+                        .left_join(R11Order.table(), "c2", linq.sql.eq_opt(
+                            linq.sql.col_as(R11Order.c().user_id, "c2"),
+                            linq.sql.col_as(R11User.c().id, "c1")
+                        ))
+                        .select_joined<R11User, R11User, R11Order>("c1", "c2")
+                    let cache_rows1: Vec<linq.sql.Joined<R11User, R11Order>> = q_cache.query_as()?
+                    let cache_rows2: Vec<linq.sql.Joined<R11User, R11Order>> = q_cache.query_as()?
+                    std.test.assert_eq("rows live cache join rows", cache_rows1.len(), 5u64)
+                    std.test.assert_eq("rows live cache join rows2", cache_rows2.len(), 5u64)
+                    let after_join: i64 = sql.scalar("SELECT COUNT(*) FROM pg_prepared_statements", [])?
+                    std.test.assert_eq("rows live cache alias prepares one", after_join, baseline + 1i64)
+
+                    let cache_keys: [i64] = [1i64, 2i64]
+                    let cache_posts1: Map<i64, Vec<R11Post>> = linq.sql.from<R11Post>()
+                        .where(linq.sql.ge(R11Post.c().rank, 2i64))
+                        .order_by(linq.sql.asc(R11Post.c().rank))
+                        .load_by(R11Post.c().user_id, cache_keys, { p: R11Post => p.user_id })?
+                    let cache_posts2: Map<i64, Vec<R11Post>> = linq.sql.from<R11Post>()
+                        .where(linq.sql.ge(R11Post.c().rank, 2i64))
+                        .order_by(linq.sql.asc(R11Post.c().rank))
+                        .load_by(R11Post.c().user_id, cache_keys, { p: R11Post => p.user_id })?
+                    std.test.assert_eq("rows live cache load keys1", cache_posts1.len(), 2u64)
+                    std.test.assert_eq("rows live cache load keys2", cache_posts2.len(), 2u64)
+                    let after_load: i64 = sql.scalar("SELECT COUNT(*) FROM pg_prepared_statements", [])?
+                    std.test.assert_eq("rows live cache list prepares one", after_load, after_join + 1i64)
+
+                    r11_drop_tables()?
+                    r11_create_tables()?
+                    r11_seed_budget()?
+                    provide { sql.QueryBudget(4u64) } {
+                        let used: u64 = r11_budget_run()?
+                        std.test.assert_eq("rows budget live postgres used", used, 4u64)
+                    }
+
+                    let many: Vec<i64> = Vec.with_capacity<i64>(32767u64)
+                    for i in 0u64..32767u64 {
+                        many.push(i.to_i64() + 1i64)
+                    }
+                    let many_view: [i64] = many.view_of()
+                    provide { sql.QueryBudget(2u64) } {
+                        let chunked: Map<i64, Vec<R11Post>> = linq.sql.from<R11Post>()
+                            .where(linq.sql.eq(R11Post.c().rank, 1i64))
+                            .load_by(R11Post.c().user_id, many_view, { p: R11Post => p.user_id })?
+                        assert chunked.len() > 0u64
+                        std.test.assert_eq("rows chunk live postgres used", sql.QueryBudgetCtrl.used(), 2u64)
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+
