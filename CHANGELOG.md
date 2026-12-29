@@ -14,7 +14,8 @@ version can change the interface. [STABILITY.md](STABILITY.md) says what you can
   [storable callbacks](docs/upgrade/0.5.md#linq-0-5-storable-callbacks).
 - **Breaking:** an app that names `sql.Table`, `sql.Db` or another part of `sql` declares the package `sql` itself. Blood 0.0.26
   asks for it: see [declare sql](docs/upgrade/0.5.md#linq-0-5-declare-sql).
-- **Breaking:** linq needs Blood 0.0.26. For Blood 0.0.24 and 0.0.25 stay on 0.4.1, which does not compile with 0.0.26.
+- linq works with Blood 0.0.24, 0.0.25 and 0.0.26. 0.4.1 does not compile with 0.0.26. The texts of the tag `v0.5.0` say that
+  linq needs Blood 0.0.26; that was wrong.
 - linq installs with two commands. The `Grant` line is not needed any more.
 - The sample app stays on linq 0.3.0 and Blood 0.0.25.
 

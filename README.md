@@ -13,8 +13,8 @@ linq is a query library for the [Blood](https://github.com/anomalyco/blood) prog
 Filter, sort, group and join lists in memory, or process a stream one item at a time. A typed SQL
 builder covers SQLite and PostgreSQL. Most names follow C# LINQ.
 
-> **Pre-alpha.** Version 0.5.0 needs Blood 0.0.26, which is pre-alpha too. With Blood 0.0.24 or 0.0.25 use 0.4.1.
-> The [upgrade guide](docs/upgrade/0.5.md) names the one change in the interface.
+> **Pre-alpha.** Version 0.5.0 works with Blood 0.0.24, 0.0.25 and 0.0.26, which are pre-alpha too.
+> The [upgrade guide](docs/upgrade/0.5.md) names what can break.
 
 [Documentation](https://dzmitrys-dev.github.io/linq-blood-lang/docs/) ·
 [Coming from C#](https://dzmitrys-dev.github.io/linq-blood-lang/docs/csharp/) ·
@@ -82,7 +82,7 @@ Start with `linq`. Take another one when you have the reason in the table.
 
 ## What changed since 0.2.0
 
-0.5.0 moves to Blood 0.0.26. Your `package.blood` declares `sql` now, and generic functions of your own that
+0.5.0 compiles with Blood 0.0.26, which wants `sql` declared in your `package.blood`, and generic functions of your own that
 call one of 24 names need the bound `std.Storable`. See the [0.5 upgrade guide](docs/upgrade/0.5.md).
 
 0.4.1 fixes issue #1: `KeysetQ.where_required(pred)` fails closed on empty, blank or empty-option

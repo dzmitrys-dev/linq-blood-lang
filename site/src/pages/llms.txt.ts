@@ -11,7 +11,7 @@ export const GET: APIRoute = async () => new Response(`# linq
 
 > A query library for the Blood language: LINQ operators for collections, lazy iterators and typed SQL for SQLite and PostgreSQL.
 
-linq 0.5.0 is pre-alpha and needs Blood 0.0.26. With Blood 0.0.24 or 0.0.25 use linq 0.4.1. Blood's TLS and cryptography are unaudited.
+linq 0.5.0 is pre-alpha and works with Blood 0.0.24, 0.0.25 and 0.0.26. Blood's TLS and cryptography are unaudited.
 
 ## Works today
 
