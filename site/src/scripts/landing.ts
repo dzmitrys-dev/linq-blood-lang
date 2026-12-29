@@ -92,6 +92,6 @@ if (navigator.clipboard) {
   copy.addEventListener('click', async () => {
     const done = await navigator.clipboard.writeText($('#install').textContent!).then(() => true, () => false);
     copy.textContent = done ? 'Copied' : 'Copy failed: select the text';
-    setTimeout(() => (copy.textContent = 'Copy command'), 2000);
+    setTimeout(() => (copy.textContent = 'Copy commands'), 2000);
   });
 }
