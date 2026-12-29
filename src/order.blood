@@ -334,7 +334,7 @@ pub fn Ordered.group_by<T, K: std.Eq + std.Hash>(move o: Ordered<T>, key: T -> K
 /// Inner join by key (C# `Join`), preserving outer order then inner match order and
 /// dropping the tie-group metadata.
 /// Example: `linq.from_vec(std.slice.to_vec([2u64, 1])).order_by({ x => x }).join(linq.from_vec(std.slice.to_vec([2u64, 3])), { x => x }, { y => y }, { move x, move y => (x, y) }).to_vec()` -> `[(2, 2)]`.
-pub fn Ordered.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>(
+pub fn Ordered.join<T: std.Clone, I: std.Clone + std.Storable, K: std.Eq + std.Hash, R>(
     move o: Ordered<T>,
     move inner: Seq<I>,
     outer_key: T -> K,
@@ -347,7 +347,7 @@ pub fn Ordered.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>(
 /// Group join by key (C# `GroupJoin`), yielding one bucket per outer element in outer
 /// order and dropping the tie-group metadata.
 /// Example: `linq.from_vec(std.slice.to_vec([2u64, 1])).order_by({ x => x }).group_join(linq.from_vec(std.slice.to_vec([2u64, 2])), { x => x }, { y => y }, { move x, move bucket => (x, bucket.len()) }).to_vec()` -> `[(1, 0), (2, 2)]`.
-pub fn Ordered.group_join<T, I: std.Clone, K: std.Eq + std.Hash, R>(
+pub fn Ordered.group_join<T, I: std.Clone + std.Storable, K: std.Eq + std.Hash, R>(
     move o: Ordered<T>,
     move inner: Seq<I>,
     outer_key: T -> K,
@@ -484,7 +484,7 @@ pub fn Ordered.max_by<T, K: std.Ord>(move o: Ordered<T>, key: T -> K) -> Option<
 /// Left fold in the current order (C# `Aggregate`); the callback may fail (`fails E`)
 /// and the first failure propagates via `?`.
 /// Example: `linq.from_vec(std.slice.to_vec([2u64, 1, 3])).order_by({ x => x }).aggregate(0u64, { move a, move x => a + x })` -> `6`.
-pub fn Ordered.aggregate<T, A>(move o: Ordered<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
+pub fn Ordered.aggregate<T, A: std.Storable>(move o: Ordered<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
     o.seq.aggregate(move init, f)?
 }
 

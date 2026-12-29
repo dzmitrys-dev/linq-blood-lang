@@ -14,7 +14,7 @@
   "license": "MIT",
   "blood": {
     "testedVersions": ["0.0.24", "0.0.25"],
-    "notes": "Targets Blood 0.0.25 pre-alpha with no backward-compatibility guarantee before 1.0."
+    "notes": "0.4.1 does not compile with Blood 0.0.26; main does. Pre-alpha with no backward-compatibility guarantee before 1.0."
   },
   "platforms": ["linux"],
   "maturity": "experimental",
@@ -36,7 +36,7 @@
   },
   "safety": {
     "notes": [
-      "Blood 0.0.25 and this package are pre-alpha; pkg/sql PostgreSQL/TLS adapters are unaudited and test-only in this repository."
+      "Blood and this package are pre-alpha; pkg/sql PostgreSQL/TLS adapters are unaudited and test-only in this repository."
     ]
   }
 }

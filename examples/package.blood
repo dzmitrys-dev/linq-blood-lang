@@ -4,6 +4,7 @@ Package {
     src: "src"
     deps: [
         Dep { name: "linq", source: .Path { path: ".." }, caps: [.Clock] }
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
         Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
     ]
 }

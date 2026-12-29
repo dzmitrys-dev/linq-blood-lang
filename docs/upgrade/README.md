@@ -9,6 +9,7 @@ People and coding agents read the same text. Most of linq is called with dots, a
 ## Guides
 
 - [0.1 to 0.2](0.2.md) — [rules file](0.2.blood)
+- [0.4 to 0.5](0.5.md), not released yet — no rules file, because a tool cannot add the bound
 
 ## Write a guide
 

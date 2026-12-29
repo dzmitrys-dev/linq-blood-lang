@@ -18,7 +18,7 @@ pub fn Lazy.to_vec<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Vec<T> {
 /// accepted because the terminal executes immediately; stored lazy adapter
 /// callbacks remain capture-free `fn` pointers.
 /// Example: `linq.iter.from(0u64..4u64).aggregate(0u64, { move a, move x => a + x })` -> `6`.
-pub fn Lazy.aggregate<I: std.Iter<T>, T, A>(move s: Lazy<I, T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
+pub fn Lazy.aggregate<I: std.Iter<T>, T: std.Storable, A: std.Storable>(move s: Lazy<I, T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
     let acc = move init
     let it = move s
     while std.Iter.next(mut it) is .Some(x) {
@@ -65,7 +65,7 @@ pub fn Lazy.count_where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) 
 /// executes immediately; stored lazy adapter callbacks stay capture-free `fn`
 /// pointers.
 /// Example: `linq.iter.from(0u64..3u64).each({ move _x => () })`.
-pub fn Lazy.each<I: std.Iter<T>, T>(move s: Lazy<I, T>, f: (move T) -> () fails E) fails E {
+pub fn Lazy.each<I: std.Iter<T>, T: std.Storable>(move s: Lazy<I, T>, f: (move T) -> () fails E) fails E {
     let it = move s
     while std.Iter.next(mut it) is .Some(x) {
         f(x)?
@@ -81,7 +81,7 @@ pub fn Lazy.each<I: std.Iter<T>, T>(move s: Lazy<I, T>, f: (move T) -> () fails 
 /// accepted at the terminal.
 /// Streaming terminal over the one-shot pipeline.
 /// Example: `linq.iter.from(0u64..3u64).to_map({ x => x }, { move x => x * 10u64 })?`.
-pub fn Lazy.to_map<I: std.Iter<T>, T, K: std.Eq + std.Hash, V>(move s: Lazy<I, T>, key: T -> K, val: (move T) -> V) -> Map<K, V> fails { linq.Error } {
+pub fn Lazy.to_map<I: std.Iter<T>, T: std.Storable, K: std.Eq + std.Hash, V>(move s: Lazy<I, T>, key: T -> K, val: (move T) -> V) -> Map<K, V> fails { linq.Error } {
     let out: Map<K, V> = Map.new()
     let it = move s
     while std.Iter.next(mut it) is .Some(x) {
@@ -176,7 +176,7 @@ pub fn Lazy.find<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> Opti
 /// accepted because the terminal executes immediately while stored lazy
 /// adapter callbacks remain capture-free `fn` pointers.
 /// Example: `linq.iter.from(0u64..4u64).find_map({ move x => if x % 2 == 0 { .Some(x) } else { .None } })` -> `.Some(0)`.
-pub fn Lazy.find_map<I: std.Iter<T>, T, U>(move s: Lazy<I, T>, f: (move T) -> Option<U>) -> Option<U> {
+pub fn Lazy.find_map<I: std.Iter<T>, T: std.Storable, U>(move s: Lazy<I, T>, f: (move T) -> Option<U>) -> Option<U> {
     let it = move s
     while std.Iter.next(mut it) is .Some(x) {
         if f(x) is .Some(v) {

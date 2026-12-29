@@ -15,7 +15,10 @@ Version 0.4.1 is pre-alpha. The interface can change before 1.0.
 
 ## Known defects in 0.4.1
 
-None. The four SQL defects of 0.1.0 are fixed: `count()` counts the rows the query returns, `desc()`
+It does not compile with Blood 0.0.26, which refuses some calls of a function parameter. The fix is on `main` and
+comes with the next version: see the [0.5 upgrade guide](/linq-blood-lang/docs/upgrade/0-5/).
+
+The four SQL defects of 0.1.0 are fixed: `count()` counts the rows the query returns, `desc()`
 uses a PostgreSQL index, integer `sum`/`avg` decode as numbers, and typed columns from another table
 are rejected before the query runs. 0.3.0 adds rows/relations, keyset paging, versioned updates and
 chunked writes; 0.4.1 fixes fail-closed `where_required` on keyset pages. See the [changelog](/linq-blood-lang/docs/changelog/) and the
@@ -23,7 +26,7 @@ chunked writes; 0.4.1 fixes fail-closed `where_required` on keyset pages. See th
 
 ## Tested with
 
-- Blood 0.0.25 on Linux; 0.4.1 was released on 0.0.24. macOS and Windows are not tested yet.
+- Blood 0.0.24 and 0.0.25 on Linux for 0.4.1; the unreleased code on Blood 0.0.26. macOS and Windows are not tested yet.
 - SQLite in memory: queries run in the tests.
 - PostgreSQL: golden SQL and `sql.Recorder` tests run everywhere, and CI runs the shared query suite on live PostgreSQL 14 and 18 plus PgBouncer transaction mode. Set `LINQ_PG_URL` to run the live tests locally. Production proof and measured numbers are on the [production proof page](/linq-blood-lang/docs/reference/production-proof/).
 

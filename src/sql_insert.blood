@@ -409,7 +409,7 @@ pub fn InsertQ.exec<T>(q: InsertQ<T>) -> i64 needs { sql.Db } fails { sql.Error 
 /// validated/quoted through `push_ident`) unless `returning_star()` was called, requires
 /// `DialectCaps.has_returning`, fails `sql.Error.Usage` on empty `R.columns()`, and propagates
 /// `sql.Error`. Call with a binding annotation (`let row: T = q.returning_one()?`) because Blood
-/// 0.0.25 requires all type arguments on generic-receiver methods.
+/// 0.0.26 requires all type arguments on generic-receiver methods.
 /// Example: `let row: User = linq.sql.insert<User>().set(User.c().email, "a@example.com").returning_one()?;`.
 pub fn InsertQ.returning_one<T, R: sql.Row>(q: InsertQ<T>) -> R needs { sql.Db } fails { sql.Error } {
     match q.err {

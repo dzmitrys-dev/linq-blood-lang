@@ -21,6 +21,9 @@ function body(text) {
   return open.join(' ').replace(/\s+/g, ' ').trim();
 }
 
+// Blood 0.0.26 prints the namespace in front of a function name, older versions do not.
+const short = (sig) => sig.replace(/^(pub fn )(?:[a-z_]\w*\.)+/, '$1');
+
 function current() {
   const symbols = blood('map', '--sig', '--json', 'src').sigs.filter((s) => s.visibility === 'pub');
   if (symbols.length === 0) throw new Error('blood map returned no public names: run it in the package root');
@@ -28,7 +31,7 @@ function current() {
   const bodies = new Map(blood('show', '--json', ...types).items.map((item) => [item.name, body(item.text)]));
   const missing = types.filter((name) => !bodies.has(name));
   if (missing.length > 0) throw new Error(`blood show did not print ${missing.join(', ')}`);
-  return new Map(symbols.map((s) => [`${s.kind} ${s.name}`, bodies.get(s.name) ?? s.sig.replace(/\s+/g, ' ')]));
+  return new Map(symbols.map((s) => [`${s.kind} ${s.name}`, bodies.get(s.name) ?? short(s.sig.replace(/\s+/g, ' '))]));
 }
 
 const parse = (version) => version.split('.').map(Number);

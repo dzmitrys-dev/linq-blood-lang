@@ -59,7 +59,7 @@ pub struct SelectIt<I, T, U> {
     priv f: fn(move T) -> U
 }
 
-impl<I: std.Iter<T>, T, U> std.Iter<U> for SelectIt<I, T, U> {
+impl<I: std.Iter<T>, T: std.Storable, U> std.Iter<U> for SelectIt<I, T, U> {
     fn next(mut s: SelectIt<I, T, U>) -> Option<U> {
         let x = std.Iter.next(mut s.inner)?
         let f = s.f
@@ -71,7 +71,7 @@ impl<I: std.Iter<T>, T, U> std.Iter<U> for SelectIt<I, T, U> {
 /// The callback takes ownership of the element (`fn(move T) -> U`); streaming
 /// and zero-allocation, preserving encounter order.
 /// Example: `linq.iter.from(0u64..3u64).select({ move x => x * 2 }).to_vec()` -> `[0, 2, 4]`.
-pub fn Lazy.select<I: std.Iter<T>, T, U>(move s: Lazy<I, T>, f: fn(move T) -> U) -> Lazy<SelectIt<I, T, U>, U> {
+pub fn Lazy.select<I: std.Iter<T>, T: std.Storable, U>(move s: Lazy<I, T>, f: fn(move T) -> U) -> Lazy<SelectIt<I, T, U>, U> {
     Lazy { inner: SelectIt { inner: s.inner, f: f } }
 }
 
@@ -83,7 +83,7 @@ pub struct FilterMapIt<I, T, U> {
     priv f: fn(move T) -> Option<U>
 }
 
-impl<I: std.Iter<T>, T, U> std.Iter<U> for FilterMapIt<I, T, U> {
+impl<I: std.Iter<T>, T: std.Storable, U> std.Iter<U> for FilterMapIt<I, T, U> {
     fn next(mut s: FilterMapIt<I, T, U>) -> Option<U> {
         loop {
             let x = std.Iter.next(mut s.inner)?
@@ -101,7 +101,7 @@ impl<I: std.Iter<T>, T, U> std.Iter<U> for FilterMapIt<I, T, U> {
 /// fusion; C# `Where` + `Select`, no direct System.Linq name). Streaming and
 /// zero-allocation, preserving encounter order and skipping `.None`.
 /// Example: `linq.iter.from(0u64..4u64).filter_map({ move x => if x % 2 == 0 { .Some(x) } else { .None } }).to_vec()` -> `[0, 2]`.
-pub fn Lazy.filter_map<I: std.Iter<T>, T, U>(move s: Lazy<I, T>, f: fn(move T) -> Option<U>) -> Lazy<FilterMapIt<I, T, U>, U> {
+pub fn Lazy.filter_map<I: std.Iter<T>, T: std.Storable, U>(move s: Lazy<I, T>, f: fn(move T) -> Option<U>) -> Lazy<FilterMapIt<I, T, U>, U> {
     Lazy { inner: FilterMapIt { inner: s.inner, f: f } }
 }
 
@@ -115,7 +115,7 @@ pub struct SelectManyIt<I, J, T, U> {
     priv cur: Option<J>
 }
 
-impl<I: std.Iter<T>, J: std.Iter<U>, T, U> std.Iter<U> for SelectManyIt<I, J, T, U> {
+impl<I: std.Iter<T>, J: std.Iter<U> + std.Storable, T: std.Storable, U> std.Iter<U> for SelectManyIt<I, J, T, U> {
     fn next(mut s: SelectManyIt<I, J, T, U>) -> Option<U> {
         loop {
             let cur_opt = move s.cur
@@ -152,7 +152,7 @@ impl<I: std.Iter<T>, J: std.Iter<U>, T, U> std.Iter<U> for SelectManyIt<I, J, T,
 /// the callback returns any `J: std.Iter<U>` (`fn(move T) -> J`), streaming
 /// and zero-allocation; inner items are yielded before the next outer item.
 /// Example: `linq.iter.from(0u64..2u64).select_many({ move x => linq.iter.from(0u64..x) }).to_vec()` -> `[0]`.
-pub fn Lazy.select_many<I: std.Iter<T>, J: std.Iter<U>, T, U>(move s: Lazy<I, T>, f: fn(move T) -> J) -> Lazy<SelectManyIt<I, J, T, U>, U> {
+pub fn Lazy.select_many<I: std.Iter<T>, J: std.Iter<U> + std.Storable, T: std.Storable, U>(move s: Lazy<I, T>, f: fn(move T) -> J) -> Lazy<SelectManyIt<I, J, T, U>, U> {
     Lazy { inner: SelectManyIt { inner: s.inner, f: f, cur: .None } }
 }
 

@@ -5,7 +5,7 @@ namespace linq.sql
 /// execution analogue). Renders through `to_query_for(sql.Db.dialect())` so dialect gates,
 /// dialect-native offset and the bind-limit check apply before `sql.Query.query_as` runs;
 /// deferred builder errors fail before any SQL executes. Call with a binding annotation
-/// (`let rows: Vec<T> = q.query_as()?`) because Blood 0.0.25 requires all type arguments on
+/// (`let rows: Vec<T> = q.query_as()?`) because Blood 0.0.26 requires all type arguments on
 /// generic-receiver methods. `sql.Row` decode follows pkg/sql rules: missing or duplicate
 /// requested columns fail `sql.Error.Decode`, extra columns are ignored, and `Option<T>` maps
 /// SQL `NULL`.

@@ -2,7 +2,7 @@
 
 Form S is the typed SQL surface of `linq`, implemented in namespace `linq.sql`
 (`src/sql_expr.blood` and `src/sql_select.blood`) over the runtime dependency
-`pkg/sql`. It lets a Blood 0.0.25 developer model tables and columns with
+`pkg/sql`. It lets a Blood 0.0.26 developer model tables and columns with
 `@derive(sql.Table)` / `sql.Col<T>` and build complete SELECT queries —
 predicates, projections, joins, grouping and aggregates, subqueries, CTEs, set
 operations and scalar expressions — rendering safe, dialect-aware SQL with
@@ -15,7 +15,7 @@ vocabulary, naming rules and C# System.Linq mapping live in
 
 ## Overview
 
-Form S covers the complete SQL lifecycle on Blood 0.0.25: the typed
+Form S covers the complete SQL lifecycle on Blood 0.0.26: the typed
 table/column model, the SELECT builder rendered to `(str, Vec<sql.Val>)`
 through `build(dialect)`, `to_sql(dialect)`, `to_query()`,
 `to_query_for(dialect)` and `with_prepare(mode)`, the typed write builders
@@ -420,7 +420,7 @@ preparation.
 - `SelectQ.into<T, R>(...)` replaces the projections with one static-shape column per
   `R.columns()` entry. With a known main table (`T: sql.Table`, no joins, not an opaque source),
   unknown columns fail with deferred `sql.Error.Usage` before any database query. Joined/opaque
-  sources skip membership validation (prefer `select_joined` there). Because Blood 0.0.25 needs
+  sources skip membership validation (prefer `select_joined` there). Because Blood 0.0.26 needs
   all type arguments on generic-receiver methods, call `.into<SourceTable, RowType>()`.
 - `Joined<A, B>` is a `sql.Row` pair with `pub left: A` and `pub right: Option<B>`; its requested
   columns are `a_<col>` and `b_<col>`. `SelectQ.select_joined<T, A, B>("a", "b")` replaces the
@@ -459,7 +459,7 @@ preparation.
   otherwise deferred `sql.Error.Usage` is recorded before any database call. Cursor values bind as
   parameters and predicates use prefix-safe lexicographic comparisons; the ORDER BY matches the
   index directions. Joined/opaque sources skip metadata validation (documented limit); `each_batch`
-  needs the key columns projected and explicit type arguments in Blood 0.0.25.
+  needs the key columns projected and explicit type arguments in Blood 0.0.26.
 - **Versioned update:** `UpdateQ.versioned(col, seen)` returns `VersionedUpdateQ<T>` and adds the
   optimistic-concurrency predicate atomically to the UPDATE. `exec_versioned()` returns
   `UpdateOutcome.Updated { rows }`, `UpdateOutcome.Stale` (the row exists but the version differs)
@@ -708,7 +708,7 @@ There are **no free execution functions** (`exec`, `query_as`, `query_one`,
 names would shadow `pkg/sql` in `namespace linq` — and there is no
 `SelectQ.exec`. Use the builder methods only.
 
-**Annotated binding inference (Blood 0.0.25).** Generic-receiver methods with
+**Annotated binding inference (Blood 0.0.26).** Generic-receiver methods with
 their own `R`/`U` type parameter cannot be called with a partial type-argument
 list (`q.query_as<User>()` fails to compile: the compiler requires all type
 arguments on generic-receiver methods). Bind the result to a typed local

@@ -512,7 +512,7 @@ pub fn KeysetQ.query_as<T, R: sql.Row>(q: KeysetQ<T>) -> Vec<R> needs { sql.Db }
 /// receives each batch and may fail with `E`; `f` is executed inline and never stored.
 /// fails `sql.Error` (keyset validation, deferred builder errors, dialect gates, bind limit and decode errors) and `E` from the callback.
 /// Example: `let n: u64 = linq.sql.from<User>().keyset().key_asc(User.c().id).each_batch(500, { move batch: Vec<User> => () })?;`.
-pub fn KeysetQ.each_batch<T, R: sql.Row, E>(
+pub fn KeysetQ.each_batch<T, R: sql.Row + std.Storable, E>(
     q: KeysetQ<T>,
     batch_size: u64,
     f: (move Vec<R>) -> () fails E
@@ -566,12 +566,12 @@ pub fn KeysetQ.each_batch<T, R: sql.Row, E>(
         let nrows: u64 = rows.items.len()
         if nrows == 0u64 { break }
         let key_map: Vec<u32> = sql.resolve_columns(key_names.view_of(), rows.columns.view_of())?
-        let cols: Vec<str> = R.columns()
+        let cols: Vec<str> = sql.Row.columns<R>()
         let row_map: Vec<u32> = sql.resolve_columns(cols.view_of(), rows.columns.view_of())?
         let row_map_view: [u32] = row_map.view_of()
         let batch: Vec<R> = Vec.with_capacity<R>(nrows)
         for i in 0u64..nrows {
-            batch.push(R.from_indexed(rows.items[i], row_map_view)?)
+            batch.push(sql.Row.from_indexed<R>(rows.items[i], row_map_view)?)
         }
         let next_cursor: Vec<sql.Val> = Vec.with_capacity<sql.Val>(key_map.len())
         for i in 0u64..key_map.len() {

@@ -499,7 +499,7 @@ pub fn Seq.max_by<T, K: std.Ord>(move s: Seq<T>, key: T -> K) -> Option<T> {
 /// propagates via `?`. An infallible callback still unifies with no failure row on
 /// the caller.
 /// Example: `linq.from_vec(std.slice.to_vec([1u64, 2, 3])).aggregate(0u64, { move a, move x => a + x })` -> `6`.
-pub fn Seq.aggregate<T, A>(move s: Seq<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
+pub fn Seq.aggregate<T, A: std.Storable>(move s: Seq<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E {
     let acc = move init
     for x in move s.items {
         acc = f(acc, x)?
