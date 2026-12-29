@@ -1,3 +1,5 @@
+[![BloodPkg](https://bloodpkg.org/badge/dzmitrys-dev/linq-blood-lang.svg)](https://bloodpkg.org/pkg/dzmitrys-dev/linq-blood-lang/)
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/linq-logo-on-dark.svg">
