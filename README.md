@@ -54,19 +54,14 @@ pub fn sql_people() -> Vec<demo.Person> needs { sql.Db } fails { sql.Error } {
 
 ## Install
 
-Add this line to the `grants` list in your `package.blood`. A new package has no list yet, so write
-`grants: [ ... ]` around it. It lets Blood's `sql` package read the clock:
-
-<!-- not compiled: a line of package.blood -->
-```blood
-Grant { via: ["linq", "sql"], caps: [.Clock] }
-```
-
-Then run:
+Run this in the folder of your `package.blood`:
 
 ```sh
+blood pkg add sql --caps Clock
 blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.5.0 --name linq --caps Clock
 ```
+
+linq uses Blood's own `sql` package, which reads the clock. That is why both commands name `Clock`.
 
 The [quickstart](https://dzmitrys-dev.github.io/linq-blood-lang/docs/quickstart/) goes from an empty
 folder to a passing test. To run SQL, you also need a
@@ -85,8 +80,8 @@ Start with `linq`. Take another one when you have the reason in the table.
 
 ## What changed since 0.2.0
 
-0.5.0 moves to Blood 0.0.26. Generic functions of your own that call one of 24 names need the bound `std.Storable`;
-other code stays as it is. See the [0.5 upgrade guide](docs/upgrade/0.5.md).
+0.5.0 moves to Blood 0.0.26. Your `package.blood` declares `sql` now, and generic functions of your own that
+call one of 24 names need the bound `std.Storable`. See the [0.5 upgrade guide](docs/upgrade/0.5.md).
 
 0.4.1 fixes issue #1: `KeysetQ.where_required(pred)` fails closed on empty, blank or empty-option
 scopes before any query or `each_batch` database call, and a `SelectQ.where_required(pred)` guard is

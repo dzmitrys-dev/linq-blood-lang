@@ -67,6 +67,7 @@ pub fn sql_people() -> Vec<demo.Person> needs { sql.Db } fails { sql.Error } {
 - An optional filter: `linq.sql.opt(value, { v => linq.sql.eq(col, v) })`.
 - See the text without a database: `q.build(.Sqlite)?` or `q.build(.Postgres)?`.
 - Never build SQL text by hand, and never pass user input to `sql.frag` or `sql.unsafe_raw`.
+- `package.blood` declares `sql` beside `linq` (`blood pkg add sql --caps Clock`), without a `Grant` for `["linq", "sql"]`.
 - To run SQL you need an adapter in `package.blood`. After you add it, run `blood pkg lock`.
 
 ## 0.2.0 SQL rules and limits

@@ -28,8 +28,8 @@ const forms = [
 const samples = recorded.samples as Record<string, string>;
 if (new Set(forms.map((f) => samples[f.out])).size !== 1) throw new Error('the four forms gave different answers');
 
-const install = `blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.5.0 --name linq --caps Clock`;
-const grant = `Grant { via: ["linq", "sql"], caps: [.Clock] }`;
+const install = `blood pkg add sql --caps Clock
+blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.5.0 --name linq --caps Clock`;
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -200,11 +200,9 @@ const jsonLd = {
     <footer class="slab">
       <div class="start">
         <h2>Add it to a package</h2>
-        <p>Put this line in the <code>grants</code> list of your <code>package.blood</code>. A new package has no list yet: <a href={`${base}/docs/quickstart/`}>see the quickstart</a>. It lets the SQL package read the clock.</p>
-        <pre tabindex="0"><code>{grant}</code></pre>
-        <p>Then run:</p>
+        <p>linq uses the <code>sql</code> package of Blood, which reads the clock. The <a href={`${base}/docs/quickstart/`}>quickstart</a> starts from an empty folder.</p>
         <pre tabindex="0"><code id="install">{install}</code></pre>
-        <button type="button" id="copy" hidden>Copy command</button>
+        <button type="button" id="copy" hidden>Copy commands</button>
       </div>
       <nav aria-label="Footer">
         <a href={`${base}/docs/`}>Documentation</a>

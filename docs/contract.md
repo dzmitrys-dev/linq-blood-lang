@@ -1311,15 +1311,11 @@ new dependency (`pkg/sql` remains the only runtime dependency).
 - Build-only consumer manifest:
 
   ```text
-  Dep { name: "linq", caps: [.Clock] }
+  Dep { name: "sql", source: .Blood, caps: [.Clock] }
+  Dep { name: "linq", source: .Git { ... }, caps: [.Clock] }
   ```
 
-  ```text
-  Grant { via: ["linq", "sql"], caps: [.Clock] }
-  ```
-
-  A fresh Git consumer with those lines (and `Dep { name: "linq", source:
-  .Git { ... }, caps: [.Clock] }`) resolves `pkg: 2 verified dependencies`
+  A fresh Git consumer with those lines resolves `pkg: 2 verified dependencies`
   and passes `blood check`. Build paths require only these lines.
 - Execution adapter manifest: SQLite adds
   `Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }`

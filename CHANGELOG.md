@@ -10,9 +10,12 @@ version can change the interface. [STABILITY.md](STABILITY.md) says what you can
 ### Changed
 
 - **Breaking:** 24 names that pass a moved value to your function now ask for `std.Storable`, because Blood 0.0.26
-  refuses the call without it. Only generic code that calls them must change: see
+  refuses the call without it. Generic code that calls them must change, and values that hold a function are refused: see
   [storable callbacks](docs/upgrade/0.5.md#linq-0-5-storable-callbacks).
+- **Breaking:** an app that names `sql.Table`, `sql.Db` or another part of `sql` declares the package `sql` itself. Blood 0.0.26
+  asks for it: see [declare sql](docs/upgrade/0.5.md#linq-0-5-declare-sql).
 - **Breaking:** linq needs Blood 0.0.26. For Blood 0.0.24 and 0.0.25 stay on 0.4.1, which does not compile with 0.0.26.
+- linq installs with two commands. The `Grant` line is not needed any more.
 - The sample app stays on linq 0.3.0 and Blood 0.0.25.
 
 ## 0.4.1 - 2026-12-27

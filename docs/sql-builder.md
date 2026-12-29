@@ -852,16 +852,12 @@ and `.Stdio` in addition to `.Clock`. With the ceiling omitted, the build-only
 consumer manifest is:
 
 ```text
-Dep { name: "linq", caps: [.Clock] }
+Dep { name: "sql", source: .Blood, caps: [.Clock] }
+Dep { name: "linq", source: .Git { ... }, caps: [.Clock] }
 ```
 
-```text
-Grant { via: ["linq", "sql"], caps: [.Clock] }
-```
-
-The `.Clock` capability covers the transitive `pkg/sql` dependency; a fresh
-Git consumer (`Dep { name: "linq", source: .Git { ... }, caps: [.Clock] }`
-plus the grant above) resolves `pkg: 2 verified dependencies` (`linq` and
+Blood 0.0.26 asks a package to declare every package that it names, and your code names `sql.Table`,
+`sql.Db` or `sql.Error`. A fresh Git consumer with these lines resolves `pkg: 2 verified dependencies` (`linq` and
 `sql`) and passes `blood check`. The build path (`linq.sql` builders and
 `build`/`to_sql`/`to_query`/`to_query_for`) needs only these two lines — no
 database adapter and no extra capability.

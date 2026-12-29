@@ -14,29 +14,17 @@ blood new people
 cd people
 ```
 
-## 2. Allow the clock
-
-linq depends on Blood's own `sql` package, which reads the clock. Blood asks you to allow that in
-`package.blood`.
-
-A new package has no `grants` yet, so write the whole list before the last `}`:
-
-```blood
-grants: [
-    Grant { via: ["linq", "sql"], caps: [.Clock] }
-]
-```
-
-## 3. Add linq
+## 2. Add linq
 
 ```sh
+blood pkg add sql --caps Clock
 blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.5.0 --name linq --caps Clock
 ```
 
-Without the line from step 2, the command stops with `authority approval required`, prints the line,
-and changes nothing.
+linq uses Blood's own `sql` package, which reads the clock, so both commands allow `Clock`. If the second command
+stops with `authority approval required`, the first one is missing.
 
-## 4. Ask a question
+## 3. Ask a question
 
 Add this to `main.blood`:
 
