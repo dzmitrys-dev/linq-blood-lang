@@ -1,12 +1,11 @@
 ---
 title: "Install linq and write a first query"
-description: "Add the linq package to a Blood project and run a first query over a list. You need Blood 0.0.25."
+description: "Add the linq package to a Blood project and run a first query over a list. You need Blood 0.0.26."
 sidebar:
   label: "Quickstart"
 ---
 
-You need [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25) and Clang 16 or newer. linq 0.4.1 does not compile
-with Blood 0.0.26; the next version will.
+You need [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26) and Clang 16 or newer.
 
 ## 1. Make a package
 
@@ -31,7 +30,7 @@ grants: [
 ## 3. Add linq
 
 ```sh
-blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.4.1 --name linq --caps Clock
+blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.5.0 --name linq --caps Clock
 ```
 
 Without the line from step 2, the command stops with `authority approval required`, prints the line,

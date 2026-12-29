@@ -5,13 +5,15 @@ version can change the interface. [STABILITY.md](STABILITY.md) says what you can
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-29
+
 ### Changed
 
 - **Breaking:** 24 names that pass a moved value to your function now ask for `std.Storable`, because Blood 0.0.26
   refuses the call without it. Only generic code that calls them must change: see
   [storable callbacks](docs/upgrade/0.5.md#linq-0-5-storable-callbacks).
-- Development and CI use Blood 0.0.26. 0.4.1 works with Blood 0.0.24 and 0.0.25 and does not compile with 0.0.26.
-- The sample app uses Blood 0.0.25, because it takes a released linq.
+- **Breaking:** linq needs Blood 0.0.26. For Blood 0.0.24 and 0.0.25 stay on 0.4.1, which does not compile with 0.0.26.
+- The sample app stays on linq 0.3.0 and Blood 0.0.25.
 
 ## 0.4.1 - 2026-12-27
 

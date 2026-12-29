@@ -28,7 +28,7 @@ const forms = [
 const samples = recorded.samples as Record<string, string>;
 if (new Set(forms.map((f) => samples[f.out])).size !== 1) throw new Error('the four forms gave different answers');
 
-const install = `blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.4.1 --name linq --caps Clock`;
+const install = `blood pkg add github:dzmitrys-dev/linq-blood-lang@v0.5.0 --name linq --caps Clock`;
 const grant = `Grant { via: ["linq", "sql"], caps: [.Clock] }`;
 
 const jsonLd = {
@@ -90,7 +90,7 @@ const jsonLd = {
             <p>
               Write <code>where</code>, <code>order_by</code> and <code>select</code> over a list, a lazy stream or a
               database table. In SQL, every value is sent separately from the text. For{' '}
-              <a href="https://github.com/anomalyco/blood">Blood</a> 0.0.25, <span class="keep">pre-alpha</span>.
+              <a href="https://github.com/anomalyco/blood">Blood</a> 0.0.26, <span class="keep">pre-alpha</span>.
             </p>
             <a class="action" href={`${base}/docs/quickstart/`}>Get started</a>
           </div>
@@ -183,7 +183,7 @@ const jsonLd = {
       </section>
 
       <section class="status" id="status" aria-labelledby="status-title">
-        <h2 id="status-title">Pre-alpha: what works in 0.4.1 and what comes next</h2>
+        <h2 id="status-title">Pre-alpha: what works in 0.5.0 and what comes next</h2>
         <div class="lists">
           <div>
             <h3>Works today</h3>

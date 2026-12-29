@@ -1,6 +1,6 @@
 # Security
 
-linq 0.4.1 is pre-alpha. Its limits are on the
+linq 0.5.0 is pre-alpha. Its limits are on the
 [safety page](https://dzmitrys-dev.github.io/linq-blood-lang/docs/safety/). Blood's TLS and cryptography are
 unaudited.
 

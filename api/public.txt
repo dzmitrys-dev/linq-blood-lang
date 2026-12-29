@@ -1,11 +1,11 @@
-0.4.1
+0.5.0
 enum linq.Error	@derive(Copy, Eq, Show) pub enum Error { DuplicateKey, MultipleMatches }
 enum linq.sql.CompareOp	@derive(Copy, Eq, Show) pub enum CompareOp { Eq, Ne, Lt, Le, Gt, Ge }
 enum linq.sql.ConflictMode	@derive(Copy, Eq, Show) pub enum ConflictMode { None, DoNothing, DoUpdate }
 enum linq.sql.LockMode	@derive(Copy, Eq, Show) pub enum LockMode { ForUpdate, SkipLocked, NoWait }
 enum linq.sql.SetOp	@derive(Copy, Eq, Show) pub enum SetOp { Union, UnionAll, Intersect, IntersectAll, Except, ExceptAll }
 enum linq.sql.UpdateOutcome	@derive(Copy, Eq, Show) pub enum UpdateOutcome { Updated { rows: i64 }, Stale, NotFound }
-fn linq.Ordered.aggregate	pub fn Ordered.aggregate<T, A>(move o: Ordered<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E
+fn linq.Ordered.aggregate	pub fn Ordered.aggregate<T, A: std.Storable>(move o: Ordered<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E
 fn linq.Ordered.all_where	pub fn Ordered.all_where<T>(move o: Ordered<T>, keep: T -> bool) -> bool
 fn linq.Ordered.any	pub fn Ordered.any<T>(move o: Ordered<T>) -> bool
 fn linq.Ordered.any_where	pub fn Ordered.any_where<T>(move o: Ordered<T>, keep: T -> bool) -> bool
@@ -32,11 +32,11 @@ fn linq.Ordered.first	pub fn Ordered.first<T>(move o: Ordered<T>) -> T fails { s
 fn linq.Ordered.first_opt	pub fn Ordered.first_opt<T>(move o: Ordered<T>) -> Option<T>
 fn linq.Ordered.first_or_default	pub fn Ordered.first_or_default<T: std.Default>(move o: Ordered<T>) -> T
 fn linq.Ordered.group_by	pub fn Ordered.group_by<T, K: std.Eq + std.Hash>(move o: Ordered<T>, key: T -> K) -> Map<K, Vec<T>>
-fn linq.Ordered.group_join	pub fn Ordered.group_join<T, I: std.Clone, K: std.Eq + std.Hash, R>( move o: Ordered<T>, move inner: Seq<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move Vec<I>) -> R, ) -> Seq<R>
+fn linq.Ordered.group_join	pub fn Ordered.group_join<T, I: std.Clone + std.Storable, K: std.Eq + std.Hash, R>( move o: Ordered<T>, move inner: Seq<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move Vec<I>) -> R, ) -> Seq<R>
 fn linq.Ordered.index	pub fn Ordered.index<T>(move o: Ordered<T>) -> Seq<(u64, T)>
 fn linq.Ordered.intersect	pub fn Ordered.intersect<T: std.Eq + std.Hash>(move o: Ordered<T>, move other: Seq<T>) -> Seq<T>
 fn linq.Ordered.intersect_by	pub fn Ordered.intersect_by<T, K: std.Eq + std.Hash>(move o: Ordered<T>, move other: Seq<T>, key: T -> K) -> Seq<T>
-fn linq.Ordered.join	pub fn Ordered.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>( move o: Ordered<T>, move inner: Seq<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move I) -> R, ) -> Seq<R>
+fn linq.Ordered.join	pub fn Ordered.join<T: std.Clone, I: std.Clone + std.Storable, K: std.Eq + std.Hash, R>( move o: Ordered<T>, move inner: Seq<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move I) -> R, ) -> Seq<R>
 fn linq.Ordered.last	pub fn Ordered.last<T>(move o: Ordered<T>) -> T fails { std.NotFound }
 fn linq.Ordered.last_opt	pub fn Ordered.last_opt<T>(move o: Ordered<T>) -> Option<T>
 fn linq.Ordered.max	pub fn Ordered.max<T: std.Ord>(move o: Ordered<T>) -> Option<T>
@@ -68,7 +68,7 @@ fn linq.Ordered.union	pub fn Ordered.union<T: std.Eq + std.Hash>(move o: Ordered
 fn linq.Ordered.union_by	pub fn Ordered.union_by<T, K: std.Eq + std.Hash>(move o: Ordered<T>, move other: Seq<T>, key: T -> K) -> Seq<T>
 fn linq.Ordered.where	pub fn Ordered.where<T>(move o: Ordered<T>, keep: T -> bool fails E) -> Seq<T> fails E
 fn linq.Ordered.zip	pub fn Ordered.zip<T, U>(move o: Ordered<T>, move other: Seq<U>) -> Seq<(T, U)>
-fn linq.Seq.aggregate	pub fn Seq.aggregate<T, A>(move s: Seq<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E
+fn linq.Seq.aggregate	pub fn Seq.aggregate<T, A: std.Storable>(move s: Seq<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E
 fn linq.Seq.all_where	pub fn Seq.all_where<T>(move s: Seq<T>, keep: T -> bool) -> bool
 fn linq.Seq.any	pub fn Seq.any<T>(move s: Seq<T>) -> bool
 fn linq.Seq.any_where	pub fn Seq.any_where<T>(move s: Seq<T>, keep: T -> bool) -> bool
@@ -103,11 +103,11 @@ fn linq.Seq.from_slice	pub fn Seq.from_slice<T: std.Clone>(xs: [T]) -> Seq<T>
 fn linq.Seq.from_str	pub fn Seq.from_str(s: str) -> Seq<std.text.Char>
 fn linq.Seq.from_vec	pub fn Seq.from_vec<T>(move items: Vec<T>) -> Seq<T>
 fn linq.Seq.group_by	pub fn Seq.group_by<T, K: std.Eq + std.Hash>(move s: Seq<T>, key: T -> K) -> Map<K, Vec<T>>
-fn linq.Seq.group_join	pub fn Seq.group_join<T, I: std.Clone, K: std.Eq + std.Hash, R>( move s: Seq<T>, move inner: Seq<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move Vec<I>) -> R, ) -> Seq<R>
+fn linq.Seq.group_join	pub fn Seq.group_join<T, I: std.Clone + std.Storable, K: std.Eq + std.Hash, R>( move s: Seq<T>, move inner: Seq<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move Vec<I>) -> R, ) -> Seq<R>
 fn linq.Seq.index	pub fn Seq.index<T>(move s: Seq<T>) -> Seq<(u64, T)>
 fn linq.Seq.intersect	pub fn Seq.intersect<T: std.Eq + std.Hash>(move s: Seq<T>, move other: Seq<T>) -> Seq<T>
 fn linq.Seq.intersect_by	pub fn Seq.intersect_by<T, K: std.Eq + std.Hash>(move s: Seq<T>, move other: Seq<T>, key: T -> K) -> Seq<T>
-fn linq.Seq.join	pub fn Seq.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>( move s: Seq<T>, move inner: Seq<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move I) -> R, ) -> Seq<R>
+fn linq.Seq.join	pub fn Seq.join<T: std.Clone, I: std.Clone + std.Storable, K: std.Eq + std.Hash, R>( move s: Seq<T>, move inner: Seq<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move I) -> R, ) -> Seq<R>
 fn linq.Seq.last	pub fn Seq.last<T>(move s: Seq<T>) -> T fails { std.NotFound }
 fn linq.Seq.last_opt	pub fn Seq.last_opt<T>(move s: Seq<T>) -> Option<T>
 fn linq.Seq.max	pub fn Seq.max<T: std.Ord>(move s: Seq<T>) -> Option<T>
@@ -147,7 +147,7 @@ fn linq.from_set	pub fn from_set<T: std.Clone>(move s: Set<T>) -> Seq<T>
 fn linq.from_slice	pub fn from_slice<T: std.Clone>(xs: [T]) -> Seq<T>
 fn linq.from_str	pub fn from_str(s: str) -> Seq<std.text.Char>
 fn linq.from_vec	pub fn from_vec<T>(move items: Vec<T>) -> Seq<T>
-fn linq.iter.Lazy.aggregate	pub fn Lazy.aggregate<I: std.Iter<T>, T, A>(move s: Lazy<I, T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E
+fn linq.iter.Lazy.aggregate	pub fn Lazy.aggregate<I: std.Iter<T>, T: std.Storable, A: std.Storable>(move s: Lazy<I, T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E
 fn linq.iter.Lazy.all_where	pub fn Lazy.all_where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> bool
 fn linq.iter.Lazy.any	pub fn Lazy.any<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> bool
 fn linq.iter.Lazy.any_where	pub fn Lazy.any_where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> bool
@@ -160,14 +160,14 @@ fn linq.iter.Lazy.count_where	pub fn Lazy.count_where<I: std.Iter<T>, T>(move s:
 fn linq.iter.Lazy.distinct	pub fn Lazy.distinct<I: std.Iter<T>, T: std.Eq + std.Hash + std.Storable>(move s: Lazy<I, T>) -> Lazy<DistinctIt<I, T>, T>
 fn linq.iter.Lazy.distinct_by	pub fn Lazy.distinct_by<I: std.Iter<T>, T: std.Storable, K: std.Eq + std.Hash>(move s: Lazy<I, T>, key: fn(T) -> K) -> Lazy<VecIter<T>, T>
 fn linq.iter.Lazy.distinct_by_with	pub fn Lazy.distinct_by_with<I: std.Iter<T>, P: linq.MapFn<T, K>, T: std.Storable, K: std.Eq + std.Hash>(move s: Lazy<I, T>, move p: P) -> Lazy<VecIter<T>, T>
-fn linq.iter.Lazy.each	pub fn Lazy.each<I: std.Iter<T>, T>(move s: Lazy<I, T>, f: (move T) -> () fails E) fails E
+fn linq.iter.Lazy.each	pub fn Lazy.each<I: std.Iter<T>, T: std.Storable>(move s: Lazy<I, T>, f: (move T) -> () fails E) fails E
 fn linq.iter.Lazy.element_at	pub fn Lazy.element_at<I: std.Iter<T>, T>(move s: Lazy<I, T>, index: u64) -> T fails { std.NotFound }
 fn linq.iter.Lazy.element_at_opt	pub fn Lazy.element_at_opt<I: std.Iter<T>, T>(move s: Lazy<I, T>, index: u64) -> Option<T>
 fn linq.iter.Lazy.err_values	pub fn Lazy.err_values<I: std.Iter<Result<T, E>>, T, E>(move s: Lazy<I, Result<T, E>>) -> Lazy<ErrValuesIt<I, T, E>, E>
-fn linq.iter.Lazy.filter_map	pub fn Lazy.filter_map<I: std.Iter<T>, T, U>(move s: Lazy<I, T>, f: fn(move T) -> Option<U>) -> Lazy<FilterMapIt<I, T, U>, U>
+fn linq.iter.Lazy.filter_map	pub fn Lazy.filter_map<I: std.Iter<T>, T: std.Storable, U>(move s: Lazy<I, T>, f: fn(move T) -> Option<U>) -> Lazy<FilterMapIt<I, T, U>, U>
 fn linq.iter.Lazy.filter_map_with	pub fn Lazy.filter_map_with<I: std.Iter<T>, P: linq.FilterMapper<T, U>, T, U>(move s: Lazy<I, T>, move p: P) -> Lazy<FilterMapP<I, P, T, U>, U>
 fn linq.iter.Lazy.find	pub fn Lazy.find<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> Option<T>
-fn linq.iter.Lazy.find_map	pub fn Lazy.find_map<I: std.Iter<T>, T, U>(move s: Lazy<I, T>, f: (move T) -> Option<U>) -> Option<U>
+fn linq.iter.Lazy.find_map	pub fn Lazy.find_map<I: std.Iter<T>, T: std.Storable, U>(move s: Lazy<I, T>, f: (move T) -> Option<U>) -> Option<U>
 fn linq.iter.Lazy.first	pub fn Lazy.first<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> T fails { std.NotFound }
 fn linq.iter.Lazy.first_opt	pub fn Lazy.first_opt<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Option<T>
 fn linq.iter.Lazy.first_or_default	pub fn Lazy.first_or_default<I: std.Iter<T>, T: std.Default>(move s: Lazy<I, T>) -> T
@@ -186,8 +186,8 @@ fn linq.iter.Lazy.order_by	pub fn Lazy.order_by<I: std.Iter<T>, T: std.Storable,
 fn linq.iter.Lazy.order_by_with	pub fn Lazy.order_by_with<I: std.Iter<T>, P: linq.MapFn<T, K>, T: std.Storable, K: std.Ord>(move s: Lazy<I, T>, move p: P) -> Lazy<VecIter<T>, T>
 fn linq.iter.Lazy.position	pub fn Lazy.position<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: T -> bool) -> Option<u64>
 fn linq.iter.Lazy.reverse	pub fn Lazy.reverse<I: std.Iter<T>, T: std.Storable>(move s: Lazy<I, T>) -> Lazy<ReverseIt<I, T>, T>
-fn linq.iter.Lazy.select	pub fn Lazy.select<I: std.Iter<T>, T, U>(move s: Lazy<I, T>, f: fn(move T) -> U) -> Lazy<SelectIt<I, T, U>, U>
-fn linq.iter.Lazy.select_many	pub fn Lazy.select_many<I: std.Iter<T>, J: std.Iter<U>, T, U>(move s: Lazy<I, T>, f: fn(move T) -> J) -> Lazy<SelectManyIt<I, J, T, U>, U>
+fn linq.iter.Lazy.select	pub fn Lazy.select<I: std.Iter<T>, T: std.Storable, U>(move s: Lazy<I, T>, f: fn(move T) -> U) -> Lazy<SelectIt<I, T, U>, U>
+fn linq.iter.Lazy.select_many	pub fn Lazy.select_many<I: std.Iter<T>, J: std.Iter<U> + std.Storable, T: std.Storable, U>(move s: Lazy<I, T>, f: fn(move T) -> J) -> Lazy<SelectManyIt<I, J, T, U>, U>
 fn linq.iter.Lazy.select_with	pub fn Lazy.select_with<I: std.Iter<T>, P: linq.MapFn<T, U>, T, U>(move s: Lazy<I, T>, move p: P) -> Lazy<MapP<I, P, T, U>, U>
 fn linq.iter.Lazy.skip	pub fn Lazy.skip<I: std.Iter<T>, T>(move s: Lazy<I, T>, n: u64) -> Lazy<SkipIt<I, T>, T>
 fn linq.iter.Lazy.skip_while	pub fn Lazy.skip_while<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: fn(T) -> bool) -> Lazy<SkipWhileIt<I, T>, T>
@@ -196,7 +196,7 @@ fn linq.iter.Lazy.sum	pub fn Lazy.sum<I: std.Iter<T>, T: linq.Num>(move s: Lazy<
 fn linq.iter.Lazy.take	pub fn Lazy.take<I: std.Iter<T>, T>(move s: Lazy<I, T>, n: u64) -> Lazy<TakeIt<I, T>, T>
 fn linq.iter.Lazy.take_while	pub fn Lazy.take_while<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: fn(T) -> bool) -> Lazy<TakeWhileIt<I, T>, T>
 fn linq.iter.Lazy.take_while_with	pub fn Lazy.take_while_with<I: std.Iter<T>, P: linq.Pred<T>, T>(move s: Lazy<I, T>, move p: P) -> Lazy<TakeWhileP<I, P, T>, T>
-fn linq.iter.Lazy.to_map	pub fn Lazy.to_map<I: std.Iter<T>, T, K: std.Eq + std.Hash, V>(move s: Lazy<I, T>, key: T -> K, val: (move T) -> V) -> Map<K, V> fails { linq.Error }
+fn linq.iter.Lazy.to_map	pub fn Lazy.to_map<I: std.Iter<T>, T: std.Storable, K: std.Eq + std.Hash, V>(move s: Lazy<I, T>, key: T -> K, val: (move T) -> V) -> Map<K, V> fails { linq.Error }
 fn linq.iter.Lazy.to_set	pub fn Lazy.to_set<I: std.Iter<T>, T: std.Eq + std.Hash>(move s: Lazy<I, T>) -> Set<T>
 fn linq.iter.Lazy.to_vec	pub fn Lazy.to_vec<I: std.Iter<T>, T>(move s: Lazy<I, T>) -> Vec<T>
 fn linq.iter.Lazy.where	pub fn Lazy.where<I: std.Iter<T>, T>(move s: Lazy<I, T>, keep: fn(T) -> bool) -> Lazy<WhereIt<I, T>, T>
@@ -211,7 +211,7 @@ fn linq.iter.from_set	pub fn from_set<T: std.Clone + std.Storable>(move s: Set<T
 fn linq.iter.from_slice	pub fn from_slice<T: std.Clone + std.Storable>(xs: [T]) -> Lazy<VecIter<T>, T>
 fn linq.iter.from_str	pub fn from_str(s: str) -> Lazy<VecIter<std.text.Char>, std.text.Char>
 fn linq.iter.from_vec	pub fn from_vec<T: std.Storable>(move v: Vec<T>) -> Lazy<VecIter<T>, T>
-fn linq.query.OrderedQuery.aggregate	pub fn OrderedQuery.aggregate<T, A>(move o: OrderedQuery<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E
+fn linq.query.OrderedQuery.aggregate	pub fn OrderedQuery.aggregate<T, A: std.Storable>(move o: OrderedQuery<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E
 fn linq.query.OrderedQuery.all_where	pub fn OrderedQuery.all_where<T>(move o: OrderedQuery<T>, keep: T -> bool) -> bool
 fn linq.query.OrderedQuery.any	pub fn OrderedQuery.any<T>(move o: OrderedQuery<T>) -> bool
 fn linq.query.OrderedQuery.any_where	pub fn OrderedQuery.any_where<T>(move o: OrderedQuery<T>, keep: T -> bool) -> bool
@@ -224,8 +224,8 @@ fn linq.query.OrderedQuery.first	pub fn OrderedQuery.first<T>(move o: OrderedQue
 fn linq.query.OrderedQuery.first_opt	pub fn OrderedQuery.first_opt<T>(move o: OrderedQuery<T>) -> Option<T>
 fn linq.query.OrderedQuery.first_or_default	pub fn OrderedQuery.first_or_default<T: std.Default>(move o: OrderedQuery<T>) -> T
 fn linq.query.OrderedQuery.group_by	pub fn OrderedQuery.group_by<T, K: std.Eq + std.Hash>(move o: OrderedQuery<T>, key: T -> K) -> Map<K, Vec<T>>
-fn linq.query.OrderedQuery.group_join	pub fn OrderedQuery.group_join<T, I: std.Clone, K: std.Eq + std.Hash, R>( move o: OrderedQuery<T>, move inner: Query<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move Vec<I>) -> R, ) -> Query<R>
-fn linq.query.OrderedQuery.join	pub fn OrderedQuery.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>( move o: OrderedQuery<T>, move inner: Query<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move I) -> R, ) -> Query<R>
+fn linq.query.OrderedQuery.group_join	pub fn OrderedQuery.group_join<T, I: std.Clone + std.Storable, K: std.Eq + std.Hash, R>( move o: OrderedQuery<T>, move inner: Query<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move Vec<I>) -> R, ) -> Query<R>
+fn linq.query.OrderedQuery.join	pub fn OrderedQuery.join<T: std.Clone, I: std.Clone + std.Storable, K: std.Eq + std.Hash, R>( move o: OrderedQuery<T>, move inner: Query<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move I) -> R, ) -> Query<R>
 fn linq.query.OrderedQuery.let_	pub fn OrderedQuery.let_<T, U>(move o: OrderedQuery<T>, f: T -> U) -> Query<(T, U)>
 fn linq.query.OrderedQuery.order_by	pub fn OrderedQuery.order_by<T, K: std.Ord>(move o: OrderedQuery<T>, key: T -> K) -> OrderedQuery<T>
 fn linq.query.OrderedQuery.order_by_descending	pub fn OrderedQuery.order_by_descending<T, K: std.Ord>(move o: OrderedQuery<T>, key: T -> K) -> OrderedQuery<T>
@@ -235,7 +235,7 @@ fn linq.query.OrderedQuery.then_by	pub fn OrderedQuery.then_by<T, K: std.Ord>(mo
 fn linq.query.OrderedQuery.then_by_descending	pub fn OrderedQuery.then_by_descending<T, K: std.Ord>(move o: OrderedQuery<T>, key: T -> K) -> OrderedQuery<T>
 fn linq.query.OrderedQuery.to_vec	pub fn OrderedQuery.to_vec<T>(move o: OrderedQuery<T>) -> Vec<T>
 fn linq.query.OrderedQuery.where	pub fn OrderedQuery.where<T>(move o: OrderedQuery<T>, keep: T -> bool fails E) -> Query<T> fails E
-fn linq.query.Query.aggregate	pub fn Query.aggregate<T, A>(move q: Query<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E
+fn linq.query.Query.aggregate	pub fn Query.aggregate<T, A: std.Storable>(move q: Query<T>, move init: A, f: (move A, move T) -> A fails E) -> A fails E
 fn linq.query.Query.all_where	pub fn Query.all_where<T>(move q: Query<T>, keep: T -> bool) -> bool
 fn linq.query.Query.any	pub fn Query.any<T>(move q: Query<T>) -> bool
 fn linq.query.Query.any_where	pub fn Query.any_where<T>(move q: Query<T>, keep: T -> bool) -> bool
@@ -248,10 +248,10 @@ fn linq.query.Query.first	pub fn Query.first<T>(move q: Query<T>) -> T fails { s
 fn linq.query.Query.first_opt	pub fn Query.first_opt<T>(move q: Query<T>) -> Option<T>
 fn linq.query.Query.first_or_default	pub fn Query.first_or_default<T: std.Default>(move q: Query<T>) -> T
 fn linq.query.Query.group_by	pub fn Query.group_by<T, K: std.Eq + std.Hash>(move q: Query<T>, key: T -> K) -> Map<K, Vec<T>>
-fn linq.query.Query.group_by_into	pub fn Query.group_by_into<T, K: std.Eq + std.Hash, U>( move q: Query<T>, key: T -> K, f: (move Query<(K, Vec<T>)>) -> Query<U>, ) -> Query<U>
-fn linq.query.Query.group_join	pub fn Query.group_join<T, I: std.Clone, K: std.Eq + std.Hash, R>( move q: Query<T>, move inner: Query<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move Vec<I>) -> R, ) -> Query<R>
+fn linq.query.Query.group_by_into	pub fn Query.group_by_into<T: std.Storable, K: std.Eq + std.Hash + std.Storable, U>( move q: Query<T>, key: T -> K, f: (move Query<(K, Vec<T>)>) -> Query<U>, ) -> Query<U>
+fn linq.query.Query.group_join	pub fn Query.group_join<T, I: std.Clone + std.Storable, K: std.Eq + std.Hash, R>( move q: Query<T>, move inner: Query<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move Vec<I>) -> R, ) -> Query<R>
 fn linq.query.Query.into	pub fn Query.into<T, U>(move q: Query<T>, f: (move Query<T>) -> Query<U>) -> Query<U>
-fn linq.query.Query.join	pub fn Query.join<T: std.Clone, I: std.Clone, K: std.Eq + std.Hash, R>( move q: Query<T>, move inner: Query<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move I) -> R, ) -> Query<R>
+fn linq.query.Query.join	pub fn Query.join<T: std.Clone, I: std.Clone + std.Storable, K: std.Eq + std.Hash, R>( move q: Query<T>, move inner: Query<I>, outer_key: T -> K, inner_key: I -> K, result: (move T, move I) -> R, ) -> Query<R>
 fn linq.query.Query.let_	pub fn Query.let_<T, U>(move q: Query<T>, f: T -> U) -> Query<(T, U)>
 fn linq.query.Query.order_by	pub fn Query.order_by<T, K: std.Ord>(move q: Query<T>, key: T -> K) -> OrderedQuery<T>
 fn linq.query.Query.order_by_descending	pub fn Query.order_by_descending<T, K: std.Ord>(move q: Query<T>, key: T -> K) -> OrderedQuery<T>
@@ -311,7 +311,7 @@ fn linq.sql.InsertQ.with_prepare	pub fn InsertQ.with_prepare<T>(move q: InsertQ<
 fn linq.sql.KeysetQ.after	pub fn KeysetQ.after<T>(move q: KeysetQ<T>, cursor: [sql.Val]) -> KeysetQ<T>
 fn linq.sql.KeysetQ.before	pub fn KeysetQ.before<T>(move q: KeysetQ<T>, cursor: [sql.Val]) -> KeysetQ<T>
 fn linq.sql.KeysetQ.build	pub fn KeysetQ.build<T>(q: KeysetQ<T>, dialect: sql.Dialect) -> (str, Vec<sql.Val>) fails { sql.Error }
-fn linq.sql.KeysetQ.each_batch	pub fn KeysetQ.each_batch<T, R: sql.Row, E>( q: KeysetQ<T>, batch_size: u64, f: (move Vec<R>) -> () fails E ) -> u64 needs { sql.Db } fails { sql.Error, E }
+fn linq.sql.KeysetQ.each_batch	pub fn KeysetQ.each_batch<T, R: sql.Row + std.Storable, E>( q: KeysetQ<T>, batch_size: u64, f: (move Vec<R>) -> () fails E ) -> u64 needs { sql.Db } fails { sql.Error, E }
 fn linq.sql.KeysetQ.key_asc	pub fn KeysetQ.key_asc<T: sql.Table, U>(move q: KeysetQ<T>, col: sql.Col<U>) -> KeysetQ<T>
 fn linq.sql.KeysetQ.key_desc	pub fn KeysetQ.key_desc<T: sql.Table, U>(move q: KeysetQ<T>, col: sql.Col<U>) -> KeysetQ<T>
 fn linq.sql.KeysetQ.limit	pub fn KeysetQ.limit<T>(move q: KeysetQ<T>, n: u64) -> KeysetQ<T>
@@ -475,7 +475,7 @@ impl linq.iter.Iter_Vec_for_ChunkIt	impl<I: std.Iter<T>, T: std.Storable> std.It
 impl linq.iter.Iter_for_ChainIt	impl<I: std.Iter<T>, J: std.Iter<T>, T> std.Iter<T> for linq.iter.ChainIt<I, J, T>
 impl linq.iter.Iter_for_DistinctIt	impl<I: std.Iter<T>, T: std.Eq + std.Hash + std.Storable> std.Iter<T> for linq.iter.DistinctIt<I, T>
 impl linq.iter.Iter_for_ErrValuesIt	impl<I: std.Iter<Result<T, E>>, T, E> std.Iter<E> for linq.iter.ErrValuesIt<I, T, E>
-impl linq.iter.Iter_for_FilterMapIt	impl<I: std.Iter<T>, T, U> std.Iter<U> for linq.iter.FilterMapIt<I, T, U>
+impl linq.iter.Iter_for_FilterMapIt	impl<I: std.Iter<T>, T: std.Storable, U> std.Iter<U> for linq.iter.FilterMapIt<I, T, U>
 impl linq.iter.Iter_for_FilterMapP	impl<I: std.Iter<T>, P: linq.FilterMapper<T, U>, T, U> std.Iter<U> for linq.iter.FilterMapP<I, P, T, U>
 impl linq.iter.Iter_for_FuseIt	impl<I: std.Iter<T>, T> std.Iter<T> for linq.iter.FuseIt<I, T>
 impl linq.iter.Iter_for_Lazy	impl<I: std.Iter<T>, T> std.Iter<T> for linq.iter.Lazy<I, T>
@@ -483,8 +483,8 @@ impl linq.iter.Iter_for_MapP	impl<I: std.Iter<T>, P: linq.MapFn<T, U>, T, U> std
 impl linq.iter.Iter_for_OkValuesIt	impl<I: std.Iter<Result<T, E>>, T, E> std.Iter<T> for linq.iter.OkValuesIt<I, T, E>
 impl linq.iter.Iter_for_OptionIter	impl<T: std.Storable> std.Iter<T> for linq.iter.OptionIter<T>
 impl linq.iter.Iter_for_ReverseIt	impl<I: std.Iter<T>, T: std.Storable> std.Iter<T> for linq.iter.ReverseIt<I, T>
-impl linq.iter.Iter_for_SelectIt	impl<I: std.Iter<T>, T, U> std.Iter<U> for linq.iter.SelectIt<I, T, U>
-impl linq.iter.Iter_for_SelectManyIt	impl<I: std.Iter<T>, J: std.Iter<U>, T, U> std.Iter<U> for linq.iter.SelectManyIt<I, J, T, U>
+impl linq.iter.Iter_for_SelectIt	impl<I: std.Iter<T>, T: std.Storable, U> std.Iter<U> for linq.iter.SelectIt<I, T, U>
+impl linq.iter.Iter_for_SelectManyIt	impl<I: std.Iter<T>, J: std.Iter<U> + std.Storable, T: std.Storable, U> std.Iter<U> for linq.iter.SelectManyIt<I, J, T, U>
 impl linq.iter.Iter_for_SkipIt	impl<I: std.Iter<T>, T> std.Iter<T> for linq.iter.SkipIt<I, T>
 impl linq.iter.Iter_for_SkipWhileIt	impl<I: std.Iter<T>, T> std.Iter<T> for linq.iter.SkipWhileIt<I, T>
 impl linq.iter.Iter_for_SkipWhileP	impl<I: std.Iter<T>, P: linq.Pred<T>, T> std.Iter<T> for linq.iter.SkipWhileP<I, P, T>

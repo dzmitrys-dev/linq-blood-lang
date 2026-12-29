@@ -9,9 +9,9 @@ an honest "not yet" with the reason. Status checked 2026-12-27.
 | Condition | Evidence | Status |
 |---|---|---|
 | Blood is 1.0 or gives a written compatibility promise | <https://github.com/anomalyco/blood> (still 0.0.26 pre-alpha) | Not yet |
-| CI fails when a public signature changes without an upgrade-guide line | `.github/workflows/ci.yml` runs `node scripts/api-snapshot.mjs`; `api/public.txt` is the 0.4.1 baseline (592 names); `docs/upgrade/0.2.md` announces the three 0.2.0 changes and 0.3.0/0.4.0/0.4.1 add or change no existing name | Implemented; CI green on 0.3.0, 0.4.0 and 0.4.1 |
+| CI fails when a public signature changes without an upgrade-guide line | `.github/workflows/ci.yml` runs `node scripts/api-snapshot.mjs`; `api/public.txt` is the 0.5.0 baseline (592 names); `docs/upgrade/0.2.md` announces the three 0.2.0 changes and `docs/upgrade/0.5.md` the 24 new bounds of 0.5.0; 0.3.0/0.4.0/0.4.1 change no existing name | Implemented; CI green on 0.3.0, 0.4.0 and 0.4.1 |
 | Tests pin the documented behavior | `blood test` / `--release` (265 tests at 0.4.1) include contract, parity, property, SQL golden, SQLite Memory, live PostgreSQL, ORM rows/relations, safe-write and production tests; `docs/contract.md` is the rule source | Implemented |
-| Two minor releases in a row, over at least 90 days, break nothing stable | `CHANGELOG.md` has 0.1.0, 0.2.0, 0.3.0 and 0.4.0; 0.2.0 intentionally breaks documented 0.1 behavior and 0.3.0/0.4.0 break nothing, but the 90-day window has not elapsed | Not yet (time) |
+| Two minor releases in a row, over at least 90 days, break nothing stable | `CHANGELOG.md` has 0.1.0, 0.2.0, 0.3.0, 0.4.0 and 0.5.0; 0.2.0 intentionally breaks documented 0.1 behavior and 0.3.0/0.4.0 break nothing; 0.5.0 breaks generic callers because Blood 0.0.26 demands it, so the count starts again | Not yet (time) |
 | The known SQL defects are fixed | `docs/upgrade/0.2.md`, `src/sql_phase8_tests.blood`, `src/sql_live_pg_tests.blood`, `08-VERIFICATION.md` | Fixed in 0.2.0 |
 | The SQL builder is tested on a live PostgreSQL | `.github/workflows/ci.yml` `library` and `postgres` jobs run the shared suite on PostgreSQL 18 and 14 with `LINQ_PG_URL`; `src/sql_live_pg_tests.blood` | Implemented |
 | Two projects of other people use linq, or one and Kardio | No external dependants recorded yet; track in the first-8-weeks metrics log | Not yet |
@@ -47,7 +47,7 @@ the conditions that need time, Blood 1.0, or other people rather than more linq 
 `v0.3.0` is the frozen API baseline for Kardio's first integration: `api/public.txt` had 591 public
 names, `v0.4.0` changed none of them, and `v0.4.1` adds one method requested by issue #1
 (`linq.sql.KeysetQ.where_required`; 592 names; 0 changed or removed since `0.3.0`; checked by
-`node scripts/api-snapshot.mjs`). `v0.3.0`, `v0.4.0` and `v0.4.1` all break nothing. The pinned
+`node scripts/api-snapshot.mjs`). `v0.3.0`, `v0.4.0` and `v0.4.1` all break nothing. `v0.5.0` adds the bound `std.Storable` to 24 names. The pinned
 sample below is checked against the `v0.3.0` tag.
 
 ## Sample Kardio app on a pinned release

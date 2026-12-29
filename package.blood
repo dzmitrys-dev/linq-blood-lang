@@ -1,7 +1,7 @@
 /// Foundation package for linq.
 Package {
     name: "linq"
-    version: "0.4.1"
+    version: "0.5.0"
     src: "src"
     deps: [
         Dep { name: "sql", source: .Blood, caps: [.Clock] }
