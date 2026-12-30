@@ -17,7 +17,7 @@ A user-visible change is done when every text about it is true again, in the sam
 | Defect found or fixed | the test `known defects of ...` in `site/demo/src/sample_tests.blood`, `site/src/data/status.ts`, `README.md`, `skills/linq/SKILL.md` |
 | Generated SQL or sample package changes | `npm run record` in `site/` |
 | New version | tag in `README.md`, `site/src/pages/index.astro`, the quickstart, `package.blood`, `blood-resource.json`; version in `STABILITY.md`, `SECURITY.md`, `skills/linq/SKILL.md`, `site/src/pages/llms.txt.ts`; `api/public.txt` |
-| Blood upgrade, tested platform | `README.md`, the status page, `blood-resource.json` |
+| Blood upgrade, tested platform | each hit of `git grep -F <old version>` read one by one (history keeps its number), also `toolchain` in `workspace.blood` and `VERSION` in `.github/actions/setup-blood/action.yml`; all `package.lock` files |
 | Any of these | `CHANGELOG.md` |
 
 - Do not describe planned behavior as working. Write "planned" and the version.
@@ -37,7 +37,8 @@ A user-visible change is done when every text about it is true again, in the sam
 
 ## Verify
 
-The commands are under `verify` in `presentation.json`. All must pass before a push.
+The commands are under `verify` in `presentation.json`. All must pass before a push, with a plain `blood` as in a fresh
+clone: `BLOOD_TOOLCHAIN` hides a wrong `toolchain` in `workspace.blood`. After the push, read the CI result.
 
 <!-- GSD:project-start source:PROJECT.md -->
 
