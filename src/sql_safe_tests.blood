@@ -325,7 +325,7 @@ test "orm12 keyset golden sql and validation" {
 }
 
 test "orm12 keyset sqlite forward backward duplicates" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         orm12_seed_items()?
 
         // Forward pages with mixed directions and duplicate sort values.
@@ -535,7 +535,7 @@ test "orm12 keyset where_required fail closed and preserves paging" {
     assert sb.ends_with("ORDER BY \"id\" DESC LIMIT ?")
     assert sb.contains("WHERE (\"grp\" = ?) AND ((\"id\" < ?))")
 
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         orm12_seed_items()?
         let page: Vec<OrmItem> = linq.sql.from<OrmItem>()
             .keyset().key_asc(OrmItem.c().id)
@@ -687,7 +687,7 @@ test "orm12 where_required update delete fail closed and sqlite" {
     }
 
     // Fail-closed update/delete on SQLite: missing tenant filter changes nothing.
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         orm12_seed_items()?
         let no_tenant: Option<i64> = Option.None
         let r_up: Result<i64, sql.Error> = try linq.sql.update<OrmItem>()
@@ -743,7 +743,7 @@ test "orm12 safe search golden sqlite and escaping" {
         _ => assert false
     }
 
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         orm12_seed_search()?
         let pct: Vec<OrmSearch> = linq.sql.from<OrmSearch>()
             .where(linq.sql.contains(OrmSearch.c().title, "100%"))
@@ -841,7 +841,7 @@ test "orm12 versioned update golden validation and sqlite" {
     let r_ret: Result<(str, Vec<sql.Val>), sql.Error> = try returning.build(.Sqlite)
     assert r_ret.is_err()
 
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(OrmUser.create_table_sql(.Sqlite))?
         let _ = linq.sql.insert<OrmUser>()
             .set(OrmUser.c().id, 1i64).set(OrmUser.c().title, "a").set(OrmUser.c().version, 0i64).exec()?
@@ -983,7 +983,7 @@ test "orm12 chunked insert upsert and rollback sqlite" {
     }
 
     // SQLite Memory: multi-chunk insert executes multiple statements atomically under QueryBudget.
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(OrmBulkPg.create_table_sql(.Sqlite))?
         provide { sql.QueryBudget(10u64) } {
             let q = linq.sql.insert<OrmBulkPg>()
@@ -1002,7 +1002,7 @@ test "orm12 chunked insert upsert and rollback sqlite" {
     }
 
     // SQLite Memory: chunk failure rolls back the earlier chunk (all or nothing).
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(OrmBulkPg.create_table_sql(.Sqlite))?
         let q = linq.sql.insert<OrmBulkPg>()
             .set_many(OrmBulkPg.c().id, [1i64, 2i64, 3i64, 1i64])
@@ -1017,7 +1017,7 @@ test "orm12 chunked insert upsert and rollback sqlite" {
     }
 
     // SQLite Memory: chunked upsert writes excluded values and updates across chunks.
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(OrmBulk.create_table_sql(.Sqlite))?
         let _ = linq.sql.insert<OrmBulk>()
             .set(OrmBulk.c().id, 1i64)
@@ -1078,7 +1078,7 @@ priv fn orm12_seed_big_sqlite(use_three: bool) -> () needs { sql.Db } fails { sq
 }
 
 test "orm12 each_batch sqlite bounded memory and statements" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         orm12_seed_big_sqlite(false)?
         provide { sql.QueryBudget(50u64) } {
             let start_alloc: u64 = std.perf.heap_allocs()
@@ -1143,7 +1143,7 @@ priv fn orm12_each_batch_probe(q: linq.sql.KeysetQ<OrmBig>) -> u64 needs { sql.D
 }
 
 test "orm12 each_batch callback failure and validation" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         orm12_seed_big_sqlite(false)?
         provide { sql.QueryBudget(5u64) } {
             let called: u64 = 0u64
@@ -1196,7 +1196,7 @@ priv fn orm12_pg_seed_live_items() -> () needs { sql.Db } fails { sql.Error } {
 }
 
 test "orm12 live postgres keyset roundtrip and index" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, crypto.awslc.Sys, crypto.awslc.Live, tls.awslc.Sys, tls.awslc.Live } {
         match std.sys.Env.var("LINQ_PG_URL") {
             Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
             Option.Some { value: url } => {
@@ -1355,7 +1355,7 @@ test "orm12 live postgres keyset roundtrip and index" {
 }
 
 test "orm12 live postgres safe search" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, crypto.awslc.Sys, crypto.awslc.Live, tls.awslc.Sys, tls.awslc.Live } {
         match std.sys.Env.var("LINQ_PG_URL") {
             Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
             Option.Some { value: url } => {
@@ -1410,7 +1410,7 @@ priv fn orm12_pg_version_worker(
     seen: i64,
     title: str
 ) -> Result<linq.sql.UpdateOutcome, sql.Error> needs {
-    std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots
+    std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, tls.Tls, crypto.Crypto
 } {
     provide { sql.pg.Pooled(pool) } {
         let r: Result<linq.sql.UpdateOutcome, sql.Error> = try linq.sql.update<OrmLiveUser>()
@@ -1424,7 +1424,7 @@ priv fn orm12_pg_version_worker(
 }
 
 test "orm12 live postgres versioned update concurrent" {
-    provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks } {
+    provide { std.sys.Host, crypto.awslc.Sys, crypto.awslc.Live, tls.awslc.Sys, tls.awslc.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
         match std.sys.Env.var("LINQ_PG_URL") {
             Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
             Option.Some { value: url } => {
@@ -1487,7 +1487,7 @@ test "orm12 live postgres versioned update concurrent" {
 }
 
 test "orm12 live postgres 100000 row chunked upsert" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, crypto.awslc.Sys, crypto.awslc.Live, tls.awslc.Sys, tls.awslc.Live } {
         match std.sys.Env.var("LINQ_PG_URL") {
             Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
             Option.Some { value: url } => {
@@ -1556,7 +1556,7 @@ test "orm12 live postgres 100000 row chunked upsert" {
 }
 
 test "orm12 live postgres 1000000 row each_batch" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, crypto.awslc.Sys, crypto.awslc.Live, tls.awslc.Sys, tls.awslc.Live } {
         match std.sys.Env.var("LINQ_PG_URL") {
             Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
             Option.Some { value: url } => {
@@ -1623,7 +1623,7 @@ test "orm12 live postgres 1000000 row each_batch" {
 }
 
 
-priv fn orm12_sqlite_file_worker(path: str, seen: i64) -> linq.sql.UpdateOutcome needs { std.sys.Fs, std.sys.Clock } fails { sql.Error } {
+priv fn orm12_sqlite_file_worker(path: str, seen: i64) -> linq.sql.UpdateOutcome needs { std.sys.Fs, std.sys.Clock, std.sys.Random } fails { sql.Error } {
     provide { sql.sqlite.Open(path, .{}) } {
         linq.sql.update<OrmUser>()
             .set(OrmUser.c().title, "w")

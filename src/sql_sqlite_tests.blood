@@ -72,7 +72,7 @@ priv fn lite_seed() -> () needs { sql.Db } fails { sql.Error } {
 }
 
 test "sql sqlite smoke filters ordering and pagination" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         lite_seed()?
 
         let q_null = linq.sql.from<LiteUser>()
@@ -145,7 +145,7 @@ test "sql sqlite smoke filters ordering and pagination" {
 }
 
 test "sql sqlite smoke join group cte and sets" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         lite_seed()?
 
         let q_join = linq.sql.from_as<LiteUser>("u")

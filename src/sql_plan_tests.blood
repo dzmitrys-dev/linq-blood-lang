@@ -17,7 +17,7 @@ priv fn plan_has_no_full_scan<T>(q: linq.sql.SelectQ<T>) -> bool needs { sql.Db 
 }
 
 test "p8 plan helper rejects a full table scan and accepts an index scan" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, crypto.awslc.Sys, crypto.awslc.Live, tls.awslc.Sys, tls.awslc.Live } {
         match std.sys.Env.var("LINQ_PG_URL") {
             Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
             Option.Some { value: url } => {

@@ -278,7 +278,7 @@ test "sql write update rejects foreign table columns" {
 }
 
 test "sql write update sqlite returning" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(UUser.create_table_sql(.Sqlite))?
         let seeded: i64 = linq.sql.insert<UUser>()
             .set(UUser.c().id, 1i64)
@@ -416,7 +416,7 @@ test "sql write update patch" {
 }
 
 test "sql write update sqlite patch" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(UUser.create_table_sql(.Sqlite))?
         let seeded: i64 = linq.sql.insert<UUser>()
             .set(UUser.c().id, 1i64)

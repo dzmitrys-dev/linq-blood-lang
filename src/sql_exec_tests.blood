@@ -29,7 +29,7 @@ pub struct XIdRow {
 }
 
 test "sql exec select helpers sqlite" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(XUser.create_table_sql(.Sqlite))?
         let _ = sql.exec(
             "INSERT INTO \"xusers\" (\"id\", \"email\", \"bio\", \"age\") VALUES (?, ?, ?, ?)",
@@ -107,7 +107,7 @@ test "sql exec select helpers sqlite" {
 }
 
 test "sql exec row decode matrix" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         let bad_f64: Result<f64, sql.Error> = try sql.scalar<f64>("SELECT 1", [])
         assert bad_f64.is_err()
         let bad_i64: Result<i64, sql.Error> = try sql.scalar<i64>("SELECT 1.5", [])
@@ -134,7 +134,7 @@ test "sql exec row decode matrix" {
 }
 
 test "sql exec deferred errors" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         let r: Result<Vec<XUser>, sql.Error> = try linq.sql.from_as<XUser>("bad alias").query_as()
         match move r {
             .Err(e) => { std.test.assert_eq("exec deferred bad alias query_as err", e, sql.Error.Usage) },
@@ -151,7 +151,7 @@ test "sql exec deferred errors" {
 }
 
 test "sql exec transactions sqlite" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(XUser.create_table_sql(.Sqlite))?
         let _ = linq.sql.insert<XUser>()
             .set(XUser.c().id, 1i64)

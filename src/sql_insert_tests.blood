@@ -126,7 +126,7 @@ test "sql write insert golden" {
 }
 
 test "sql write tracer sqlite insert returning" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(WUser.create_table_sql(.Sqlite))?
         sql.exec_script(WDefault.create_table_sql(.Sqlite))?
 
@@ -558,7 +558,7 @@ test "sql write insert default values upsert rejected" {
     assert !q_dn.to_query_for(.Sqlite).is_ok()
     assert !q_dn.to_query_for(.Postgres).is_ok()
 
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(WDefault.create_table_sql(.Sqlite))?
         let r_exec: Result<i64, sql.Error> = try q_dn.exec()
         match move r_exec {
@@ -615,7 +615,7 @@ test "sql write insert rejects foreign table columns" {
 }
 
 test "sql write upsert sqlite roundtrip" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(WUser.create_table_sql(.Sqlite))?
         let seeded: i64 = linq.sql.insert<WUser>()
             .set(WUser.c().id, 1i64)

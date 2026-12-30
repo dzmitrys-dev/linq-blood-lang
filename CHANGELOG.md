@@ -5,6 +5,11 @@ version can change the interface. [STABILITY.md](STABILITY.md) says what you can
 
 ## Unreleased
 
+## Unreleased
+
+- Updated for Blood 0.0.28: CI/setup uses v0.0.28, the lockfile resolves v0.0.28, `Grant` entries carry `source: .Blood`, and `sql.sqlite` requires the `Random` capability in manifests and test `provide` blocks.
+- Tested with Blood 0.0.28 on Linux.
+
 ## 0.5.0 - 2026-12-29
 
 ### Changed

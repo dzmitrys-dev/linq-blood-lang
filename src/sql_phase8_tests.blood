@@ -56,7 +56,7 @@ priv fn p8_seed() -> () needs { sql.Db } fails { sql.Error } {
 }
 
 test "p8 count rows sqlite semantics" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         p8_seed()?
         let distinct_ages: u64 = linq.sql.from<P8User>()
             .select(P8User.c().age)
@@ -102,7 +102,7 @@ test "p8 count rows sqlite semantics" {
 }
 
 test "p8 sum avg sqlite types and overflow" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         p8_seed()?
         let total_age: i64 = linq.sql.from<P8User>()
             .select_as(linq.sql.sum(P8User.c().age), "s")
@@ -167,7 +167,7 @@ test "p8 update expression golden and sqlite roundtrip" {
     let r_foreign: Result<(str, Vec<sql.Val>), sql.Error> = try foreign.build(.Sqlite)
     assert r_foreign.is_err()
 
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         p8_seed()?
         let changed: i64 = linq.sql.update<P8User>()
             .set_expr(P8User.c().age, linq.sql.add(P8User.c().age, 1i64))
@@ -215,7 +215,7 @@ test "p8 upsert excluded golden and sqlite roundtrip" {
         .do_update_excluded(P8User.c().age)
     std.test.assert_eq("do_update_excluded sql parity", q2.to_sql(.Sqlite)?, "INSERT INTO \"p8_users\" (\"id\", \"email\", \"city\", \"age\", \"score\") VALUES (?, ?, ?, ?, ?) ON CONFLICT (\"email\") DO UPDATE SET \"age\" = excluded.\"age\"")
 
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         p8_seed()?
         let cities2: [Option<str>] = [Option<str>.None, Option<str>.None]
         let changed: i64 = linq.sql.insert<P8User>()
@@ -264,7 +264,7 @@ test "p8 option comparisons join sqlite and golden" {
     )
     std.test.assert_eq("option join sqlite params len", p.len(), 0u64)
 
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         p8_seed()?
         let rows: Vec<P8Id> = q.query_as()?
         std.test.assert_eq("option join rows len", rows.len(), 3u64)

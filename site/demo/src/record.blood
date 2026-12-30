@@ -61,7 +61,7 @@ fn samples() needs { sql.Db, std.sys.Stdio } fails { sql.Error, std.NotFound, st
 }
 
 pub fn main() needs { std.sys.Stdio } fails { sql.Error, std.NotFound, std.sys.IoError } {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         demo.create()?
         let names = cities()
         for c in 0u64..names.len() {

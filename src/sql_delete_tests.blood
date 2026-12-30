@@ -154,7 +154,7 @@ test "sql write delete comment returning recorder postgres" {
 }
 
 test "sql write delete comment returning sqlite" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(DUser.create_table_sql(.Sqlite))?
         let _ = linq.sql.insert<DUser>()
             .set(DUser.c().id, 1i64)
@@ -356,7 +356,7 @@ test "sql write delete bind limit and prepare" {
 }
 
 test "sql write delete sqlite returning" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(DUser.create_table_sql(.Sqlite))?
         let seed1: i64 = linq.sql.insert<DUser>()
             .set(DUser.c().id, 1i64)

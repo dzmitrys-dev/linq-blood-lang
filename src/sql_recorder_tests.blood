@@ -342,7 +342,7 @@ test "sql recorder update patch parity" {
         }
     }
 
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(RUser.create_table_sql(.Sqlite))?
         let _ = RUser.insert(RUser {
             id: 1i64,
@@ -441,7 +441,7 @@ test "sql recorder migrate memorywith" {
             up: RDefault.create_table_sql(.Sqlite)
         }
     ]
-    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: migrations }) } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: migrations }) } {
         let count: i64 = sql.scalar<i64>("SELECT COUNT(*) FROM \"wdefaults\"", [])?
         std.test.assert_eq("rec memorywith migrated count", count, 0i64)
         let created: RDefault = linq.sql.insert<RDefault>().default_values().returning_one()?

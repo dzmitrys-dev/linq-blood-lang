@@ -10,7 +10,7 @@ pub struct ExUser {
 }
 
 pub fn main() needs { std.sys.Stdio } fails { sql.Error, std.sys.IoError } {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(ExUser.create_table_sql(.Sqlite))?
         linq.sql.insert<ExUser>()
             .set(ExUser.c().id, 1i64)

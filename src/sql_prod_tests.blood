@@ -46,7 +46,7 @@ priv fn prod_median_ns(xs: [u64]) -> u64 {
 }
 
 test "prod migration clears cached statements" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, crypto.awslc.Sys, crypto.awslc.Live, tls.awslc.Sys, tls.awslc.Live } {
         match std.sys.Env.var("LINQ_PG_URL") {
             Option.None => { assert std.sys.Env.var("LINQ_PG_URL") is Option.None },
             Option.Some { value: url } => {
@@ -94,7 +94,7 @@ test "prod migration clears cached statements" {
 }
 
 test "prod keyset 1m latency profile" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, crypto.awslc.Sys, crypto.awslc.Live, tls.awslc.Sys, tls.awslc.Live } {
         match std.sys.Env.var("LINQ_PG_PROFILE_OUT") {
             Option.None => { assert std.sys.Env.var("LINQ_PG_PROFILE_OUT") is Option.None },
             Option.Some { value: out } => {
@@ -164,7 +164,7 @@ priv fn prod_load_worker(
     w: u64,
     start: u64
 ) -> Vec<u64> needs {
-    std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots
+    std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, tls.Tls, crypto.Crypto
 } fails { sql.Error } {
     let lats: Vec<u64> = []
     for i in 0u64..50u64 {
@@ -188,7 +188,7 @@ priv fn prod_load_worker(
 }
 
 test "prod load p99 profile" {
-    provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks } {
+    provide { std.sys.Host, crypto.awslc.Sys, crypto.awslc.Live, tls.awslc.Sys, tls.awslc.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
         match std.sys.Env.var("LINQ_PG_LOAD_OUT") {
             Option.None => { assert std.sys.Env.var("LINQ_PG_LOAD_OUT") is Option.None },
             Option.Some { value: out } => {

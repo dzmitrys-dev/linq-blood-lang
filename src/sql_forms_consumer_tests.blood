@@ -58,7 +58,7 @@ test "forms consumer all four forms" {
 }
 
 test "forms consumer execute sqlite" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(CFUser.create_table_sql(.Sqlite))?
         let inserted: CFUser = linq.sql.insert<CFUser>()
             .set(CFUser.c().id, 1i64)

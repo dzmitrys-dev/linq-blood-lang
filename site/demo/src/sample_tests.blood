@@ -5,7 +5,7 @@ test "the four forms give the same answer" {
     std.test.assert_eq("eager", demo.eager_names(), want.clone())
     std.test.assert_eq("lazy", demo.lazy_names(), want.clone())
     std.test.assert_eq("query", demo.query_names(), want.clone())
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         demo.create()?
         let names: Vec<str> = []
         for p in demo.sql_people()? { names.push(p.name.clone()) }
@@ -23,7 +23,7 @@ test "collection samples" {
 }
 
 test "sql samples" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         demo.create()?
         sql.exec_script(demo.Visit.create_table_sql(.Sqlite))?
         std.test.assert_eq("two rows", demo.add_two()?.len(), 2u64)
@@ -39,7 +39,7 @@ test "sql samples" {
 }
 
 test "a hostile value stays a parameter" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         demo.create()?
         let rows: Vec<demo.Person> = demo.search_query(Option.Some("' OR 1=1 --")).query_as()?
         std.test.assert_eq("rows", rows.len(), 0u64)
@@ -48,7 +48,7 @@ test "a hostile value stays a parameter" {
 
 test "computed values and whole-table updates" {
     assert demo.decades() == [("Vera", 3i64), ("Anna", 5i64)]
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(demo.Visit.create_table_sql(.Sqlite))?
         let _ = linq.sql.insert<demo.Visit>()
             .set(demo.Visit.c().id, 1i64)
@@ -61,7 +61,7 @@ test "computed values and whole-table updates" {
 
 test "a join loads into a struct, and a group map can be read in order" {
     assert demo.city_lines() == ["Oslo: 4", "Rome: 2"]
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         demo.create()?
         sql.exec_script(demo.Visit.create_table_sql(.Sqlite))?
         let _ = linq.sql.insert<demo.Visit>()
@@ -77,7 +77,7 @@ test "a join loads into a struct, and a group map can be read in order" {
 
 /// The four SQL defects of 0.1.0 are fixed in 0.2.0; the site, README and skill describe these fixes.
 test "sql defects of 0.1.0 are fixed" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         demo.create()?
         let cities: u64 = linq.sql.from<demo.Person>().select(demo.Person.c().city).distinct().count().scalar()?
         std.test.assert_eq("distinct city count", cities, 2u64)

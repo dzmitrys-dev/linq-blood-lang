@@ -5,8 +5,8 @@ runs:
   steps:
     - shell: bash
       env:
-        VERSION: 0.0.26
-        SHA256: 48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
+        VERSION: 0.0.28
+        SHA256: 6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
       run: |
         archive="$RUNNER_TEMP/blood.tar.gz"
         curl -fsSL --retry 3 -o "$archive" "https://github.com/anomalyco/blood/releases/download/v$VERSION/blood-$VERSION-linux-x86_64.tar.gz"

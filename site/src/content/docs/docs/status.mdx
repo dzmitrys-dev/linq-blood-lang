@@ -1,6 +1,6 @@
 ---
 title: "What works and what does not"
-description: "Current state of linq 0.5.0 for Blood 0.0.24 to 0.0.26: working parts, limits and plans."
+description: "Current state of linq 0.5.0 for Blood 0.0.28: working parts, limits and plans."
 sidebar:
   label: "What works"
 ---
@@ -18,12 +18,12 @@ Version 0.5.0 is pre-alpha. The interface can change before 1.0.
 None that we know of. The four SQL defects of 0.1.0 are fixed: `count()` counts the rows the query returns, `desc()`
 uses a PostgreSQL index, integer `sum`/`avg` decode as numbers, and typed columns from another table
 are rejected before the query runs. 0.3.0 adds rows/relations, keyset paging, versioned updates and
-chunked writes; 0.4.1 fixes fail-closed `where_required` on keyset pages; 0.5.0 compiles with Blood 0.0.26. See the [changelog](/linq-blood-lang/docs/changelog/) and the
+chunked writes; 0.4.1 fixes fail-closed `where_required` on keyset pages; 0.5.0 compiles with Blood 0.0.28. See the [changelog](/linq-blood-lang/docs/changelog/) and the
 [0.2 upgrade guide](/linq-blood-lang/docs/upgrade/0-2/).
 
 ## Tested with
 
-- Blood 0.0.26 on Linux in CI. The tests of 0.5.0 also pass on 0.0.24 and 0.0.25. macOS and Windows are not tested yet.
+- Blood 0.0.28 on Linux in CI. macOS and Windows are not tested yet.
 - SQLite in memory: queries run in the tests.
 - PostgreSQL: golden SQL and `sql.Recorder` tests run everywhere, and CI runs the shared query suite on live PostgreSQL 14 and 18 plus PgBouncer transaction mode. Set `LINQ_PG_URL` to run the live tests locally. Production proof and measured numbers are on the [production proof page](/linq-blood-lang/docs/reference/production-proof/).
 

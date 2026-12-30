@@ -9,7 +9,7 @@ pub struct PgbItem {
 }
 
 test "prod pgbouncer transaction mode live suite" {
-    provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks } {
+    provide { std.sys.Host, crypto.awslc.Sys, crypto.awslc.Live, tls.awslc.Sys, tls.awslc.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
         match std.sys.Env.var("LINQ_PGBOUNCER_URL") {
             Option.None => { assert std.sys.Env.var("LINQ_PGBOUNCER_URL") is Option.None },
             Option.Some { value: url } => {

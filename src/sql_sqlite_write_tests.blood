@@ -70,7 +70,7 @@ priv fn i_savepoint_attempt() -> i64 needs { sql.Db } fails { sql.Error } {
 }
 
 test "sql sqlite write roundtrip" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         i_seed()?
 
         let created: Vec<IUser> = linq.sql.insert<IUser>()
@@ -195,7 +195,7 @@ test "sql sqlite write roundtrip" {
 }
 
 test "sql sqlite write transactions" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         i_seed()?
 
         let committed = sql.tx_write(|mut tx: sql.Tx| -> i64 {
@@ -287,7 +287,7 @@ test "sql sqlite write transactions" {
 }
 
 test "sql sqlite write migrations and crud" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         let migrations: Vec<sql.Migration> = [
             sql.Migration { version: 1, name: "wdefaults_ddl", up: IDefault.create_table_sql(.Sqlite) },
             sql.Migration {
@@ -305,7 +305,7 @@ test "sql sqlite write migrations and crud" {
     let migrations2: Vec<sql.Migration> = [
         sql.Migration { version: 1, name: "wdefaults_ddl", up: IDefault.create_table_sql(.Sqlite) }
     ]
-    provide { std.sys.Clock.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: migrations2 }) } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.MemoryWith(sql.sqlite.MemoryOptions { migrations: migrations2 }) } {
         let count: i64 = sql.scalar<i64>("SELECT COUNT(*) FROM \"wdefaults\"", [])?
         std.test.assert_eq("write memorywith migrated count", count, 0i64)
         let created: IDefault = linq.sql.insert<IDefault>().default_values().returning_one()?
@@ -313,7 +313,7 @@ test "sql sqlite write migrations and crud" {
         std.test.assert_eq("write memorywith default label", created.label, "d")
     }
 
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         sql.exec_script(IUser.create_table_sql(.Sqlite))?
         let inserted: i64 = IUser.insert(IUser {
             id: 1i64,
