@@ -153,7 +153,7 @@ The typed builder costs about 1.5 µs and 21 small allocations per query against
 4 allocations for raw `pkg/sql` (≈17× build time, still far below one database round trip). The
 gap is the typed wrapper, projection/column handles and deferred error checks; `sql.Template`
 remains available if build cost ever matters on a hot path. The `allocations` CI job gates these
-allocation counts too.
+allocation counts too. On Blood 0.0.29 the typed builder makes 22 allocations and uses 7016 bytes.
 
 ## Buffering operations
 
