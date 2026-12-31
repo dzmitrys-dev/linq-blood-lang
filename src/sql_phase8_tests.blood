@@ -143,14 +143,14 @@ test "p8 update expression golden and sqlite roundtrip" {
     std.test.assert_eq(
         "update expr sqlite sql",
         s,
-        "UPDATE \"p8_users\" SET \"age\" = (\"age\" + ?) WHERE \"id\" = ?"
+        "UPDATE \"p8_users\" SET \"age\" = (\"age\" + ?) WHERE (\"id\" = ?)"
     )
     std.test.assert_eq("update expr sqlite params", p, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(1i64)]))
     let (sp, pp) = q.build(.Postgres)?
     std.test.assert_eq(
         "update expr pg sql",
         sp,
-        "UPDATE \"p8_users\" SET \"age\" = (\"age\" + $1) WHERE \"id\" = $2"
+        "UPDATE \"p8_users\" SET \"age\" = (\"age\" + $1) WHERE (\"id\" = $2)"
     )
     std.test.assert_eq("update expr pg params", pp, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(1i64)]))
 
@@ -280,7 +280,7 @@ test "p8 for_update golden gates and lock clearing" {
     std.test.assert_eq(
         "for update pg sql",
         s1,
-        "SELECT \"id\", \"email\", \"city\", \"age\", \"score\" FROM \"p8_users\" WHERE \"id\" = $1 FOR UPDATE"
+        "SELECT \"id\", \"email\", \"city\", \"age\", \"score\" FROM \"p8_users\" WHERE (\"id\" = $1) FOR UPDATE"
     )
     std.test.assert_eq("for update pg params", p1, std.slice.to_vec([sql.Val.Int(1i64)]))
     let (s2, _) = linq.sql.from<P8User>().where(linq.sql.eq(P8User.c().id, 1i64)).for_update(.SkipLocked).build(.Postgres)?

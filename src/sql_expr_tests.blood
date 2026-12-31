@@ -206,26 +206,26 @@ test "sql predicate logical and optional filters" {
         linq.sql.eq(ExprUser.c().id, 1i64),
         linq.sql.gt(ExprUser.c().age, 18i64)
     ).build(.Sqlite)?
-    std.test.assert_eq("and sql", s_and, "(\"id\" = ?) AND (\"age\" > ?)")
+    std.test.assert_eq("and sql", s_and, "((\"id\" = ?) AND (\"age\" > ?))")
     std.test.assert_eq("and params", p_and, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(18i64)]))
     let (s_and_pg, p_and_pg) = linq.sql.and(
         linq.sql.eq(ExprUser.c().id, 1i64),
         linq.sql.gt(ExprUser.c().age, 18i64)
     ).build(.Postgres)?
-    std.test.assert_eq("and pg sql", s_and_pg, "(\"id\" = $1) AND (\"age\" > $2)")
+    std.test.assert_eq("and pg sql", s_and_pg, "((\"id\" = $1) AND (\"age\" > $2))")
     std.test.assert_eq("and pg params", p_and_pg, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(18i64)]))
 
     let (s_or, p_or) = linq.sql.or(
         linq.sql.eq(ExprUser.c().id, 1i64),
         linq.sql.eq(ExprUser.c().id, 2i64)
     ).build(.Sqlite)?
-    std.test.assert_eq("or sql", s_or, "(\"id\" = ?) OR (\"id\" = ?)")
+    std.test.assert_eq("or sql", s_or, "((\"id\" = ?) OR (\"id\" = ?))")
     std.test.assert_eq("or params", p_or, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(2i64)]))
     let (s_or_pg, _) = linq.sql.or(
         linq.sql.eq(ExprUser.c().id, 1i64),
         linq.sql.eq(ExprUser.c().id, 2i64)
     ).build(.Postgres)?
-    std.test.assert_eq("or pg sql", s_or_pg, "(\"id\" = $1) OR (\"id\" = $2)")
+    std.test.assert_eq("or pg sql", s_or_pg, "((\"id\" = $1) OR (\"id\" = $2))")
 
     let (s_not, p_not) = linq.sql.not(linq.sql.eq(ExprUser.c().id, 1i64)).build(.Sqlite)?
     std.test.assert_eq("not sql", s_not, "NOT (\"id\" = ?)")

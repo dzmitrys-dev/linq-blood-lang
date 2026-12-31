@@ -45,16 +45,16 @@ test "forms consumer all four forms" {
         .set(CFUser.c().email, "cf2@example.com")
         .where_eq(CFUser.c().id, 1i64)
         .to_sql(.Postgres)?
-    std.test.assert_eq("forms sql update", upd_sql, "UPDATE \"cf_users\" SET \"email\" = $1 WHERE \"id\" = $2")
+    std.test.assert_eq("forms sql update", upd_sql, "UPDATE \"cf_users\" SET \"email\" = $1 WHERE (\"id\" = $2)")
 
     let del_sql: str = linq.sql.delete<CFUser>().where_eq(CFUser.c().id, 1i64).to_sql(.Sqlite)?
-    std.test.assert_eq("forms sql delete", del_sql, "DELETE FROM \"cf_users\" WHERE \"id\" = ?")
+    std.test.assert_eq("forms sql delete", del_sql, "DELETE FROM \"cf_users\" WHERE (\"id\" = ?)")
 
     let sel_sql: str = linq.sql.from<CFUser>()
         .select(CFUser.c().id)
         .where(linq.sql.eq(CFUser.c().bio, Option<str>.None))
         .to_sql(.Sqlite)?
-    std.test.assert_eq("forms sql select", sel_sql, "SELECT \"id\" FROM \"cf_users\" WHERE \"bio\" IS NULL")
+    std.test.assert_eq("forms sql select", sel_sql, "SELECT \"id\" FROM \"cf_users\" WHERE (\"bio\" IS NULL)")
 }
 
 test "forms consumer execute sqlite" {

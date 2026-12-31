@@ -41,7 +41,7 @@ priv fn delete_note_err<T>(move q: DeleteQ<T>, e: sql.Error) -> DeleteQ<T> {
 }
 
 /// Append a WHERE predicate (`sql.Query`; C# `Where` analogue). Predicates combine with `AND`
-/// through `sql.where_all` (one predicate is rendered unwrapped, two or more are each
+/// through `sql.where_all` (each predicate and the whole group are
 /// parenthesized). An errored predicate preserves its original deferred `sql.Error`; an empty or
 /// blank predicate records deferred `sql.Error.Usage` instead of being silently dropped, so a
 /// filterless DELETE can never slip through. Values inside typed predicates are always bound

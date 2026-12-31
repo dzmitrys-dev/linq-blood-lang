@@ -673,7 +673,7 @@ test "sql rows load_by golden sql dedupe chunking and stmt ids" {
         std.test.assert_eq(
             "rows golden sqlite load_by sql",
             sql_got,
-            "SELECT \"id\", \"user_id\", \"title\", \"rank\" FROM \"orm11_posts\" WHERE (\"rank\" >= ?) AND (\"user_id\" IN (?, ?)) ORDER BY \"rank\" ASC NULLS LAST"
+            "SELECT \"id\", \"user_id\", \"title\", \"rank\" FROM \"orm11_posts\" WHERE ((\"rank\" >= ?) AND (\"user_id\" IN (?, ?))) ORDER BY \"rank\" ASC NULLS LAST"
         )
         std.test.assert_eq(
             "rows golden sqlite load_by params",
@@ -692,7 +692,7 @@ test "sql rows load_by golden sql dedupe chunking and stmt ids" {
         std.test.assert_eq(
             "rows golden sqlite load_by_opt sql",
             ocalls[0u64].0,
-            "SELECT \"id\", \"user_id\", \"body\" FROM \"orm11_notes\" WHERE \"user_id\" IN (?, ?) ORDER BY \"id\" ASC NULLS LAST"
+            "SELECT \"id\", \"user_id\", \"body\" FROM \"orm11_notes\" WHERE (\"user_id\" IN (?, ?)) ORDER BY \"id\" ASC NULLS LAST"
         )
         std.test.assert_eq(
             "rows golden sqlite load_by_opt params",
@@ -738,7 +738,7 @@ test "sql rows load_by golden sql dedupe chunking and stmt ids" {
         std.test.assert_eq(
             "rows golden pg load_by sql",
             qcalls[0u64].0,
-            "SELECT \"id\", \"user_id\", \"title\", \"rank\" FROM \"orm11_posts\" WHERE (\"rank\" >= $1) AND (\"user_id\" IN ($2, $3)) ORDER BY \"rank\" ASC NULLS LAST"
+            "SELECT \"id\", \"user_id\", \"title\", \"rank\" FROM \"orm11_posts\" WHERE ((\"rank\" >= $1) AND (\"user_id\" IN ($2, $3))) ORDER BY \"rank\" ASC NULLS LAST"
         )
 
         let pg_keys: Vec<i64> = Vec.with_capacity<i64>(32768u64)

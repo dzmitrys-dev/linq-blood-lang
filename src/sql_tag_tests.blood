@@ -91,10 +91,10 @@ test "p8 tag query appears in slow log and keeps prepared statements" {
         .to_query_for(.Sqlite)
     let tagged = linq.sql.tag_query(q, "posts.list")
     let (s, p) = tagged.build(.Sqlite)?
-    std.test.assert_eq("tagged sql", s, "/*posts.list*/ SELECT \"id\", \"name\" FROM \"tag_users\" WHERE \"id\" = ?")
+    std.test.assert_eq("tagged sql", s, "/*posts.list*/ SELECT \"id\", \"name\" FROM \"tag_users\" WHERE (\"id\" = ?)")
     std.test.assert_eq("tagged params", p, std.slice.to_vec([sql.Val.Int(7i64)]))
     let (sp, pp) = tagged.build(.Postgres)?
-    std.test.assert_eq("tagged pg sql", sp, "/*posts.list*/ SELECT \"id\", \"name\" FROM \"tag_users\" WHERE \"id\" = $1")
+    std.test.assert_eq("tagged pg sql", sp, "/*posts.list*/ SELECT \"id\", \"name\" FROM \"tag_users\" WHERE (\"id\" = $1)")
     std.test.assert_eq("tagged pg params", pp, std.slice.to_vec([sql.Val.Int(7i64)]))
     let shown: str = ""
     std.Show.show(tagged, mut shown)

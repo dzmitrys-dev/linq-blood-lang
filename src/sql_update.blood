@@ -259,7 +259,7 @@ pub fn UpdateQ.apply_patch<T, P: sql.Patch>(move q: UpdateQ<T>, patch: P) -> Upd
 
 /// Append a WHERE predicate (`sql.Query` from `linq.sql` typed predicates or `pkg/sql` helpers;
 /// C# `Where` analogue). Multiple predicates combine with `AND` and are parenthesized as
-/// `WHERE (p1) AND (p2)`. An empty or ASCII-whitespace-only predicate or an errored predicate
+/// `WHERE ((p1) AND (p2))`. An empty or ASCII-whitespace-only predicate or an errored predicate
 /// records a deferred `sql.Error` (never silently drops a filter); values inside typed predicates
 /// are bound `sql.Val` parameters.
 /// Example: `linq.sql.update<User>().set(User.c().age, 31i64).where(linq.sql.eq(User.c().id, 1i64))`.

@@ -5,8 +5,11 @@ version can change the interface. [STABILITY.md](STABILITY.md) says what you can
 
 ## Unreleased
 
-## Unreleased
-
+- Updated for Blood 0.0.29 and tested with it on Linux. The published 0.5.0 also installs and runs there.
+- With Blood 0.0.29 the generated SQL has more brackets: `WHERE ("id" = ?)` instead of `WHERE "id" = ?`, and
+  `WHERE ((a) AND (b))` instead of `WHERE (a) AND (b)`. Blood's `sql` package writes them, so that an `OR` or a comment
+  inside a condition cannot change the rest. Queries return the same rows. A test of yours that compares SQL text needs the new text.
+- A package of yours that names `crypto.awslc` in `deps` needs `caps: [.Random]` there.
 - Updated for Blood 0.0.28: CI/setup uses v0.0.28, the lockfile resolves v0.0.28, `Grant` entries carry `source: .Blood`, and `sql.sqlite` requires the `Random` capability in manifests and test `provide` blocks.
 - Tested with Blood 0.0.28 on Linux.
 

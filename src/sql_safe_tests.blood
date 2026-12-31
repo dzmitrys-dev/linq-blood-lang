@@ -205,7 +205,7 @@ test "orm12 keyset golden sql and validation" {
     std.test.assert_eq(
         "orm12 keyset sqlite sql",
         s,
-        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE (\"created_at\" < ?) OR (\"created_at\" = ? AND \"id\" > ?) ORDER BY \"created_at\" DESC, \"id\" ASC NULLS LAST LIMIT ?"
+        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE ((\"created_at\" < ?) OR (\"created_at\" = ? AND \"id\" > ?)) ORDER BY \"created_at\" DESC, \"id\" ASC NULLS LAST LIMIT ?"
     )
     std.test.assert_eq(
         "orm12 keyset sqlite params",
@@ -221,7 +221,7 @@ test "orm12 keyset golden sql and validation" {
     std.test.assert_eq(
         "orm12 keyset pg sql",
         sp,
-        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE (\"created_at\" < $1) OR (\"created_at\" = $2 AND \"id\" > $3) ORDER BY \"created_at\" DESC, \"id\" ASC NULLS LAST LIMIT $4"
+        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE ((\"created_at\" < $1) OR (\"created_at\" = $2 AND \"id\" > $3)) ORDER BY \"created_at\" DESC, \"id\" ASC NULLS LAST LIMIT $4"
     )
     std.test.assert_eq("orm12 keyset pg params len", pp.len(), 4u64)
 
@@ -235,7 +235,7 @@ test "orm12 keyset golden sql and validation" {
     std.test.assert_eq(
         "orm12 keyset backward sql",
         sb,
-        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE (\"created_at\" > ?) OR (\"created_at\" = ? AND \"id\" < ?) ORDER BY \"created_at\" ASC NULLS LAST, \"id\" DESC LIMIT ?"
+        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE ((\"created_at\" > ?) OR (\"created_at\" = ? AND \"id\" < ?)) ORDER BY \"created_at\" ASC NULLS LAST, \"id\" DESC LIMIT ?"
     )
 
     let q_mixed = linq.sql.from<OrmItem>()
@@ -502,7 +502,7 @@ test "orm12 keyset where_required fail closed and preserves paging" {
     std.test.assert_eq(
         "orm12 keyset select guard sql",
         routed_sql,
-        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE \"grp\" = ? ORDER BY \"id\" ASC NULLS LAST"
+        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE (\"grp\" = ?) ORDER BY \"id\" ASC NULLS LAST"
     )
     std.test.assert_eq("orm12 keyset select guard params", routed_params, std.slice.to_vec([sql.Val.Int(1i64)]))
 
@@ -518,7 +518,7 @@ test "orm12 keyset where_required fail closed and preserves paging" {
     std.test.assert_eq(
         "orm12 keyset where_required after sql",
         sa,
-        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE (\"grp\" = ?) AND ((\"created_at\" < ?) OR (\"created_at\" = ? AND \"id\" > ?)) ORDER BY \"created_at\" DESC, \"id\" ASC NULLS LAST LIMIT ?"
+        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE ((\"grp\" = ?) AND ((\"created_at\" < ?) OR (\"created_at\" = ? AND \"id\" > ?))) ORDER BY \"created_at\" DESC, \"id\" ASC NULLS LAST LIMIT ?"
     )
     std.test.assert_eq(
         "orm12 keyset where_required after params",
@@ -533,7 +533,7 @@ test "orm12 keyset where_required fail closed and preserves paging" {
         .limit(2u64)
     let (sb, _pb) = q_before.build(.Sqlite)?
     assert sb.ends_with("ORDER BY \"id\" DESC LIMIT ?")
-    assert sb.contains("WHERE (\"grp\" = ?) AND ((\"id\" < ?))")
+    assert sb.contains("WHERE ((\"grp\" = ?) AND ((\"id\" < ?)))")
 
     provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
         orm12_seed_items()?
@@ -607,7 +607,7 @@ test "orm12 where_required select update delete" {
     std.test.assert_eq(
         "orm12 where_required select good sql",
         s_good,
-        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE \"id\" = ?"
+        "SELECT \"id\", \"grp\", \"created_at\", \"label\", \"note\" FROM \"orm12_items\" WHERE (\"id\" = ?)"
     )
     std.test.assert_eq("orm12 where_required select good params", p_good, std.slice.to_vec([sql.Val.Int(1i64)]))
 
@@ -641,7 +641,7 @@ priv fn orm12_select_req_err<T>(q: linq.sql.SelectQ<T>) -> sql.Error {
 test "orm12 where_required update delete fail closed and sqlite" {
     let q_upd = linq.sql.update<OrmItem>().set(OrmItem.c().grp, 9i64).where_required(linq.sql.eq(OrmItem.c().id, 1i64))
     let (su, pu) = q_upd.build(.Sqlite)?
-    std.test.assert_eq("orm12 where_required update good sql", su, "UPDATE \"orm12_items\" SET \"grp\" = ? WHERE \"id\" = ?")
+    std.test.assert_eq("orm12 where_required update good sql", su, "UPDATE \"orm12_items\" SET \"grp\" = ? WHERE (\"id\" = ?)")
     std.test.assert_eq("orm12 where_required update good params", pu, std.slice.to_vec([sql.Val.Int(9i64), sql.Val.Int(1i64)]))
 
     let upd_empty = linq.sql.update<OrmItem>().set(OrmItem.c().grp, 9i64).where_required(sql.frag(""))
@@ -665,7 +665,7 @@ test "orm12 where_required update delete fail closed and sqlite" {
 
     let q_del = linq.sql.delete<OrmItem>().where_required(linq.sql.eq(OrmItem.c().id, 1i64))
     let (sd, pd) = q_del.build(.Sqlite)?
-    std.test.assert_eq("orm12 where_required delete good sql", sd, "DELETE FROM \"orm12_items\" WHERE \"id\" = ?")
+    std.test.assert_eq("orm12 where_required delete good sql", sd, "DELETE FROM \"orm12_items\" WHERE (\"id\" = ?)")
     std.test.assert_eq("orm12 where_required delete good params", pd, std.slice.to_vec([sql.Val.Int(1i64)]))
     let del_empty = linq.sql.delete<OrmItem>().where_required(sql.frag(""))
     let r_de: Result<(str, Vec<sql.Val>), sql.Error> = try del_empty.build(.Sqlite)
@@ -804,7 +804,7 @@ test "orm12 versioned update golden validation and sqlite" {
     std.test.assert_eq(
         "orm12 versioned sqlite sql",
         s,
-        "UPDATE \"orm12_users\" SET \"title\" = ?, \"version\" = (\"version\" + ?) WHERE (\"id\" = ?) AND (\"version\" = ?)"
+        "UPDATE \"orm12_users\" SET \"title\" = ?, \"version\" = (\"version\" + ?) WHERE ((\"id\" = ?) AND (\"version\" = ?))"
     )
     std.test.assert_eq(
         "orm12 versioned sqlite params",
@@ -815,7 +815,7 @@ test "orm12 versioned update golden validation and sqlite" {
     std.test.assert_eq(
         "orm12 versioned pg sql",
         sp,
-        "UPDATE \"orm12_users\" SET \"title\" = $1, \"version\" = (\"version\" + $2) WHERE (\"id\" = $3) AND (\"version\" = $4)"
+        "UPDATE \"orm12_users\" SET \"title\" = $1, \"version\" = (\"version\" + $2) WHERE ((\"id\" = $3) AND (\"version\" = $4))"
     )
     std.test.assert_eq("orm12 versioned pg params len", pp.len(), 4u64)
 

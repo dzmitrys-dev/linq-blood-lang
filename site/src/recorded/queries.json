@@ -18,8 +18,8 @@
   {
    "city": 0,
    "mask": 1,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= $1",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?)",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1)",
    "params": [
     {
      "kind": "Int",
@@ -36,8 +36,8 @@
   {
    "city": 0,
    "mask": 2,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = $1",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = ?)",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = $1)",
    "params": [
     {
      "kind": "Text",
@@ -54,8 +54,8 @@
   {
    "city": 0,
    "mask": 3,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) AND (\"city\" = ?)",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) AND (\"city\" = $2)",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= ?) AND (\"city\" = ?))",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= $1) AND (\"city\" = $2))",
    "params": [
     {
      "kind": "Int",
@@ -90,8 +90,8 @@
   {
    "city": 0,
    "mask": 5,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= ? ORDER BY \"age\" ASC NULLS LAST",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= $1 ORDER BY \"age\" ASC NULLS LAST",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) ORDER BY \"age\" ASC NULLS LAST",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) ORDER BY \"age\" ASC NULLS LAST",
    "params": [
     {
      "kind": "Int",
@@ -108,8 +108,8 @@
   {
    "city": 0,
    "mask": 6,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = ? ORDER BY \"age\" ASC NULLS LAST",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = $1 ORDER BY \"age\" ASC NULLS LAST",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = ?) ORDER BY \"age\" ASC NULLS LAST",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = $1) ORDER BY \"age\" ASC NULLS LAST",
    "params": [
     {
      "kind": "Text",
@@ -126,8 +126,8 @@
   {
    "city": 0,
    "mask": 7,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) AND (\"city\" = ?) ORDER BY \"age\" ASC NULLS LAST",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) AND (\"city\" = $2) ORDER BY \"age\" ASC NULLS LAST",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= ?) AND (\"city\" = ?)) ORDER BY \"age\" ASC NULLS LAST",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= $1) AND (\"city\" = $2)) ORDER BY \"age\" ASC NULLS LAST",
    "params": [
     {
      "kind": "Int",
@@ -163,8 +163,8 @@
   {
    "city": 0,
    "mask": 9,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= ? LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= $1 LIMIT $2",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) LIMIT $2",
    "params": [
     {
      "kind": "Int",
@@ -183,8 +183,8 @@
   {
    "city": 0,
    "mask": 10,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = ? LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = $1 LIMIT $2",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = ?) LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = $1) LIMIT $2",
    "params": [
     {
      "kind": "Text",
@@ -203,8 +203,8 @@
   {
    "city": 0,
    "mask": 11,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) AND (\"city\" = ?) LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) AND (\"city\" = $2) LIMIT $3",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= ?) AND (\"city\" = ?)) LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= $1) AND (\"city\" = $2)) LIMIT $3",
    "params": [
     {
      "kind": "Int",
@@ -243,8 +243,8 @@
   {
    "city": 0,
    "mask": 13,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= ? ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= $1 ORDER BY \"age\" ASC NULLS LAST LIMIT $2",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) ORDER BY \"age\" ASC NULLS LAST LIMIT $2",
    "params": [
     {
      "kind": "Int",
@@ -263,8 +263,8 @@
   {
    "city": 0,
    "mask": 14,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = ? ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = $1 ORDER BY \"age\" ASC NULLS LAST LIMIT $2",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = ?) ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = $1) ORDER BY \"age\" ASC NULLS LAST LIMIT $2",
    "params": [
     {
      "kind": "Text",
@@ -283,8 +283,8 @@
   {
    "city": 0,
    "mask": 15,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) AND (\"city\" = ?) ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) AND (\"city\" = $2) ORDER BY \"age\" ASC NULLS LAST LIMIT $3",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= ?) AND (\"city\" = ?)) ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= $1) AND (\"city\" = $2)) ORDER BY \"age\" ASC NULLS LAST LIMIT $3",
    "params": [
     {
      "kind": "Int",
@@ -322,8 +322,8 @@
   {
    "city": 1,
    "mask": 1,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= $1",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?)",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1)",
    "params": [
     {
      "kind": "Int",
@@ -340,8 +340,8 @@
   {
    "city": 1,
    "mask": 2,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = $1",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = ?)",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = $1)",
    "params": [
     {
      "kind": "Text",
@@ -356,8 +356,8 @@
   {
    "city": 1,
    "mask": 3,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) AND (\"city\" = ?)",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) AND (\"city\" = $2)",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= ?) AND (\"city\" = ?))",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= $1) AND (\"city\" = $2))",
    "params": [
     {
      "kind": "Int",
@@ -390,8 +390,8 @@
   {
    "city": 1,
    "mask": 5,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= ? ORDER BY \"age\" ASC NULLS LAST",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= $1 ORDER BY \"age\" ASC NULLS LAST",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) ORDER BY \"age\" ASC NULLS LAST",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) ORDER BY \"age\" ASC NULLS LAST",
    "params": [
     {
      "kind": "Int",
@@ -408,8 +408,8 @@
   {
    "city": 1,
    "mask": 6,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = ? ORDER BY \"age\" ASC NULLS LAST",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = $1 ORDER BY \"age\" ASC NULLS LAST",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = ?) ORDER BY \"age\" ASC NULLS LAST",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = $1) ORDER BY \"age\" ASC NULLS LAST",
    "params": [
     {
      "kind": "Text",
@@ -424,8 +424,8 @@
   {
    "city": 1,
    "mask": 7,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) AND (\"city\" = ?) ORDER BY \"age\" ASC NULLS LAST",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) AND (\"city\" = $2) ORDER BY \"age\" ASC NULLS LAST",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= ?) AND (\"city\" = ?)) ORDER BY \"age\" ASC NULLS LAST",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= $1) AND (\"city\" = $2)) ORDER BY \"age\" ASC NULLS LAST",
    "params": [
     {
      "kind": "Int",
@@ -459,8 +459,8 @@
   {
    "city": 1,
    "mask": 9,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= ? LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= $1 LIMIT $2",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) LIMIT $2",
    "params": [
     {
      "kind": "Int",
@@ -479,8 +479,8 @@
   {
    "city": 1,
    "mask": 10,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = ? LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = $1 LIMIT $2",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = ?) LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = $1) LIMIT $2",
    "params": [
     {
      "kind": "Text",
@@ -499,8 +499,8 @@
   {
    "city": 1,
    "mask": 11,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) AND (\"city\" = ?) LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) AND (\"city\" = $2) LIMIT $3",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= ?) AND (\"city\" = ?)) LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= $1) AND (\"city\" = $2)) LIMIT $3",
    "params": [
     {
      "kind": "Int",
@@ -538,8 +538,8 @@
   {
    "city": 1,
    "mask": 13,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= ? ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= $1 ORDER BY \"age\" ASC NULLS LAST LIMIT $2",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) ORDER BY \"age\" ASC NULLS LAST LIMIT $2",
    "params": [
     {
      "kind": "Int",
@@ -558,8 +558,8 @@
   {
    "city": 1,
    "mask": 14,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = ? ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = $1 ORDER BY \"age\" ASC NULLS LAST LIMIT $2",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = ?) ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = $1) ORDER BY \"age\" ASC NULLS LAST LIMIT $2",
    "params": [
     {
      "kind": "Text",
@@ -578,8 +578,8 @@
   {
    "city": 1,
    "mask": 15,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) AND (\"city\" = ?) ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) AND (\"city\" = $2) ORDER BY \"age\" ASC NULLS LAST LIMIT $3",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= ?) AND (\"city\" = ?)) ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= $1) AND (\"city\" = $2)) ORDER BY \"age\" ASC NULLS LAST LIMIT $3",
    "params": [
     {
      "kind": "Int",
@@ -616,8 +616,8 @@
   {
    "city": 2,
    "mask": 1,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= $1",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?)",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1)",
    "params": [
     {
      "kind": "Int",
@@ -634,8 +634,8 @@
   {
    "city": 2,
    "mask": 2,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = $1",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = ?)",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = $1)",
    "params": [
     {
      "kind": "Text",
@@ -647,8 +647,8 @@
   {
    "city": 2,
    "mask": 3,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) AND (\"city\" = ?)",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) AND (\"city\" = $2)",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= ?) AND (\"city\" = ?))",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= $1) AND (\"city\" = $2))",
    "params": [
     {
      "kind": "Int",
@@ -679,8 +679,8 @@
   {
    "city": 2,
    "mask": 5,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= ? ORDER BY \"age\" ASC NULLS LAST",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= $1 ORDER BY \"age\" ASC NULLS LAST",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) ORDER BY \"age\" ASC NULLS LAST",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) ORDER BY \"age\" ASC NULLS LAST",
    "params": [
     {
      "kind": "Int",
@@ -697,8 +697,8 @@
   {
    "city": 2,
    "mask": 6,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = ? ORDER BY \"age\" ASC NULLS LAST",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = $1 ORDER BY \"age\" ASC NULLS LAST",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = ?) ORDER BY \"age\" ASC NULLS LAST",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = $1) ORDER BY \"age\" ASC NULLS LAST",
    "params": [
     {
      "kind": "Text",
@@ -710,8 +710,8 @@
   {
    "city": 2,
    "mask": 7,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) AND (\"city\" = ?) ORDER BY \"age\" ASC NULLS LAST",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) AND (\"city\" = $2) ORDER BY \"age\" ASC NULLS LAST",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= ?) AND (\"city\" = ?)) ORDER BY \"age\" ASC NULLS LAST",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= $1) AND (\"city\" = $2)) ORDER BY \"age\" ASC NULLS LAST",
    "params": [
     {
      "kind": "Int",
@@ -743,8 +743,8 @@
   {
    "city": 2,
    "mask": 9,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= ? LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= $1 LIMIT $2",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) LIMIT $2",
    "params": [
     {
      "kind": "Int",
@@ -763,8 +763,8 @@
   {
    "city": 2,
    "mask": 10,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = ? LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = $1 LIMIT $2",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = ?) LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = $1) LIMIT $2",
    "params": [
     {
      "kind": "Text",
@@ -780,8 +780,8 @@
   {
    "city": 2,
    "mask": 11,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) AND (\"city\" = ?) LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) AND (\"city\" = $2) LIMIT $3",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= ?) AND (\"city\" = ?)) LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= $1) AND (\"city\" = $2)) LIMIT $3",
    "params": [
     {
      "kind": "Int",
@@ -817,8 +817,8 @@
   {
    "city": 2,
    "mask": 13,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= ? ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"age\" >= $1 ORDER BY \"age\" ASC NULLS LAST LIMIT $2",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) ORDER BY \"age\" ASC NULLS LAST LIMIT $2",
    "params": [
     {
      "kind": "Int",
@@ -837,8 +837,8 @@
   {
    "city": 2,
    "mask": 14,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = ? ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = $1 ORDER BY \"age\" ASC NULLS LAST LIMIT $2",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = ?) ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = $1) ORDER BY \"age\" ASC NULLS LAST LIMIT $2",
    "params": [
     {
      "kind": "Text",
@@ -854,8 +854,8 @@
   {
    "city": 2,
    "mask": 15,
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= ?) AND (\"city\" = ?) ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"age\" >= $1) AND (\"city\" = $2) ORDER BY \"age\" ASC NULLS LAST LIMIT $3",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= ?) AND (\"city\" = ?)) ORDER BY \"age\" ASC NULLS LAST LIMIT ?",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE ((\"age\" >= $1) AND (\"city\" = $2)) ORDER BY \"age\" ASC NULLS LAST LIMIT $3",
    "params": [
     {
      "kind": "Int",
@@ -875,8 +875,8 @@
  ],
  "sql": {
   "adults_query": {
-   "sqlite": "SELECT \"id\", \"name\" FROM \"people\" WHERE \"age\" >= ? ORDER BY \"name\" ASC NULLS LAST",
-   "postgres": "SELECT \"id\", \"name\" FROM \"people\" WHERE \"age\" >= $1 ORDER BY \"name\" ASC NULLS LAST",
+   "sqlite": "SELECT \"id\", \"name\" FROM \"people\" WHERE (\"age\" >= ?) ORDER BY \"name\" ASC NULLS LAST",
+   "postgres": "SELECT \"id\", \"name\" FROM \"people\" WHERE (\"age\" >= $1) ORDER BY \"name\" ASC NULLS LAST",
    "params": [
     {
      "kind": "Int",
@@ -885,8 +885,8 @@
    ]
   },
   "search_query": {
-   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = ?",
-   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE \"city\" = $1",
+   "sqlite": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = ?)",
+   "postgres": "SELECT \"id\", \"name\", \"city\", \"age\" FROM \"people\" WHERE (\"city\" = $1)",
    "params": [
     {
      "kind": "Text",

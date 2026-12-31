@@ -23,10 +23,10 @@ pub struct DOrder {
 test "sql write delete golden" {
     let q1 = linq.sql.delete<DUser>().where_eq(DUser.c().id, 1i64)
     let (s1, p1) = q1.build(.Sqlite)?
-    std.test.assert_eq("delete sqlite sql", s1, "DELETE FROM \"wusers\" WHERE \"id\" = ?")
+    std.test.assert_eq("delete sqlite sql", s1, "DELETE FROM \"wusers\" WHERE (\"id\" = ?)")
     std.test.assert_eq("delete sqlite params", p1, std.slice.to_vec([sql.Val.Int(1i64)]))
     let (s1p, p1p) = q1.build(.Postgres)?
-    std.test.assert_eq("delete pg sql", s1p, "DELETE FROM \"wusers\" WHERE \"id\" = $1")
+    std.test.assert_eq("delete pg sql", s1p, "DELETE FROM \"wusers\" WHERE (\"id\" = $1)")
     std.test.assert_eq("delete pg params", p1p, std.slice.to_vec([sql.Val.Int(1i64)]))
     std.test.assert_eq("delete to_sql sqlite parity", q1.to_sql(.Sqlite)?, s1)
     let tq = q1.to_query()
@@ -41,7 +41,7 @@ test "sql write delete golden" {
     std.test.assert_eq(
         "delete multi where sqlite sql",
         s2,
-        "DELETE FROM \"wusers\" WHERE (\"bio\" IS NULL) AND (\"age\" > ?)"
+        "DELETE FROM \"wusers\" WHERE ((\"bio\" IS NULL) AND (\"age\" > ?))"
     )
     std.test.assert_eq("delete multi where sqlite params", p2, std.slice.to_vec([sql.Val.Int(10i64)]))
 
@@ -76,7 +76,7 @@ test "sql write delete golden" {
     std.test.assert_eq(
         "delete where returning star sqlite sql",
         s5,
-        "DELETE FROM \"wusers\" WHERE \"id\" = ?\nRETURNING *"
+        "DELETE FROM \"wusers\" WHERE (\"id\" = ?)\nRETURNING *"
     )
 }
 
@@ -88,14 +88,14 @@ test "sql write delete comment returning separator" {
     std.test.assert_eq(
         "delete comment single sqlite sql",
         s_single_sq,
-        "DELETE FROM \"wusers\" WHERE age > 10 -- note\nRETURNING *"
+        "DELETE FROM \"wusers\" WHERE (age > 10 -- note\n)\nRETURNING *"
     )
     std.test.assert_eq("delete comment single sqlite params len", p_single_sq.len(), 0u64)
     let (s_single_pg, p_single_pg) = q_single.build(.Postgres)?
     std.test.assert_eq(
         "delete comment single pg sql",
         s_single_pg,
-        "DELETE FROM \"wusers\" WHERE age > 10 -- note\nRETURNING *"
+        "DELETE FROM \"wusers\" WHERE (age > 10 -- note\n)\nRETURNING *"
     )
     std.test.assert_eq("delete comment single pg params len", p_single_pg.len(), 0u64)
 
@@ -107,7 +107,7 @@ test "sql write delete comment returning separator" {
     std.test.assert_eq(
         "delete comment multi sqlite sql",
         s_multi_sq,
-        "DELETE FROM \"wusers\" WHERE (age > 10 -- note\n) AND (\"id\" = ?)\nRETURNING *"
+        "DELETE FROM \"wusers\" WHERE ((age > 10 -- note\n) AND (\"id\" = ?))\nRETURNING *"
     )
     std.test.assert_eq(
         "delete comment multi sqlite params",
@@ -118,7 +118,7 @@ test "sql write delete comment returning separator" {
     std.test.assert_eq(
         "delete comment multi pg sql",
         s_multi_pg,
-        "DELETE FROM \"wusers\" WHERE (age > 10 -- note\n) AND (\"id\" = $1)\nRETURNING *"
+        "DELETE FROM \"wusers\" WHERE ((age > 10 -- note\n) AND (\"id\" = $1))\nRETURNING *"
     )
     std.test.assert_eq(
         "delete comment multi pg params",
@@ -145,7 +145,7 @@ test "sql write delete comment returning recorder postgres" {
                 std.test.assert_eq(
                     "delete comment recorder sql",
                     s,
-                    "DELETE FROM \"wusers\" WHERE age > 10 -- note\nRETURNING \"id\", \"email\", \"bio\", \"age\""
+                    "DELETE FROM \"wusers\" WHERE (age > 10 -- note\n)\nRETURNING \"id\", \"email\", \"bio\", \"age\""
                 )
             },
             _ => assert false
@@ -235,7 +235,7 @@ test "sql write delete guards and errors" {
         .where_if(false, linq.sql.eq(DUser.c().id, 1i64))
         .where_eq(DUser.c().age, 2i64)
     let (s_wf, p_wf) = q_with_if_false.build(.Sqlite)?
-    std.test.assert_eq("delete where_if false ok sqlite sql", s_wf, "DELETE FROM \"wusers\" WHERE \"age\" = ?")
+    std.test.assert_eq("delete where_if false ok sqlite sql", s_wf, "DELETE FROM \"wusers\" WHERE (\"age\" = ?)")
     std.test.assert_eq("delete where_if false ok sqlite params", p_wf, std.slice.to_vec([sql.Val.Int(2i64)]))
 
     let q_with_if_err = linq.sql.delete<DUser>()
@@ -253,12 +253,12 @@ test "sql write delete guards and errors" {
 
     let q_with_if_true = linq.sql.delete<DUser>().where_if(true, linq.sql.eq(DUser.c().id, 1i64))
     let (s_wt, p_wt) = q_with_if_true.build(.Sqlite)?
-    std.test.assert_eq("delete where_if true sqlite sql", s_wt, "DELETE FROM \"wusers\" WHERE \"id\" = ?")
+    std.test.assert_eq("delete where_if true sqlite sql", s_wt, "DELETE FROM \"wusers\" WHERE (\"id\" = ?)")
     std.test.assert_eq("delete where_if true sqlite params", p_wt, std.slice.to_vec([sql.Val.Int(1i64)]))
 
     let q_some = linq.sql.delete<DUser>().where_eq(DUser.c().bio, Option<str>.Some("x"))
     let (s_some, p_some) = q_some.build(.Sqlite)?
-    std.test.assert_eq("delete where_eq some sqlite sql", s_some, "DELETE FROM \"wusers\" WHERE \"bio\" = ?")
+    std.test.assert_eq("delete where_eq some sqlite sql", s_some, "DELETE FROM \"wusers\" WHERE (\"bio\" = ?)")
     std.test.assert_eq("delete where_eq some sqlite params", p_some, std.slice.to_vec([sql.Val.Text("x")]))
 }
 
@@ -276,7 +276,7 @@ test "sql write delete rejects foreign table columns" {
     std.test.assert_eq(
         "delete expr where_eq sqlite sql",
         s_expr,
-        "DELETE FROM \"wusers\" WHERE \"id\" = ?"
+        "DELETE FROM \"wusers\" WHERE (\"id\" = ?)"
     )
     std.test.assert_eq(
         "delete expr where_eq sqlite params",
@@ -296,7 +296,7 @@ test "sql write delete pg dollar quote predicate" {
     std.test.assert_eq(
         "delete pg dollar quote sql",
         s_pg,
-        r#"DELETE FROM "wusers" WHERE (age > 10) AND (bio::text <> $$it's$$)"#
+        r#"DELETE FROM "wusers" WHERE (((age > 10) AND (bio::text <> $$it's$$)))"#
     )
     std.test.assert_eq("delete pg dollar quote params len", p_pg.len(), 0u64)
     assert q.to_query_for(.Postgres).is_ok()

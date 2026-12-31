@@ -73,7 +73,7 @@ test "sql recorder write exec and returning" {
         std.test.assert_eq("rec delete calls len", dcalls.len(), 3u64)
         match dcalls[2] {
             sql.RecordedCall.Exec { sql: s, params: p } => {
-                std.test.assert_eq("rec delete sql", s, "DELETE FROM \"wusers\" WHERE \"id\" = $1")
+                std.test.assert_eq("rec delete sql", s, "DELETE FROM \"wusers\" WHERE (\"id\" = $1)")
                 std.test.assert_eq("rec delete params", p, std.slice.to_vec([sql.Val.Int(5i64)]))
             },
             _ => assert false
@@ -90,7 +90,7 @@ test "sql recorder write exec and returning" {
         std.test.assert_eq("rec update exec calls len", ucalls.len(), 3u64)
         match ucalls[2] {
             sql.RecordedCall.Exec { sql: s, params: p } => {
-                std.test.assert_eq("rec update exec sql", s, "UPDATE \"wusers\" SET \"age\" = $1 WHERE \"id\" = $2")
+                std.test.assert_eq("rec update exec sql", s, "UPDATE \"wusers\" SET \"age\" = $1 WHERE (\"id\" = $2)")
                 std.test.assert_eq(
                     "rec update exec params",
                     p,
@@ -142,7 +142,7 @@ test "sql recorder write exec and returning" {
                 std.test.assert_eq(
                     "rec delete returning sql",
                     s,
-                    "DELETE FROM \"wusers\" WHERE \"id\" = $1\nRETURNING \"id\", \"email\", \"bio\", \"age\""
+                    "DELETE FROM \"wusers\" WHERE (\"id\" = $1)\nRETURNING \"id\", \"email\", \"bio\", \"age\""
                 )
             },
             _ => assert false
@@ -165,7 +165,7 @@ test "sql recorder write exec and returning" {
                 std.test.assert_eq(
                     "rec update returning sql",
                     s,
-                    "UPDATE \"wusers\" SET \"age\" = $1 WHERE \"id\" = $2 RETURNING \"id\", \"email\", \"bio\", \"age\""
+                    "UPDATE \"wusers\" SET \"age\" = $1 WHERE (\"id\" = $2) RETURNING \"id\", \"email\", \"bio\", \"age\""
                 )
                 std.test.assert_eq(
                     "rec update returning params",
@@ -283,7 +283,7 @@ test "sql recorder sqlite write parity" {
             .set(RUser.c().age, 5i64)
             .where_eq(RUser.c().id, 1i64)
             .build(.Sqlite)?
-        std.test.assert_eq("rec sqlite update sql", s_upd, "UPDATE \"wusers\" SET \"age\" = ? WHERE \"id\" = ?")
+        std.test.assert_eq("rec sqlite update sql", s_upd, "UPDATE \"wusers\" SET \"age\" = ? WHERE (\"id\" = ?)")
         std.test.assert_eq(
             "rec sqlite update params",
             p_upd,
@@ -336,7 +336,9 @@ test "sql recorder update patch parity" {
         std.test.assert_eq("rec update patch calls len", ucalls.len(), 3u64)
         match ucalls[2] {
             sql.RecordedCall.Returning { sql: s, params: _ } => {
-                std.test.assert_eq("rec update patch sql parity", s, patch_sql)
+                // `sql.where_all` puts brackets around the predicate; `sql.patch_one` writes none.
+                let bracketed: str = patch_sql.replace("WHERE \"id\" = $2", "WHERE (\"id\" = $2)")
+                std.test.assert_eq("rec update patch sql parity", s, bracketed)
             },
             _ => assert false
         }

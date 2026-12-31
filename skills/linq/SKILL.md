@@ -5,7 +5,7 @@ description: Write queries with linq, the LINQ-style library for the Blood langu
 
 # linq for Blood
 
-Tested with linq 0.5.0 and Blood 0.0.28. linq 0.4.1 does not compile with Blood 0.0.26+. There are no imports: write the full name, such as
+Tested with linq 0.5.0 and Blood 0.0.29. linq 0.4.1 does not compile with Blood 0.0.26+. There are no imports: write the full name, such as
 `linq.from_vec`. Look a function up with `blood show linq.sql.from --docs` before you guess.
 
 ## Choose a form

@@ -46,20 +46,20 @@ test "sql tracer select from where build" {
 
     let q1 = linq.sql.from<SelUser>().where(linq.sql.eq(SelUser.c().id, 7i64))
     let (s1, p1) = q1.build(.Sqlite)?
-    std.test.assert_eq("tracer where sqlite", s1, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"id\" = ?")
+    std.test.assert_eq("tracer where sqlite", s1, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE (\"id\" = ?)")
     std.test.assert_eq("tracer where sqlite params", p1, std.slice.to_vec([sql.Val.Int(7i64)]))
     let (s1p, p1p) = q1.build(.Postgres)?
-    std.test.assert_eq("tracer where pg", s1p, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"id\" = $1")
+    std.test.assert_eq("tracer where pg", s1p, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE (\"id\" = $1)")
     std.test.assert_eq("tracer where pg params", p1p, std.slice.to_vec([sql.Val.Int(7i64)]))
 
     let q2 = linq.sql.from<SelUser>()
         .select(SelUser.c().id)
         .where(linq.sql.eq(SelUser.c().id, 7i64))
     let (s2, p2) = q2.build(.Sqlite)?
-    std.test.assert_eq("tracer explicit select sqlite", s2, "SELECT \"id\" FROM \"users\" WHERE \"id\" = ?")
+    std.test.assert_eq("tracer explicit select sqlite", s2, "SELECT \"id\" FROM \"users\" WHERE (\"id\" = ?)")
     std.test.assert_eq("tracer explicit select sqlite params", p2, std.slice.to_vec([sql.Val.Int(7i64)]))
     let (s2p, p2p) = q2.build(.Postgres)?
-    std.test.assert_eq("tracer explicit select pg", s2p, "SELECT \"id\" FROM \"users\" WHERE \"id\" = $1")
+    std.test.assert_eq("tracer explicit select pg", s2p, "SELECT \"id\" FROM \"users\" WHERE (\"id\" = $1)")
     std.test.assert_eq("tracer explicit select pg params", p2p, std.slice.to_vec([sql.Val.Int(7i64)]))
     let s2sql = q2.to_sql(.Postgres)?
     std.test.assert_eq("tracer to_sql parity", s2sql, s2p)
@@ -100,10 +100,10 @@ test "sql model table handles and aliases" {
     let qw = linq.sql.from_as<SelUser>("u")
         .where(linq.sql.eq(linq.sql.col_as(SelUser.c().id, "u"), 3i64))
     let (sw, pw) = qw.build(.Sqlite)?
-    std.test.assert_eq("model from_as where sqlite sql", sw, "SELECT \"u\".\"id\", \"u\".\"email\", \"u\".\"bio\", \"u\".\"age\" FROM \"users\" AS \"u\" WHERE \"u\".\"id\" = ?")
+    std.test.assert_eq("model from_as where sqlite sql", sw, "SELECT \"u\".\"id\", \"u\".\"email\", \"u\".\"bio\", \"u\".\"age\" FROM \"users\" AS \"u\" WHERE (\"u\".\"id\" = ?)")
     std.test.assert_eq("model from_as where sqlite params", pw, std.slice.to_vec([sql.Val.Int(3i64)]))
     let (swp, pwp) = qw.build(.Postgres)?
-    std.test.assert_eq("model from_as where pg sql", swp, "SELECT \"u\".\"id\", \"u\".\"email\", \"u\".\"bio\", \"u\".\"age\" FROM \"users\" AS \"u\" WHERE \"u\".\"id\" = $1")
+    std.test.assert_eq("model from_as where pg sql", swp, "SELECT \"u\".\"id\", \"u\".\"email\", \"u\".\"bio\", \"u\".\"age\" FROM \"users\" AS \"u\" WHERE (\"u\".\"id\" = $1)")
     std.test.assert_eq("model from_as where pg params", pwp, std.slice.to_vec([sql.Val.Int(3i64)]))
 }
 
@@ -210,18 +210,18 @@ test "sql select where_if and deferred errors" {
         linq.sql.eq(SelUser.c().age, 18i64)
     ))
     let (sa, pa) = qand.build(.Sqlite)?
-    std.test.assert_eq("where and sqlite sql", sa, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE (\"id\" = ?) AND (\"age\" = ?)")
+    std.test.assert_eq("where and sqlite sql", sa, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE (((\"id\" = ?) AND (\"age\" = ?)))")
     std.test.assert_eq("where and sqlite params", pa, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(18i64)]))
     let (sap, pap) = qand.build(.Postgres)?
-    std.test.assert_eq("where and pg sql", sap, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE (\"id\" = $1) AND (\"age\" = $2)")
+    std.test.assert_eq("where and pg sql", sap, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE (((\"id\" = $1) AND (\"age\" = $2)))")
     std.test.assert_eq("where and pg params", pap, std.slice.to_vec([sql.Val.Int(1i64), sql.Val.Int(18i64)]))
 
     let qtrue = linq.sql.from<SelUser>().where_if(true, linq.sql.eq(SelUser.c().id, 1i64))
     let (st, pt) = qtrue.build(.Sqlite)?
-    std.test.assert_eq("where_if true sqlite sql", st, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"id\" = ?")
+    std.test.assert_eq("where_if true sqlite sql", st, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE (\"id\" = ?)")
     std.test.assert_eq("where_if true sqlite params", pt, std.slice.to_vec([sql.Val.Int(1i64)]))
     let (stp, ptp) = qtrue.build(.Postgres)?
-    std.test.assert_eq("where_if true pg sql", stp, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"id\" = $1")
+    std.test.assert_eq("where_if true pg sql", stp, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE (\"id\" = $1)")
     std.test.assert_eq("where_if true pg params", ptp, std.slice.to_vec([sql.Val.Int(1i64)]))
 
     let qfalse = linq.sql.from<SelUser>().where_if(false, linq.sql.eq(SelUser.c().id, 1i64))
@@ -340,10 +340,10 @@ test "sql select count helper" {
         .where(linq.sql.gt(SelUser.c().age, 18i64))
         .count()
     let (ss, ps) = cq.build(.Sqlite)?
-    std.test.assert_eq("count helper sqlite sql", ss, "SELECT COUNT(*) AS \"count\" FROM \"users\" WHERE \"age\" > ?")
+    std.test.assert_eq("count helper sqlite sql", ss, "SELECT COUNT(*) AS \"count\" FROM \"users\" WHERE (\"age\" > ?)")
     std.test.assert_eq("count helper sqlite params", ps, std.slice.to_vec([sql.Val.Int(18i64)]))
     let (sp, pp) = cq.build(.Postgres)?
-    std.test.assert_eq("count helper pg sql", sp, "SELECT COUNT(*) AS \"count\" FROM \"users\" WHERE \"age\" > $1")
+    std.test.assert_eq("count helper pg sql", sp, "SELECT COUNT(*) AS \"count\" FROM \"users\" WHERE (\"age\" > $1)")
     std.test.assert_eq("count helper pg params", pp, std.slice.to_vec([sql.Val.Int(18i64)]))
     std.test.assert_eq("count helper to_sql parity", cq.to_sql(.Sqlite)?, ss)
 
@@ -464,11 +464,11 @@ test "sql render bind limit and malicious input" {
     let evil = "x'); DROP TABLE \"users\"; --"
     let qe = linq.sql.from<SelUser>().where(linq.sql.eq(SelUser.c().email, evil))
     let (se, pe) = qe.build(.Sqlite)?
-    std.test.assert_eq("malicious input sqlite sql", se, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"email\" = ?")
+    std.test.assert_eq("malicious input sqlite sql", se, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE (\"email\" = ?)")
     std.test.assert_eq("malicious input sqlite params", pe, std.slice.to_vec([sql.Val.Text("x'); DROP TABLE \"users\"; --")]))
     assert !se.contains("DROP")
     let (sep, pep) = qe.build(.Postgres)?
-    std.test.assert_eq("malicious input pg sql", sep, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"email\" = $1")
+    std.test.assert_eq("malicious input pg sql", sep, "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE (\"email\" = $1)")
     std.test.assert_eq("malicious input pg params", pep, std.slice.to_vec([sql.Val.Text("x'); DROP TABLE \"users\"; --")]))
     assert !sep.contains("DROP")
 
@@ -517,14 +517,14 @@ test "sql join inner and left" {
     std.test.assert_eq(
         "join left sqlite sql",
         sl_sqlite,
-        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" LEFT JOIN \"orders\" AS \"o\" ON (\"o\".\"user_id\" = \"u\".\"id\") AND (\"o\".\"total\" > ?)"
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" LEFT JOIN \"orders\" AS \"o\" ON ((\"o\".\"user_id\" = \"u\".\"id\") AND (\"o\".\"total\" > ?))"
     )
     std.test.assert_eq("join left sqlite params", pl_sqlite, std.slice.to_vec([sql.Val.Real(10.0)]))
     let (sl_pg, pl_pg) = ql.build(.Postgres)?
     std.test.assert_eq(
         "join left pg sql",
         sl_pg,
-        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" LEFT JOIN \"orders\" AS \"o\" ON (\"o\".\"user_id\" = \"u\".\"id\") AND (\"o\".\"total\" > $1)"
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" LEFT JOIN \"orders\" AS \"o\" ON ((\"o\".\"user_id\" = \"u\".\"id\") AND (\"o\".\"total\" > $1))"
     )
     std.test.assert_eq("join left pg params", pl_pg, std.slice.to_vec([sql.Val.Real(10.0)]))
 
@@ -548,7 +548,7 @@ test "sql join inner and left" {
     std.test.assert_eq(
         "join multiple sqlite sql",
         sm_sqlite,
-        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" INNER JOIN \"orders\" AS \"o\" ON (\"o\".\"user_id\" = \"u\".\"id\") AND (\"o\".\"total\" > ?) INNER JOIN \"orders\" AS \"o2\" ON (\"o2\".\"user_id\" = \"u\".\"id\") AND (\"o2\".\"total\" < ?)"
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" INNER JOIN \"orders\" AS \"o\" ON ((\"o\".\"user_id\" = \"u\".\"id\") AND (\"o\".\"total\" > ?)) INNER JOIN \"orders\" AS \"o2\" ON ((\"o2\".\"user_id\" = \"u\".\"id\") AND (\"o2\".\"total\" < ?))"
     )
     std.test.assert_eq("join multiple sqlite params", pm_sqlite, std.slice.to_vec([
         sql.Val.Real(10.0),
@@ -558,7 +558,7 @@ test "sql join inner and left" {
     std.test.assert_eq(
         "join multiple pg sql",
         sm_pg,
-        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" INNER JOIN \"orders\" AS \"o\" ON (\"o\".\"user_id\" = \"u\".\"id\") AND (\"o\".\"total\" > $1) INNER JOIN \"orders\" AS \"o2\" ON (\"o2\".\"user_id\" = \"u\".\"id\") AND (\"o2\".\"total\" < $2)"
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" INNER JOIN \"orders\" AS \"o\" ON ((\"o\".\"user_id\" = \"u\".\"id\") AND (\"o\".\"total\" > $1)) INNER JOIN \"orders\" AS \"o2\" ON ((\"o2\".\"user_id\" = \"u\".\"id\") AND (\"o2\".\"total\" < $2))"
     )
     std.test.assert_eq("join multiple pg params", pm_pg, std.slice.to_vec([
         sql.Val.Real(10.0),
@@ -658,7 +658,7 @@ test "sql aggregate group by and having" {
     std.test.assert_eq(
         "group having sqlite sql",
         s_sqlite,
-        "SELECT \"user_id\", SUM(\"total\") AS \"total_sum\", COUNT(*) AS \"n\" FROM \"orders\" GROUP BY \"user_id\" HAVING (COUNT(*) > ?) AND (SUM(\"total\") > ?)"
+        "SELECT \"user_id\", SUM(\"total\") AS \"total_sum\", COUNT(*) AS \"n\" FROM \"orders\" GROUP BY \"user_id\" HAVING ((COUNT(*) > ?) AND (SUM(\"total\") > ?))"
     )
     std.test.assert_eq("group having sqlite params", p_sqlite, std.slice.to_vec([
         sql.Val.Int(1i64),
@@ -668,7 +668,7 @@ test "sql aggregate group by and having" {
     std.test.assert_eq(
         "group having pg sql",
         s_pg,
-        "SELECT \"user_id\", SUM(\"total\") AS \"total_sum\", COUNT(*) AS \"n\" FROM \"orders\" GROUP BY \"user_id\" HAVING (COUNT(*) > $1) AND (SUM(\"total\") > $2)"
+        "SELECT \"user_id\", SUM(\"total\") AS \"total_sum\", COUNT(*) AS \"n\" FROM \"orders\" GROUP BY \"user_id\" HAVING ((COUNT(*) > $1) AND (SUM(\"total\") > $2))"
     )
     std.test.assert_eq("group having pg params", p_pg, std.slice.to_vec([
         sql.Val.Int(1i64),
@@ -703,14 +703,14 @@ test "sql aggregate group by and having" {
     std.test.assert_eq(
         "group single having sqlite sql",
         sh_sqlite,
-        "SELECT \"id\", \"user_id\", \"total\", \"note\" FROM \"orders\" GROUP BY \"user_id\" HAVING COUNT(*) > ?"
+        "SELECT \"id\", \"user_id\", \"total\", \"note\" FROM \"orders\" GROUP BY \"user_id\" HAVING (COUNT(*) > ?)"
     )
     std.test.assert_eq("group single having sqlite params", ph_sqlite, std.slice.to_vec([sql.Val.Int(1i64)]))
     let (sh_pg, ph_pg) = qh.build(.Postgres)?
     std.test.assert_eq(
         "group single having pg sql",
         sh_pg,
-        "SELECT \"id\", \"user_id\", \"total\", \"note\" FROM \"orders\" GROUP BY \"user_id\" HAVING COUNT(*) > $1"
+        "SELECT \"id\", \"user_id\", \"total\", \"note\" FROM \"orders\" GROUP BY \"user_id\" HAVING (COUNT(*) > $1)"
     )
     std.test.assert_eq("group single having pg params", ph_pg, std.slice.to_vec([sql.Val.Int(1i64)]))
 
@@ -792,14 +792,14 @@ test "sql aggregate count helper keeps groups" {
     std.test.assert_eq(
         "count having sqlite sql",
         sh_sqlite,
-        "SELECT COUNT(*) AS \"count\" FROM \"orders\" HAVING COUNT(*) > ?"
+        "SELECT COUNT(*) AS \"count\" FROM \"orders\" HAVING (COUNT(*) > ?)"
     )
     std.test.assert_eq("count having sqlite params", ph_sqlite, std.slice.to_vec([sql.Val.Int(1i64)]))
     let (sh_pg, ph_pg) = qh.build(.Postgres)?
     std.test.assert_eq(
         "count having pg sql",
         sh_pg,
-        "SELECT COUNT(*) AS \"count\" FROM \"orders\" HAVING COUNT(*) > $1"
+        "SELECT COUNT(*) AS \"count\" FROM \"orders\" HAVING (COUNT(*) > $1)"
     )
     std.test.assert_eq("count having pg params", ph_pg, std.slice.to_vec([sql.Val.Int(1i64)]))
 
@@ -829,14 +829,14 @@ test "sql aggregate count helper keeps groups" {
     std.test.assert_eq(
         "count keeps where sqlite sql",
         sw_sqlite,
-        "SELECT COUNT(*) AS \"count\" FROM \"orders\" WHERE \"total\" > ?"
+        "SELECT COUNT(*) AS \"count\" FROM \"orders\" WHERE (\"total\" > ?)"
     )
     std.test.assert_eq("count keeps where sqlite params", pw_sqlite, std.slice.to_vec([sql.Val.Real(10.0)]))
     let (sw_pg, pw_pg) = qw.build(.Postgres)?
     std.test.assert_eq(
         "count keeps where pg sql",
         sw_pg,
-        "SELECT COUNT(*) AS \"count\" FROM \"orders\" WHERE \"total\" > $1"
+        "SELECT COUNT(*) AS \"count\" FROM \"orders\" WHERE (\"total\" > $1)"
     )
     std.test.assert_eq("count keeps where pg params", pw_pg, std.slice.to_vec([sql.Val.Real(10.0)]))
 }

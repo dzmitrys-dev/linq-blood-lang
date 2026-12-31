@@ -1,10 +1,10 @@
-# linq operator vocabulary and C# mapping (Blood 0.0.28)
+# linq operator vocabulary and C# mapping (Blood 0.0.29)
 
 This document freezes the Phase 2 eager Form E operator vocabulary (`Seq<T>`), the
 Phase 3 Form L lazy `linq.iter` vocabulary, the Phase 4 Form Q method-chain query
 DSL `linq.query` vocabulary and the Form S typed SQL surface `linq.sql`
 (builder, write builders, execution helpers and transaction interop), plus the
-C# System.Linq mapping table, for the `linq` package on Blood 0.0.28. All four
+C# System.Linq mapping table, for the `linq` package on Blood 0.0.29. All four
 surfaces are part of the shipped surface. Semantic details — ownership, empty
 sequences, ties/ordering/NaN, errors, numeric policy, untrusted keys,
 borrowed-slice helpers, the lazy one-shot/buffering rules, the Form Q
@@ -145,7 +145,7 @@ returns a new `Lazy`; pipelines are one-shot cursors (see
 | `from_chars` | none | owns a concrete copy of `std.text.Chars`; scalar order |
 | `from_char_indices` | none | owns copied `(u64, std.text.Char)` `(byte_offset, char)` pairs |
 
-`Chars`/`CharIndices` hold `view str` in Blood 0.0.28: a direct
+`Chars`/`CharIndices` hold `view str` in Blood 0.0.29: a direct
 `linq.iter.from(s.chars())` is concrete `for`/`Vec.extend` only, and generic terminals
 need `from_str`/`from_chars`/`from_char_indices` (see [docs/contract.md](contract.md)).
 
@@ -528,7 +528,7 @@ default to `RETURNING <R.columns()>` unless `returning_star()` was called. See
   (`insert_query_for`/`update_query_for`/`delete_query_for`; gates and bind
   limit enforced).
 - Call with annotated bindings (`let rows: Vec<T> = q.query_as()?`,
-  `let one: T = q.query_one()?`) because Blood 0.0.28 requires all type
+  `let one: T = q.query_one()?`) because Blood 0.0.29 requires all type
   arguments on generic-receiver methods (`q.query_as<T>()` is invalid).
 - There are no free execution functions in `linq.sql` (no free `exec`,
   `query_as`, `query_one`, `query_opt`, `scalar`, `scalar_opt`) and no
@@ -644,7 +644,7 @@ writes, execution and transaction interop) follow in
 [Form S mapping](#form-s-mapping). The `Notes` column records differences from
 System.Linq; semantics are frozen in [docs/contract.md](contract.md).
 
-| C# System.Linq | linq (Blood 0.0.28) | Notes |
+| C# System.Linq | linq (Blood 0.0.29) | Notes |
 |---|---|---|
 | `Where` | `where` | predicate `T -> bool` (read-borrow); order preserved; accepts fallible callbacks (`fails E`, propagate via `?`) |
 | `Select` | `select` | `(move T) -> U` (consumes); zero-clone; accepts fallible callbacks (`fails E`, propagate via `?`) |

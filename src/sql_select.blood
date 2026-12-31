@@ -476,7 +476,7 @@ pub fn SelectQ.group_by<T, U, C: ColumnRef<U>>(move q: SelectQ<T>, col: C) -> Se
 }
 
 /// Add a `HAVING` predicate (C# filtered aggregate/group condition). Predicates combine with `AND`
-/// via `sql.and_all` (a single predicate renders unwrapped; two or more are parenthesized). An
+/// via `sql.and_all` (each predicate and the whole group are parenthesized). An
 /// empty ok predicate is ignored, while an errored predicate is preserved so its deferred
 /// `sql.Error` surfaces at `build`/`to_sql`. Operand values bind as parameters.
 /// Example: `linq.sql.from<User>().select(User.c().age).group_by(User.c().age).having(linq.sql.gt(linq.sql.count_all(), 1u64)).to_sql(.Sqlite)`.

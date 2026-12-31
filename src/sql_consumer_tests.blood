@@ -20,7 +20,7 @@ test "sql consumer qualified namespace" {
     std.test.assert_eq(
         "consumer qualified sql",
         s,
-        "SELECT \"id\", LOWER(\"title\") AS \"title_lower\" FROM \"notes\" WHERE (\"body\" IS NULL) AND (\"id\" IN ($1, $2)) ORDER BY \"id\" DESC LIMIT $3"
+        "SELECT \"id\", LOWER(\"title\") AS \"title_lower\" FROM \"notes\" WHERE ((\"body\" IS NULL) AND (\"id\" IN ($1, $2))) ORDER BY \"id\" DESC LIMIT $3"
     )
     std.test.assert_eq("consumer qualified params len", p.len(), 3u64)
 

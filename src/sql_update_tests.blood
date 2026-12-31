@@ -36,7 +36,7 @@ test "sql write update golden" {
     std.test.assert_eq(
         "update sqlite sql",
         s1,
-        "UPDATE \"wusers\" SET \"age\" = ? WHERE \"id\" = ?"
+        "UPDATE \"wusers\" SET \"age\" = ? WHERE (\"id\" = ?)"
     )
     std.test.assert_eq(
         "update sqlite params",
@@ -47,7 +47,7 @@ test "sql write update golden" {
     std.test.assert_eq(
         "update pg sql",
         s1p,
-        "UPDATE \"wusers\" SET \"age\" = $1 WHERE \"id\" = $2"
+        "UPDATE \"wusers\" SET \"age\" = $1 WHERE (\"id\" = $2)"
     )
     std.test.assert_eq(
         "update pg params",
@@ -63,7 +63,7 @@ test "sql write update golden" {
     std.test.assert_eq(
         "update null sqlite sql",
         s2,
-        "UPDATE \"wusers\" SET \"bio\" = NULL WHERE \"bio\" IS NULL"
+        "UPDATE \"wusers\" SET \"bio\" = NULL WHERE (\"bio\" IS NULL)"
     )
     std.test.assert_eq("update null params len", p2.len(), 0u64)
 
@@ -76,7 +76,7 @@ test "sql write update golden" {
     std.test.assert_eq(
         "update multi where sqlite sql",
         s3,
-        "UPDATE \"wusers\" SET \"age\" = ?, \"bio\" = NULL WHERE (\"id\" = ?) AND (\"age\" > ?)"
+        "UPDATE \"wusers\" SET \"age\" = ?, \"bio\" = NULL WHERE ((\"id\" = ?) AND (\"age\" > ?))"
     )
     std.test.assert_eq(
         "update multi where params",
@@ -93,7 +93,7 @@ test "sql write update golden" {
     std.test.assert_eq(
         "update if_some sqlite sql",
         s4,
-        "UPDATE \"wusers\" SET \"age\" = ?, \"email\" = ? WHERE \"id\" = ?"
+        "UPDATE \"wusers\" SET \"age\" = ?, \"email\" = ? WHERE (\"id\" = ?)"
     )
     std.test.assert_eq(
         "update if_some params",
@@ -113,7 +113,7 @@ test "sql write update golden" {
     std.test.assert_eq(
         "update default pg sql",
         s5,
-        "UPDATE \"wusers\" SET \"age\" = DEFAULT WHERE \"id\" = $1"
+        "UPDATE \"wusers\" SET \"age\" = DEFAULT WHERE (\"id\" = $1)"
     )
     std.test.assert_eq("update default pg params", p5, std.slice.to_vec([sql.Val.Int(1i64)]))
 
@@ -134,7 +134,7 @@ test "sql write update golden" {
     std.test.assert_eq(
         "update returning star sqlite sql",
         s7,
-        "UPDATE \"wusers\" SET \"age\" = ? WHERE \"id\" = ? RETURNING *"
+        "UPDATE \"wusers\" SET \"age\" = ? WHERE (\"id\" = ?) RETURNING *"
     )
     let r7m: Result<(str, Vec<sql.Val>), sql.Error> = try q7.build(.Mysql)
     match move r7m {
@@ -147,7 +147,7 @@ test "sql write update golden" {
         .where_if(true, linq.sql.eq(UUser.c().id, 1i64))
         .where_if(false, linq.sql.eq(UUser.c().email, "x"))
     let (s8, p8) = q8.build(.Sqlite)?
-    std.test.assert_eq("update where_if sqlite sql", s8, "UPDATE \"wusers\" SET \"age\" = ? WHERE \"id\" = ?")
+    std.test.assert_eq("update where_if sqlite sql", s8, "UPDATE \"wusers\" SET \"age\" = ? WHERE (\"id\" = ?)")
     std.test.assert_eq(
         "update where_if params",
         p8,
@@ -268,7 +268,7 @@ test "sql write update rejects foreign table columns" {
     std.test.assert_eq(
         "update expr where_eq sqlite sql",
         s_expr,
-        "UPDATE \"wusers\" SET \"age\" = ? WHERE \"id\" = ?"
+        "UPDATE \"wusers\" SET \"age\" = ? WHERE (\"id\" = ?)"
     )
     std.test.assert_eq(
         "update expr where_eq sqlite params",
@@ -348,7 +348,7 @@ test "sql write update patch" {
     std.test.assert_eq(
         "update patch sqlite sql",
         s1,
-        "UPDATE \"wusers\" SET \"age\" = ?, \"bio\" = NULL, \"email\" = ? WHERE \"id\" = ?"
+        "UPDATE \"wusers\" SET \"age\" = ?, \"bio\" = NULL, \"email\" = ? WHERE (\"id\" = ?)"
     )
     std.test.assert_eq(
         "update patch params",
@@ -379,7 +379,7 @@ test "sql write update patch" {
     std.test.assert_eq(
         "update patch default pg sql",
         s3,
-        "UPDATE \"wusers\" SET \"age\" = DEFAULT WHERE \"id\" = $1"
+        "UPDATE \"wusers\" SET \"age\" = DEFAULT WHERE (\"id\" = $1)"
     )
     std.test.assert_eq("update patch default pg params", p3, std.slice.to_vec([sql.Val.Int(1i64)]))
 
@@ -393,7 +393,7 @@ test "sql write update patch" {
     std.test.assert_eq(
         "update apply patch sqlite sql",
         s4,
-        "UPDATE \"wusers\" SET \"email\" = ?, \"bio\" = NULL WHERE \"id\" = ?"
+        "UPDATE \"wusers\" SET \"email\" = ?, \"bio\" = NULL WHERE (\"id\" = ?)"
     )
     std.test.assert_eq(
         "update apply patch params",
@@ -607,7 +607,7 @@ test "sql write update to_query direct compose and comments" {
     std.test.assert_eq(
         "update pg literal dollar sql",
         s_lit,
-        r#"UPDATE "wusers" SET "age" = $1 WHERE email <> '$1'"#
+        r#"UPDATE "wusers" SET "age" = $1 WHERE (email <> '$1')"#
     )
     let tq_lit = q_lit.to_query_for(.Postgres)
     assert tq_lit.is_ok()
@@ -622,7 +622,7 @@ test "sql write update to_query direct compose and comments" {
     std.test.assert_eq(
         "update pg dollar quote sql",
         s_dq,
-        r#"UPDATE "wusers" SET "age" = $1 WHERE bio::text <> $$abc$$"#
+        r#"UPDATE "wusers" SET "age" = $1 WHERE (bio::text <> $$abc$$)"#
     )
     let tq_dq = q_dq.to_query_for(.Postgres)
     assert tq_dq.is_ok()
@@ -637,7 +637,7 @@ test "sql write update to_query direct compose and comments" {
     std.test.assert_eq(
         "update pg tagged dollar quote sql",
         s_tag,
-        r#"UPDATE "wusers" SET "age" = $1 WHERE bio <> $q$abc $1$q$"#
+        r#"UPDATE "wusers" SET "age" = $1 WHERE (bio <> $q$abc $1$q$)"#
     )
     let tq_tag = q_tag.to_query_for(.Postgres)
     assert tq_tag.is_ok()
@@ -666,7 +666,7 @@ test "sql write update to_query direct compose and comments" {
     std.test.assert_eq(
         "update returning line comment separator sql",
         ts_ret,
-        "UPDATE \"wusers\" SET \"age\" = $1 WHERE age > 10 -- note\nRETURNING *"
+        "UPDATE \"wusers\" SET \"age\" = $1 WHERE (age > 10 -- note\n)\nRETURNING *"
     )
     std.test.assert_eq(
         "update returning line comment separator params",
@@ -681,7 +681,7 @@ test "sql write update to_query direct compose and comments" {
     std.test.assert_eq(
         "update sqlite literal qmark sql",
         s_lit_sq,
-        "UPDATE \"wusers\" SET \"age\" = ? WHERE email <> '?'"
+        "UPDATE \"wusers\" SET \"age\" = ? WHERE (email <> '?')"
     )
     let tq_lit_sq = q_lit_sq.to_query_for(.Sqlite)
     assert tq_lit_sq.is_ok()

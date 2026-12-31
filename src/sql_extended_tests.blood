@@ -48,7 +48,7 @@ test "sql extended cte single and multiple" {
     std.test.assert_eq(
         "cte single sqlite sql",
         s_sqlite,
-        "WITH \"active\" AS (SELECT \"id\", \"email\" AS \"email\" FROM \"users\" WHERE \"age\" = ?) SELECT \"id\", \"email\" FROM \"active\" WHERE \"id\" = ?"
+        "WITH \"active\" AS (SELECT \"id\", \"email\" AS \"email\" FROM \"users\" WHERE (\"age\" = ?)) SELECT \"id\", \"email\" FROM \"active\" WHERE (\"id\" = ?)"
     )
     std.test.assert_eq(
         "cte single sqlite params",
@@ -59,7 +59,7 @@ test "sql extended cte single and multiple" {
     std.test.assert_eq(
         "cte single pg sql",
         s_pg,
-        "WITH \"active\" AS (SELECT \"id\", \"email\" AS \"email\" FROM \"users\" WHERE \"age\" = $1) SELECT \"id\", \"email\" FROM \"active\" WHERE \"id\" = $2"
+        "WITH \"active\" AS (SELECT \"id\", \"email\" AS \"email\" FROM \"users\" WHERE (\"age\" = $1)) SELECT \"id\", \"email\" FROM \"active\" WHERE (\"id\" = $2)"
     )
     std.test.assert_eq(
         "cte single pg params",
@@ -79,14 +79,14 @@ test "sql extended cte single and multiple" {
     std.test.assert_eq(
         "cte multiple sqlite sql",
         sm_sqlite,
-        "WITH \"a\" AS (SELECT \"id\" FROM \"users\" WHERE \"age\" > ?), \"b\" AS (SELECT \"id\" FROM \"a\") SELECT \"id\" FROM \"b\""
+        "WITH \"a\" AS (SELECT \"id\" FROM \"users\" WHERE (\"age\" > ?)), \"b\" AS (SELECT \"id\" FROM \"a\") SELECT \"id\" FROM \"b\""
     )
     std.test.assert_eq("cte multiple sqlite params", pm_sqlite, std.slice.to_vec([sql.Val.Int(18i64)]))
     let (sm_pg, pm_pg) = qm.build(.Postgres)?
     std.test.assert_eq(
         "cte multiple pg sql",
         sm_pg,
-        "WITH \"a\" AS (SELECT \"id\" FROM \"users\" WHERE \"age\" > $1), \"b\" AS (SELECT \"id\" FROM \"a\") SELECT \"id\" FROM \"b\""
+        "WITH \"a\" AS (SELECT \"id\" FROM \"users\" WHERE (\"age\" > $1)), \"b\" AS (SELECT \"id\" FROM \"a\") SELECT \"id\" FROM \"b\""
     )
     std.test.assert_eq("cte multiple pg params", pm_pg, std.slice.to_vec([sql.Val.Int(18i64)]))
 
@@ -146,14 +146,14 @@ test "sql extended from query and subquery" {
     std.test.assert_eq(
         "from subquery sqlite sql",
         sq_sqlite,
-        "SELECT \"id\" FROM (SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > ?) AS \"s\""
+        "SELECT \"id\" FROM (SELECT \"user_id\" FROM \"orders\" WHERE (\"total\" > ?)) AS \"s\""
     )
     std.test.assert_eq("from subquery sqlite params", pq_sqlite, std.slice.to_vec([sql.Val.Real(10.0)]))
     let (sq_pg, pq_pg) = qsub.build(.Postgres)?
     std.test.assert_eq(
         "from subquery pg sql",
         sq_pg,
-        "SELECT \"id\" FROM (SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > $1) AS \"s\""
+        "SELECT \"id\" FROM (SELECT \"user_id\" FROM \"orders\" WHERE (\"total\" > $1)) AS \"s\""
     )
     std.test.assert_eq("from subquery pg params", pq_pg, std.slice.to_vec([sql.Val.Real(10.0)]))
 
@@ -162,7 +162,7 @@ test "sql extended from query and subquery" {
     std.test.assert_eq(
         "from subquery default star sqlite sql",
         sstar_sqlite,
-        "SELECT * FROM (SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > ?) AS \"s\""
+        "SELECT * FROM (SELECT \"user_id\" FROM \"orders\" WHERE (\"total\" > ?)) AS \"s\""
     )
     std.test.assert_eq(
         "from subquery default star sqlite params",
@@ -173,7 +173,7 @@ test "sql extended from query and subquery" {
     std.test.assert_eq(
         "from subquery default star pg sql",
         sstar_pg,
-        "SELECT * FROM (SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > $1) AS \"s\""
+        "SELECT * FROM (SELECT \"user_id\" FROM \"orders\" WHERE (\"total\" > $1)) AS \"s\""
     )
     std.test.assert_eq(
         "from subquery default star pg params",
@@ -196,14 +196,14 @@ test "sql extended subquery exists and in" {
     std.test.assert_eq(
         "in subquery sqlite sql",
         si_sqlite,
-        "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"id\" IN (SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > ?)"
+        "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE (\"id\" IN (SELECT \"user_id\" FROM \"orders\" WHERE (\"total\" > ?)))"
     )
     std.test.assert_eq("in subquery sqlite params", pi_sqlite, std.slice.to_vec([sql.Val.Real(10.0)]))
     let (si_pg, pi_pg) = q_in.build(.Postgres)?
     std.test.assert_eq(
         "in subquery pg sql",
         si_pg,
-        "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE \"id\" IN (SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > $1)"
+        "SELECT \"id\", \"email\", \"bio\", \"age\" FROM \"users\" WHERE (\"id\" IN (SELECT \"user_id\" FROM \"orders\" WHERE (\"total\" > $1)))"
     )
     std.test.assert_eq("in subquery pg params", pi_pg, std.slice.to_vec([sql.Val.Real(10.0)]))
 
@@ -220,14 +220,14 @@ test "sql extended subquery exists and in" {
     std.test.assert_eq(
         "exists correlated sqlite sql",
         se_sqlite,
-        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" WHERE EXISTS (SELECT \"id\" FROM \"orders\" AS \"o\" WHERE \"o\".\"user_id\" = \"u\".\"id\")"
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" WHERE (EXISTS (SELECT \"id\" FROM \"orders\" AS \"o\" WHERE (\"o\".\"user_id\" = \"u\".\"id\")))"
     )
     std.test.assert_eq("exists correlated sqlite params", pe_sqlite.len(), 0u64)
     let (se_pg, pe_pg) = q_ex.build(.Postgres)?
     std.test.assert_eq(
         "exists correlated pg sql",
         se_pg,
-        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" WHERE EXISTS (SELECT \"id\" FROM \"orders\" AS \"o\" WHERE \"o\".\"user_id\" = \"u\".\"id\")"
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" WHERE (EXISTS (SELECT \"id\" FROM \"orders\" AS \"o\" WHERE (\"o\".\"user_id\" = \"u\".\"id\")))"
     )
     std.test.assert_eq("exists correlated pg params", pe_pg.len(), 0u64)
 
@@ -238,14 +238,14 @@ test "sql extended subquery exists and in" {
     std.test.assert_eq(
         "not exists correlated sqlite sql",
         sn_sqlite,
-        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" WHERE NOT (EXISTS (SELECT \"id\" FROM \"orders\" AS \"o\" WHERE \"o\".\"user_id\" = \"u\".\"id\"))"
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" WHERE (NOT (EXISTS (SELECT \"id\" FROM \"orders\" AS \"o\" WHERE (\"o\".\"user_id\" = \"u\".\"id\"))))"
     )
     std.test.assert_eq("not exists correlated sqlite params", pn_sqlite.len(), 0u64)
     let (sn_pg, pn_pg) = q_not_ex.build(.Postgres)?
     std.test.assert_eq(
         "not exists correlated pg sql",
         sn_pg,
-        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" WHERE NOT (EXISTS (SELECT \"id\" FROM \"orders\" AS \"o\" WHERE \"o\".\"user_id\" = \"u\".\"id\"))"
+        "SELECT \"u\".\"id\" FROM \"users\" AS \"u\" WHERE (NOT (EXISTS (SELECT \"id\" FROM \"orders\" AS \"o\" WHERE (\"o\".\"user_id\" = \"u\".\"id\"))))"
     )
     std.test.assert_eq("not exists correlated pg params", pn_pg.len(), 0u64)
 }
@@ -324,7 +324,7 @@ test "sql extended set ops golden" {
     std.test.assert_eq(
         "set op rebasing sqlite sql",
         sw_sqlite,
-        "SELECT \"id\" FROM \"users\" WHERE \"age\" > ? UNION SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > ?"
+        "SELECT \"id\" FROM \"users\" WHERE (\"age\" > ?) UNION SELECT \"user_id\" FROM \"orders\" WHERE (\"total\" > ?)"
     )
     std.test.assert_eq(
         "set op rebasing sqlite params",
@@ -335,7 +335,7 @@ test "sql extended set ops golden" {
     std.test.assert_eq(
         "set op rebasing pg sql",
         sw_pg,
-        "SELECT \"id\" FROM \"users\" WHERE \"age\" > $1 UNION SELECT \"user_id\" FROM \"orders\" WHERE \"total\" > $2"
+        "SELECT \"id\" FROM \"users\" WHERE (\"age\" > $1) UNION SELECT \"user_id\" FROM \"orders\" WHERE (\"total\" > $2)"
     )
     std.test.assert_eq(
         "set op rebasing pg params",
@@ -386,14 +386,14 @@ test "sql extended set ops golden" {
     std.test.assert_eq(
         "set op in subquery sqlite sql",
         sin_sqlite,
-        "SELECT \"id\" FROM \"users\" WHERE \"id\" IN (SELECT \"id\" FROM \"users\" UNION SELECT \"user_id\" FROM \"orders\")"
+        "SELECT \"id\" FROM \"users\" WHERE (\"id\" IN (SELECT \"id\" FROM \"users\" UNION SELECT \"user_id\" FROM \"orders\"))"
     )
     std.test.assert_eq("set op in subquery sqlite params", pin_sqlite.len(), 0u64)
     let (sin_pg, pin_pg) = qin.build(.Postgres)?
     std.test.assert_eq(
         "set op in subquery pg sql",
         sin_pg,
-        "SELECT \"id\" FROM \"users\" WHERE \"id\" IN (SELECT \"id\" FROM \"users\" UNION SELECT \"user_id\" FROM \"orders\")"
+        "SELECT \"id\" FROM \"users\" WHERE (\"id\" IN (SELECT \"id\" FROM \"users\" UNION SELECT \"user_id\" FROM \"orders\"))"
     )
     std.test.assert_eq("set op in subquery pg params", pin_pg.len(), 0u64)
 }
@@ -781,7 +781,7 @@ test "sql extended nested set op all gate" {
     std.test.assert_eq(
         "nested exists set op all pg sql",
         e_pg,
-        "SELECT \"id\" FROM \"users\" WHERE EXISTS (SELECT \"id\" FROM \"users\" INTERSECT ALL SELECT \"id\" FROM \"orders\")"
+        "SELECT \"id\" FROM \"users\" WHERE (EXISTS (SELECT \"id\" FROM \"users\" INTERSECT ALL SELECT \"id\" FROM \"orders\"))"
     )
     std.test.assert_eq("nested exists set op all pg params", e_pg_p.len(), 0u64)
     let (te_pg, te_pg_p) = q_exists.to_query_for(.Postgres).build(.Postgres)?
@@ -796,7 +796,7 @@ test "sql extended nested set op all gate" {
     std.test.assert_eq(
         "nested in_subquery set op all pg sql",
         i_pg,
-        "SELECT \"id\" FROM \"users\" WHERE \"id\" IN (SELECT \"id\" FROM \"users\" EXCEPT ALL SELECT \"id\" FROM \"orders\")"
+        "SELECT \"id\" FROM \"users\" WHERE (\"id\" IN (SELECT \"id\" FROM \"users\" EXCEPT ALL SELECT \"id\" FROM \"orders\"))"
     )
 
     let q_from_sub = linq.sql.from_subquery<ExtUser, ExtUser>(sub_ia, "s")
@@ -829,7 +829,7 @@ test "sql extended nested set op all gate" {
     std.test.assert_eq(
         "nested set op arm set op all pg sql",
         sn_pg,
-        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"users\" WHERE EXISTS (SELECT \"id\" FROM \"users\" INTERSECT ALL SELECT \"id\" FROM \"orders\")"
+        "SELECT \"id\" FROM \"users\" UNION SELECT \"id\" FROM \"users\" WHERE (EXISTS (SELECT \"id\" FROM \"users\" INTERSECT ALL SELECT \"id\" FROM \"orders\"))"
     )
 
     let q_prep = q_exists.with_prepare(sql.PrepareMode.Always)
