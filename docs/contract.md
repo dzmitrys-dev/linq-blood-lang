@@ -1,6 +1,6 @@
-# linq semantic contract (Blood 0.0.29)
+# linq semantic contract (Blood 0.0.30)
 
-This document freezes the observable semantics of the `linq` package for Blood 0.0.29.
+This document freezes the observable semantics of the `linq` package for Blood 0.0.30.
 It covers the complete Phase 2 eager surface (`Seq<T>`, the `from_*` source
 constructors, the ordered builder `Ordered<T>`, the pipeline operators, the terminals,
 the free generators and the borrowed-slice helpers), the Phase 3 Form L lazy
@@ -93,11 +93,11 @@ type and the operator's return row, never in `<...>`. The first failure propagat
 unifies with no failure row, so infallible callers need neither `?` nor a `fails` row.
 There are no try-suffixed aliases.
 
-**Storable values.** Blood 0.0.29 refuses to move a value of an unknown type into a callback. The names that do so
+**Storable values.** Blood 0.0.30 refuses to move a value of an unknown type into a callback. The names that do so
 ask for `std.Storable` on that type, in addition to the bounds listed below; the full table is in the
 [0.5 upgrade guide](upgrade/0.5.md#linq-0-5-storable-callbacks).
 
-**D-14 refinement for `to_map` / `to_lookup`.** Blood 0.0.29 rejects two `(move T)`
+**D-14 refinement for `to_map` / `to_lookup`.** Blood 0.0.30 rejects two `(move T)`
 selectors on the same element (`use_after_move`). The locked form is a borrowing key
 selector `T -> K` followed by a moving value selector `(move T) -> V`. The key
 selector evaluates first; the duplicate-key check for `to_map` happens before the
@@ -213,7 +213,7 @@ for any input (it never hangs or panics), and `zip` stops at the shorter side.
 - Keys compare with `std.Eq` before hashing. `Option` keys match `None == None` and
   `Some(k) == Some(k)` in memory; SQL `NULL` semantics differ (SQL `NULL` never equals
   `NULL`), so the in-memory `None == None` rule does not carry over to SQL (D-03).
-  `std.text.Char` is not hashable in Blood 0.0.29 (see the `from_str` note below).
+  `std.text.Char` is not hashable in Blood 0.0.30 (see the `from_str` note below).
 - `zip` pairs elements positionally until the shorter side ends; `concat` appends the
   second sequence in order; `append` / `prepend` add one element at the end / start;
   `select_many` flattens the returned `Vec<U>` in order; `default_if_empty(fallback)`
@@ -588,7 +588,7 @@ let out = linq.iter.from(0..10)
 Std iterator sources (`std.Range`, `std.InclusiveRange`, a custom `I: std.Iter<T>` and
 nested `Lazy` values) pass straight through `linq.iter.from`.
 
-**Blood 0.0.29 limitation (`Chars`/`CharIndices` view holders).** `std.text.Chars` and
+**Blood 0.0.30 limitation (`Chars`/`CharIndices` view holders).** `std.text.Chars` and
 `std.text.CharIndices` hold a `view str` borrow, so a direct
 `linq.iter.from(s.chars())` or `linq.iter.from(s.char_indices())` is type-correct only
 for a concrete `for` loop or `Vec.extend`; generic terminals (`to_vec`, `count`, …)
@@ -1026,7 +1026,7 @@ Form S has **no 1:1 equivalence** with the in-memory forms for `group_by`,
 
 ## Typed SQL writes, execution and transactions (Form S)
 
-`linq.sql` completes the Form S lifecycle on Blood 0.0.29 with typed write
+`linq.sql` completes the Form S lifecycle on Blood 0.0.30 with typed write
 builders (`InsertQ<T>`, `UpdateQ<T>`, `DeleteQ<T>`), execution helpers and
 explicit `pkg/sql` transaction interop. The build guidance and examples live
 in [docs/sql-builder.md](sql-builder.md); the operator vocabulary, naming
@@ -1072,7 +1072,7 @@ new dependency (`pkg/sql` remains the only runtime dependency).
   `returning_star()` was called; empty `R.columns()` fails
   `sql.Error.Usage`. `has_returning` gates both forms.
 - Callers use annotated binding inference (`let rows: Vec<T> = q.query_as()?`,
-  `let row: T = q.returning_one()?`, ...) because Blood 0.0.29 requires all
+  `let row: T = q.returning_one()?`, ...) because Blood 0.0.30 requires all
   type arguments on generic-receiver methods.
 
 ### INSERT and upsert rules (D-01, D-04, SQL-06, SQL-09)

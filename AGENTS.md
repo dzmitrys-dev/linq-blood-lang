@@ -1,6 +1,6 @@
 # linq agent notes
 
-linq is a query library for Blood 0.0.29. Code is in `src/`, the exact rules in `docs/contract.md`, names
+linq is a query library for Blood 0.0.30. Code is in `src/`, the exact rules in `docs/contract.md`, names
 and their C# counterparts in `docs/operators.md`. How to use the library: `skills/linq/SKILL.md`.
 
 ## Keep docs in step
@@ -52,7 +52,7 @@ LINQ-style query library for the Blood programming language, packaged as `linq` 
 
 ### Constraints
 
-- **Tech stack**: Blood 0.0.29 (текущий установленный toolchain), без форка/патча компилятора и языка.
+- **Tech stack**: Blood 0.0.30 (текущий установленный toolchain), без форка/патча компилятора и языка.
 - **Package**: `package.blood` с именем `linq`, namespace `linq`; лицензия MIT.
 - **Naming**: Blood `snake_case` для операций (`where`, `select`, `order_by`, `group_by`, `aggregate`, …); соответствие C# System.Linq именам — в документации.
 - **SQL**: только `pkg/sql` (`sql.sqlite`, `sql.pg`); типизированный builder, без трансляции лямбд. `sql.pg` — поддерживаемый backend (исполнение через `sql.Db`) и test-only зависимость (golden SQL для PostgreSQL + live PG интеграция, когда сервер/CI доступен); runtime-зависимость пакета — только `pkg/sql`.
@@ -65,7 +65,7 @@ LINQ-style query library for the Blood programming language, packaged as `linq` 
 
 ## Technology Stack
 
-Blood 0.0.29 with `pkg/sql` as the only runtime dependency. Versions, standard library APIs, tools and
+Blood 0.0.30 with `pkg/sql` as the only runtime dependency. Versions, standard library APIs, tools and
 what not to use: `.planning/research/STACK.md`.
 <!-- GSD:stack-end -->
 

@@ -13,8 +13,8 @@
   "documentation": "https://dzmitrys-dev.github.io/linq-blood-lang/docs/",
   "license": "MIT",
   "blood": {
-    "testedVersions": ["0.0.29"],
-    "notes": "The package manifest uses Grant source and is locked for Blood 0.0.29. Pre-alpha with no backward-compatibility guarantee before 1.0."
+    "testedVersions": ["0.0.30"],
+    "notes": "The package manifest uses Grant source and is locked for Blood 0.0.30. Pre-alpha with no backward-compatibility guarantee before 1.0."
   },
   "platforms": ["linux"],
   "maturity": "experimental",

@@ -3,7 +3,7 @@
 What can change in linq, how you hear about it, and how much time you get.
 
 **Now: level 0.** The newest version is 0.5.0. linq and Blood are both before 1.0, and Blood gives
-[no compatibility promise before its own 1.0](https://github.com/anomalyco/blood/blob/v0.0.29/README.md).
+[no compatibility promise before its own 1.0](https://github.com/anomalyco/blood/blob/v0.0.30/README.md).
 
 ## Levels
 
